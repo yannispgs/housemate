@@ -43,6 +43,19 @@ describe("reperesDuCarnet", () => {
       { le: "2025-05-01", compteur: 38_000, libelles: ["Pneus"] },
     ]);
   });
+
+  it("garde le compteur d'une échéance, sans en faire un consommable", () => {
+    expect(
+      reperesDuCarnet([
+        {
+          genre: "echeance",
+          libelle: "Contrôle technique",
+          le: "2026-05-02",
+          compteur: 47_000,
+        },
+      ]),
+    ).toEqual([{ le: "2026-05-02", compteur: 47_000, libelles: [] }]);
+  });
 });
 
 describe("couloirs des consommables", () => {

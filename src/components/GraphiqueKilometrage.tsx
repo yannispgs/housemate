@@ -86,6 +86,9 @@ export function GraphiqueKilometrage({
   const graduationsX = c.graduationsX.filter(
     g => (jour.year - g.annee) % pasAnnees === 0,
   );
+  // Sous les barres, même règle ; « (en cours) » seulement s'il a la place.
+  const pasBarres = Math.ceil(annees.length / 6);
+  const largeurBarre = BARRES.largeur / Math.max(annees.length, 1);
 
   return (
     <Panel className="gap-3 p-[18px]">
@@ -103,7 +106,7 @@ export function GraphiqueKilometrage({
             onClick={() => {
               setPeriode(p);
             }}
-            className="h-9 flex-1 cursor-pointer rounded-full border text-[13px]"
+            className="min-h-11 flex-1 cursor-pointer rounded-full border text-[13px]"
             style={{
               background: p === periode ? "var(--brand-strong)" : "transparent",
               borderColor:
@@ -122,7 +125,7 @@ export function GraphiqueKilometrage({
         </span>
       )}
 
-      <div className="relative">
+      {c.points.length > 0 && (
         <svg
           viewBox={`0 0 ${COURBE.largeur} ${COURBE.hauteur}`}
           className="block h-auto w-full"
@@ -197,15 +200,15 @@ export function GraphiqueKilometrage({
               cx={r.x}
               cy={r.y}
               r="4.5"
-              fill="var(--ink)"
+              fill="var(--ink-primary)"
               stroke="var(--surface)"
               strokeWidth="2"
             />
           ))}
         </svg>
-      </div>
+      )}
 
-      {couloirs.length > 0 && (
+      {c.points.length > 0 && couloirs.length > 0 && (
         <>
           <span className="pt-2 text-[12.5px] text-ink-secondary">
             Changements, par consommable
@@ -252,7 +255,7 @@ export function GraphiqueKilometrage({
                         width="4"
                         height={TRAIT}
                         rx="2"
-                        fill={actif ? "var(--ink)" : "var(--ink-secondary)"}
+                        fill={actif ? "var(--ink-primary)" : "var(--ink-secondary)"}
                       />
                     ))}
                   </svg>
@@ -263,12 +266,12 @@ export function GraphiqueKilometrage({
         </>
       )}
 
-      {couloir !== undefined && (
+      {c.points.length > 0 && couloir !== undefined && (
         <div className="flex flex-col gap-0.5 rounded-xl border border-border p-3">
           <span className="text-[15px] text-ink">{couloir.consommable}</span>
           <span className="text-[13.5px] text-ink-secondary">
             {couloir.indices.length} changement
-            {couloir.indices.length > 1 ? "s" : ""}
+            {couloir.indices.length > 1 ? "s" : ""} depuis le début
             {couloir.intervalleMoyen === null
               ? ""
               : `, tous les ${NOMBRE.format(couloir.intervalleMoyen)} km en moyenne`}
@@ -280,7 +283,17 @@ export function GraphiqueKilometrage({
           {dernier !== undefined && (
             <a
               href={`#${ancreCarnet(dernier.le)}`}
-              className="text-[13.5px] text-ink underline"
+              onClick={event => {
+                // Même ancre que l'URL : pas de hashchange, l'historique
+                // refermé ne se rouvrirait pas. On le déclenche nous-mêmes.
+                if (
+                  globalThis.location.hash === `#${ancreCarnet(dernier.le)}`
+                ) {
+                  event.preventDefault();
+                  globalThis.dispatchEvent(new HashChangeEvent("hashchange"));
+                }
+              }}
+              className="inline-flex min-h-11 items-center self-start text-[13.5px] text-ink underline"
             >
               Voir au carnet
             </a>
@@ -311,6 +324,21 @@ export function GraphiqueKilometrage({
               const h = (a.km / max) * utile;
               const x = index * pas + pas * 0.2;
               const y = BARRES.haut + utile - h;
+              // Un libellé plus large que sa barre, au bord, déborderait du
+              // dessin : on l'aligne sur le bord.
+              const etroit = pas < 50;
+              let ancre: "start" | "middle" | "end" = "middle";
+              let xLibelle = x + pas * 0.3;
+
+              if (etroit && index === 0) {
+                ancre = "start";
+                xLibelle = x;
+              }
+
+              if (etroit && index === annees.length - 1) {
+                ancre = "end";
+                xLibelle = x + pas * 0.6;
+              }
 
               return (
                 <g key={a.annee}>
@@ -325,24 +353,30 @@ export function GraphiqueKilometrage({
                     stroke="var(--brand-strong)"
                     strokeDasharray={a.enCours ? "3 2" : undefined}
                   />
-                  <text
-                    x={x + pas * 0.3}
-                    y={y - 4}
-                    textAnchor="middle"
-                    fontSize="10"
-                    fill="var(--ink-secondary)"
-                  >
-                    {NOMBRE.format(a.km)}
-                  </text>
-                  <text
-                    x={x + pas * 0.3}
-                    y={BARRES.hauteur - 4}
-                    textAnchor="middle"
-                    fontSize="10"
-                    fill="var(--ink-muted)"
-                  >
-                    {a.enCours ? `${a.annee} (en cours)` : a.annee}
-                  </text>
+                  {(annees.length - 1 - index) % pasBarres === 0 && (
+                    <text
+                      x={xLibelle}
+                      y={y - 4}
+                      textAnchor={ancre}
+                      fontSize="10"
+                      fill="var(--ink-secondary)"
+                    >
+                      {NOMBRE.format(a.km)}
+                    </text>
+                  )}
+                  {(annees.length - 1 - index) % pasBarres === 0 && (
+                    <text
+                      x={xLibelle}
+                      y={BARRES.hauteur - 4}
+                      textAnchor={ancre}
+                      fontSize="10"
+                      fill="var(--ink-muted)"
+                    >
+                      {a.enCours && largeurBarre >= 90
+                        ? `${a.annee} (en cours)`
+                        : a.annee}
+                    </text>
+                  )}
                 </g>
               );
             })}

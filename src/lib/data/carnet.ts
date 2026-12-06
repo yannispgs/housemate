@@ -55,20 +55,23 @@ export interface RepereCarnet {
 /**
  * Les repères du graphique du kilométrage : les entrées notées avec un
  * compteur, regroupées par jour et par compteur (ce qui a été fait ensemble).
+ * Toute entrée au compteur donne un point de la courbe ; seuls les
+ * remplacements donnent un couloir — une échéance faite au garage n'est pas
+ * un consommable.
  */
 export function reperesDuCarnet(
   entrees: readonly EntreeCarnet[],
 ): RepereCarnet[] {
   const groupes = new Map<string, RepereCarnet>();
 
-  for (const { le, compteur, libelle } of entrees) {
+  for (const { genre, le, compteur, libelle } of entrees) {
     if (compteur !== null) {
       const cle = `${le} ${compteur}`;
-      const groupe = groupes.get(cle);
+      const libelles = groupes.get(cle)?.libelles ?? [];
       groupes.set(cle, {
         le,
         compteur,
-        libelles: [...(groupe?.libelles ?? []), libelle],
+        libelles: genre === "remplacement" ? [...libelles, libelle] : libelles,
       });
     }
   }
