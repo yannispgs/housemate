@@ -255,7 +255,9 @@ export function GraphiqueKilometrage({
                         width="4"
                         height={TRAIT}
                         rx="2"
-                        fill={actif ? "var(--ink-primary)" : "var(--ink-secondary)"}
+                        fill={
+                          actif ? "var(--ink-primary)" : "var(--ink-secondary)"
+                        }
                       />
                     ))}
                   </svg>
