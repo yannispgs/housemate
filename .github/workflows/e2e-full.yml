@@ -1,16 +1,19 @@
 name: E2E (full)
 
-# Every end-to-end journey, on WebKit and Chromium. Deliberately NOT a
-# pull-request gate: it runs after each merge to main, and on demand, so it
-# never blocks a merge yet still sweeps for regressions on real code. The
-# @critical subset gates every PR in ci.yml. Public repository: the wider
-# sweep costs no Actions minutes.
+# Every end-to-end journey, on WebKit and Chromium. A pull-request gate since
+# 2026-12-06: Claude merges on its own, and the autonomy rules require the full
+# suite green on the branch's last commit — the ruleset now enforces it
+# instead of a manual dispatch (a dispatched run never counts as a PR check).
+# Also after each merge to main, and on demand. Public repository: the sweep
+# costs no Actions minutes.
 on:
+  pull_request:
   push:
     branches: [main]
   workflow_dispatch: {}
 
-# One full run per commit on main is plenty; supersede older queued runs.
+# One full run per commit is enough: a new push to the same branch or PR
+# supersedes the older queued run.
 concurrency:
   group: e2e-full-${{ github.ref }}
   cancel-in-progress: true
@@ -35,7 +38,7 @@ jobs:
       - name: Run every journey
         run: yarn test:e2e:full
       - name: Upload the report
-        # Always kept: nobody watches a post-merge run live.
+        # Always kept: the run is read after the fact, failed or not.
         if: ${{ always() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
