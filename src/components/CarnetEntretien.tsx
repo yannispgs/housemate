@@ -10,8 +10,9 @@
  *
  * ⚠️ Provisoire : pas encore dessinée dans Claude Design (a-dessiner.md).
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
+  ancreCarnet,
   depensesDuCarnet,
   type EntreeCarnet,
   enteteEntree,
@@ -66,6 +67,26 @@ function Historique({
 }: Readonly<{ interventions: readonly InterventionCarnet[] }>) {
   const [ouvert, setOuvert] = useState(false);
 
+  // Un repère du graphique mène à une date du carnet (#carnet-AAAA-MM-JJ) :
+  // ouvrir l'historique, puis y aller.
+  useEffect(() => {
+    const suivre = () => {
+      const ancre = globalThis.location.hash.slice(1);
+
+      if (ancre.startsWith("carnet-")) {
+        setOuvert(true);
+        requestAnimationFrame(() =>
+          document.getElementById(ancre)?.scrollIntoView({ block: "center" }),
+        );
+      }
+    };
+
+    suivre();
+    globalThis.addEventListener("hashchange", suivre);
+
+    return () => globalThis.removeEventListener("hashchange", suivre);
+  }, []);
+
   return (
     <div className="flex flex-col gap-3">
       <button
@@ -80,8 +101,16 @@ function Historique({
       </button>
       {ouvert && (
         <ol className="m-0 flex list-none flex-col gap-3 p-0">
-          {interventions.map(intervention => (
-            <li key={intervention.cle} className="flex flex-col gap-0.5">
+          {interventions.map((intervention, index) => (
+            <li
+              key={intervention.cle}
+              id={
+                interventions[index - 1]?.le === intervention.le
+                  ? undefined
+                  : ancreCarnet(intervention.le)
+              }
+              className="scroll-mt-4 flex flex-col gap-0.5"
+            >
               <span className="text-[12.5px] text-ink-secondary">
                 {enteteEntree(intervention)}
               </span>
