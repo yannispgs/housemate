@@ -8,6 +8,7 @@
 # the CI/CD flag and the `configuration` label instead.
 
 # Schema, rights (RLS, roles, grants), and the local stand-in for Neon roles.
+# Every migration, additive ones included: nearly all of them add policies.
 /db/ @yannispgs
 /docker/ @yannispgs
 
@@ -17,12 +18,28 @@
 /app/api/neon-auth/ @yannispgs
 /proxy.ts @yannispgs
 
+# The one door that applies RLS (`commeMembre`), and the connections that run
+# as the table owner: push subscriptions, digests, and the digest endpoint
+# guarded by its shared secret.
+/src/lib/data/store.ts @yannispgs
+/src/lib/data/server.ts @yannispgs
+/src/lib/data/push-store.ts @yannispgs
+/src/lib/data/resumes-store.ts @yannispgs
+/app/api/resumes/ @yannispgs
+
+# The migration runner and its checksum guard; outgoing mail (who may receive
+# a sign-in code).
+/src/lib/db/ @yannispgs
+/src/lib/mail/ @yannispgs
+
 # Attachments: private bucket, signed URLs issued after an authorisation check.
 /src/lib/files/ @yannispgs
 /app/api/pieces-jointes/ @yannispgs
 
-# CI/CD, the scheduled Worker, deployment and tooling configuration.
+# CI/CD and the scripts it runs with secrets, the scheduled Worker,
+# deployment and tooling configuration.
 /.github/ @yannispgs
+/scripts/ @yannispgs
 /workers/ @yannispgs
 /vercel.json @yannispgs
 /next.config.ts @yannispgs

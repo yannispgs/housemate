@@ -12,7 +12,8 @@ on:
     branches: [main]
   workflow_dispatch: {}
 
-# One full run per commit on main is plenty; supersede older queued runs.
+# One full run per commit is enough: a new push to the same branch or PR
+# supersedes the older queued run.
 concurrency:
   group: e2e-full-${{ github.ref }}
   cancel-in-progress: true
@@ -37,7 +38,7 @@ jobs:
       - name: Run every journey
         run: yarn test:e2e:full
       - name: Upload the report
-        # Always kept: nobody watches a post-merge run live.
+        # Always kept: the run is read after the fact, failed or not.
         if: ${{ always() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:

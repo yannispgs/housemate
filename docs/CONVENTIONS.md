@@ -155,7 +155,8 @@ only the adapter changes.
   go-ahead first. Whatever the size, his agreement is required for a
   destructive migration, rights (RLS, roles, grants), authentication, secrets,
   CI and the ruleset — **`.github/CODEOWNERS`** lists those paths, and the
-  ruleset requires a code owner's review on them. Before each merge: every
+  ruleset requires a code owner's review on them. `db/` is listed whole:
+  nearly every migration, additive ones included, adds RLS policies. Before each merge: every
   check green on an up-to-date branch (no approval, no bypass), a read-only
   review by a subagent with its findings fixed, the full e2e suite green on
   the branch's last commit, captures of any visible change, and nobody using
@@ -232,7 +233,8 @@ only the adapter changes.
   `.release-please-manifest.json`). It reads Conventional Commits on `main`,
   keeps an open **release PR** that bumps the SemVer version + regenerates
   `CHANGELOG.md`, and on merge tags the commit and publishes a GitHub Release.
-  The owner merges the release PR like any other. Pre-1.0: breaking changes bump
+  The release PR touches `.github/`, so it waits for the owner's code-owner
+  approval; he merges it. Pre-1.0: breaking changes bump
   the **minor** (`bump-minor-pre-major`). Never hand-edit `CHANGELOG.md` or the
   version in `package.json` — release-please owns them. **Tag format**: plain
   `vX.Y.Z` (e.g. `v1.0.0`) with no component prefix — `include-v-in-tag: true` +
@@ -347,8 +349,9 @@ separate so the fast one never needs a database:
     workflow runs on `pull_request` and the ruleset requires it.
   - Scripts: `yarn test:e2e` (Chromium, all tests — local default),
     `yarn test:e2e:full` (all projects, CI), `yarn test:e2e:ui`. New exhaustive
-    scenarios are added **untagged** so they run only in the full suite; promote
-    one to `@critical` when it becomes a must-pass gate.
+    scenarios are added **untagged** so they run only in the full suite (which
+    gates merges too); promote one to `@critical` when it must also run on
+    every push, in the faster per-engine jobs.
 - **Coverage (`yarn test:coverage`)** — Vitest v8, **unit + integration merged**,
   scoped to `src/lib/**` (`vitest.coverage.config.ts`), uploaded to Codecov. The
   UI (`src/app`) and request-scoped glue (React hooks, SDK client/server
