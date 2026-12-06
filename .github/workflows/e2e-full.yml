@@ -1,11 +1,13 @@
 name: E2E (full)
 
-# Every end-to-end journey, on WebKit and Chromium. Deliberately NOT a
-# pull-request gate: it runs after each merge to main, and on demand, so it
-# never blocks a merge yet still sweeps for regressions on real code. The
-# @critical subset gates every PR in ci.yml. Public repository: the wider
-# sweep costs no Actions minutes.
+# Every end-to-end journey, on WebKit and Chromium. A pull-request gate since
+# 2026-12-06: Claude merges on its own, and the autonomy rules require the full
+# suite green on the branch's last commit — the ruleset now enforces it
+# instead of a manual dispatch (a dispatched run never counts as a PR check).
+# Also after each merge to main, and on demand. Public repository: the sweep
+# costs no Actions minutes.
 on:
+  pull_request:
   push:
     branches: [main]
   workflow_dispatch: {}
