@@ -78,6 +78,8 @@ function Formulaire({
   const [libre, setLibre] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
   const [envoi, setEnvoi] = useState(false);
+  // Une échéance ne se coche qu'à la date du jour (interventionValide).
+  const echeancesOuvertes = le === aujourdhui;
 
   const ajouterLibre = () => {
     const ligne = libre.trim();
@@ -99,7 +101,7 @@ function Formulaire({
         compteur,
         cout,
         consommables,
-        echeances,
+        echeances: echeancesOuvertes ? echeances : [],
         // Une ligne tapée sans « Ajouter » compte aussi.
         libres:
           libre.trim() === "" || libres.includes(libre.trim())
@@ -161,15 +163,21 @@ function Formulaire({
             basculer={() => setConsommables(basculerDans(consommables, c.id))}
           />
         ))}
-        {options.echeances.map(e => (
-          <Case
-            key={e.id}
-            libelle={e.titre}
-            detail="échéance"
-            coche={echeances.includes(e.id)}
-            basculer={() => setEcheances(basculerDans(echeances, e.id))}
-          />
-        ))}
+        {echeancesOuvertes &&
+          options.echeances.map(e => (
+            <Case
+              key={e.id}
+              libelle={e.titre}
+              detail="échéance"
+              coche={echeances.includes(e.id)}
+              basculer={() => setEcheances(basculerDans(echeances, e.id))}
+            />
+          ))}
+        {!echeancesOuvertes && options.echeances.length > 0 && (
+          <span className="py-2 text-[12.5px] text-ink-secondary">
+            Les échéances ne se cochent ici qu'à la date du jour.
+          </span>
+        )}
         {libres.map(ligne => (
           <span
             key={ligne}

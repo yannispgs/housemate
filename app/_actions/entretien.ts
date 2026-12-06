@@ -68,14 +68,15 @@ export async function intervenir(
   }
 
   const today = aujourdhuiAParis();
+  const invalide = interventionValide(saisie.valeur, today);
 
-  if (!interventionValide(saisie.valeur, today)) {
-    return "La date ne peut pas être dans le futur.";
+  if (invalide !== null) {
+    return invalide;
   }
 
   const { valeur } = saisie;
 
-  await enMonNom(async tx => {
+  const erreur = await enMonNom(async tx => {
     const rows = await listerEcheances(tx);
     const echeances = valeur.echeances.flatMap(id => {
       const row = rows.find(r => r.id === id);
@@ -84,6 +85,12 @@ export async function intervenir(
 
       return occurrence === null ? [] : [{ id, occurrence }];
     });
+
+    // Cochée par quelqu'un d'autre entre-temps : ne rien enregistrer plutôt
+    // qu'une intervention à laquelle il manquerait une ligne.
+    if (echeances.length < valeur.echeances.length) {
+      return "Une échéance cochée vient d'être faite. Ferme et rouvre la fenêtre.";
+    }
 
     await noterIntervention(tx, {
       ficheId: valeur.ficheId,
@@ -94,10 +101,15 @@ export async function intervenir(
       echeances,
       libres: valeur.libres,
     });
-  });
-  revalidatePath("/");
-  revalidatePath("/a-venir");
-  revalidatePath(`/fiches/${valeur.ficheId}`);
 
-  return null;
+    return null;
+  });
+
+  if (erreur === null) {
+    revalidatePath("/");
+    revalidatePath("/a-venir");
+    revalidatePath(`/fiches/${valeur.ficheId}`);
+  }
+
+  return erreur;
 }

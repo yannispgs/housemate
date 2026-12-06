@@ -124,9 +124,24 @@ describe("depensesDuCarnet", () => {
     ]);
   });
 
-  it("ne montre rien tant qu'aucun coût n'est noté", () => {
+  it("ne montre rien tant qu'aucun coût n'est noté sur ces deux années", () => {
     expect(depensesDuCarnet([intervention("2026-03-03", null)], 2026)).toEqual(
       [],
     );
+    expect(depensesDuCarnet([intervention("2023-03-03", 450)], 2026)).toEqual(
+      [],
+    );
+  });
+
+  it("additionne en centimes, sans erreur d'arrondi", () => {
+    expect(
+      depensesDuCarnet(
+        [intervention("2026-03-03", 100.1), intervention("2026-01-10", 99.9)],
+        2026,
+      ),
+    ).toEqual([
+      { annee: 2026, total: 200 },
+      { annee: 2025, total: 0 },
+    ]);
   });
 });

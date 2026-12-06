@@ -875,9 +875,29 @@ describe("intervention du carnet (§ 5.3)", () => {
 
     expect(
       lue.ok && interventionValide(lue.valeur, fromISO("2026-03-02")),
-    ).toBe(false);
+    ).toBe("La date ne peut pas être dans le futur.");
     expect(
       lue.ok && interventionValide(lue.valeur, fromISO("2026-03-03")),
-    ).toBe(true);
+    ).toBeNull();
+  });
+
+  it("⚠️ ne coche une échéance qu'à la date du jour", () => {
+    const lue = lire(interventionSaisie, { ...base, echeances: [FICHE] });
+
+    // Le 03/03 saisi le 10/03 : l'occurrence en cours serait validée à tort.
+    expect(
+      lue.ok && interventionValide(lue.valeur, fromISO("2026-03-10")),
+    ).toBe("Une échéance ne se coche ici qu'à la date du jour.");
+    expect(
+      lue.ok && interventionValide(lue.valeur, fromISO("2026-03-03")),
+    ).toBeNull();
+
+    // Sans échéance, une date passée reste possible.
+    const sansEcheance = lire(interventionSaisie, base);
+
+    expect(
+      sansEcheance.ok &&
+        interventionValide(sansEcheance.valeur, fromISO("2026-03-10")),
+    ).toBeNull();
   });
 });

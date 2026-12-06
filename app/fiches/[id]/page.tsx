@@ -154,9 +154,13 @@ export default async function Page({
           jour={jour}
           intervention={{
             ficheId: fiche.id,
-            auCompteur: consommablesDuCarnet.some(
-              c => c.dureeKm !== null || c.releves.length > 0,
-            ),
+            // Un compteur au plan, un relevé, ou une entrée du carnet notée
+            // au compteur. Sans aucun des trois, la fiche n'a pas encore de
+            // compteur connu (la nature de la fiche le dira, #52).
+            auCompteur:
+              consommablesDuCarnet.some(
+                c => c.dureeKm !== null || c.releves.length > 0,
+              ) || carnet.entrees.some(e => e.compteur !== null),
             consommables: consommablesDuCarnet.map(c => ({
               id: c.id,
               intitule: c.intitule,

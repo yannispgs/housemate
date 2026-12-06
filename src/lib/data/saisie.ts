@@ -730,12 +730,26 @@ export interface ChampsIntervention {
 
 export type InterventionSaisie = z.infer<typeof interventionSaisie>;
 
-/** Une intervention ne peut pas être datée du futur. */
+/**
+ * Ce qui ne va pas dans une intervention, au regard du jour ; `null` si elle
+ * peut s'enregistrer. Pas de date future. Et une échéance ne se coche qu'à
+ * la date du jour : cocher l'occurrence en cours à une date passée la
+ * validerait sans qu'elle ait été faite, et décalerait toute la suite sans
+ * montrer la conséquence d'abord (SPEC § 3.3, saisie rétroactive à venir).
+ */
 export function interventionValide(
   saisie: InterventionSaisie,
   today: PlainDate,
-): boolean {
-  return compare(fromISO(saisie.le), today) <= 0;
+): string | null {
+  const ecart = compare(fromISO(saisie.le), today);
+
+  if (ecart > 0) {
+    return "La date ne peut pas être dans le futur.";
+  }
+
+  return ecart < 0 && saisie.echeances.length > 0
+    ? "Une échéance ne se coche ici qu'à la date du jour."
+    : null;
 }
 
 /* ------------------------------------------------------------------------ */

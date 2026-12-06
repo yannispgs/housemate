@@ -115,14 +115,18 @@ export function depensesDuCarnet(
   interventions: readonly InterventionCarnet[],
   annee: number,
 ): { readonly annee: number; readonly total: number }[] {
-  if (interventions.every(i => i.cout === null)) {
+  // En centimes : 100,10 + 99,90 doit faire 200 tout rond.
+  const totaux = [annee, annee - 1].map(a => ({
+    annee: a,
+    centimes: interventions
+      .filter(i => i.le.startsWith(`${a}-`))
+      .reduce((total, i) => total + Math.round((i.cout ?? 0) * 100), 0),
+  }));
+
+  // Rien sur ces deux années : « 0 € en 2026, 0 € en 2025 » ne dit rien.
+  if (totaux.every(t => t.centimes === 0)) {
     return [];
   }
 
-  return [annee, annee - 1].map(a => ({
-    annee: a,
-    total: interventions
-      .filter(i => i.le.startsWith(`${a}-`))
-      .reduce((total, i) => total + (i.cout ?? 0), 0),
-  }));
+  return totaux.map(t => ({ annee: t.annee, total: t.centimes / 100 }));
 }
