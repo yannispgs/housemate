@@ -653,6 +653,20 @@ describe("la carte de l'accueil", () => {
         p => p.titre === "Le laurier rose",
       ),
     ).toMatchObject({ emplacementDuSoir: "Extérieur", emplacement: "Véranda" });
+
+    // « Annuler » la remet dehors : la carte ne la voit plus déplacée.
+    await commeMoi(tx =>
+      deplacerPlante(tx, laurier?.ficheId as string, "Extérieur"),
+    );
+
+    expect(
+      (await commeMoi(tx => lireVeilleGel(tx, SOIR))).find(
+        p => p.titre === "Le laurier rose",
+      ),
+    ).toMatchObject({
+      emplacementDuSoir: "Extérieur",
+      emplacement: "Extérieur",
+    });
     // Une fiche inconnue (ou qui n'est pas une plante) : rien ne change.
     expect(
       await commeMoi(tx => deplacerPlante(tx, crypto.randomUUID(), "Salon")),

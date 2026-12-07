@@ -278,6 +278,17 @@ describe("frostMail", () => {
     expect(mail.text).not.toContain("Pas suivies");
   });
 
+  it("ne parle de chauffage qu'en véranda, même sous le seuil de mort", () => {
+    const mail = frostMail("alerte", facts, [
+      nightOf(LAURIER, -3, -11, "alerte"),
+    ]);
+
+    expect(mail.text).toContain(
+      "- Le laurier rose : pire cas −11,0 °C, 6,0 °C sous son seuil de dégâts (−5,0 °C) ; sous son seuil de mort (−10,0 °C).\n",
+    );
+    expect(mail.text).not.toContain("chauffage");
+  });
+
   it("dit ce qu'il n'a pas pu estimer, à côté de ce qu'il a pu", () => {
     const mail = frostMail(
       "indisponible",

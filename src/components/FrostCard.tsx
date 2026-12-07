@@ -310,6 +310,8 @@ export function FrostCard({
                     ouverte !== plante.ficheId && (
                       <button
                         type="button"
+                        aria-label={`Rentrer ${plante.titre} à l'intérieur`}
+                        disabled={enCours}
                         className={DISCRET}
                         onClick={() => setOuverte(plante.ficheId)}
                       >

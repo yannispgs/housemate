@@ -181,7 +181,7 @@ export async function watchedPlants(sql: Sql): Promise<WatchedPlant[]> {
   `);
 }
 
-/** Chaque plante ce soir : sa photo, son pire cas, son niveau. */
+/** Les plantes de la nuit, telles qu'inscrites au journal à 20 h. */
 export async function plantsOfNight(
   sql: Sql,
   night: string,
