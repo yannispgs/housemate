@@ -64,7 +64,7 @@ test.describe("veille gel", () => {
     ).toHaveCount(1);
 
     await veranda
-      .getByRole("button", { name: "Rentrer à l'intérieur" })
+      .getByRole("button", { name: "Rentrer à l'intérieur : Le citronnier" })
       .click();
 
     await expect(
