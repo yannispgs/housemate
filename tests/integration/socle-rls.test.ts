@@ -491,15 +491,54 @@ describe("l'archivage", () => {
     expect(n).toBe(1);
   });
 
-  it("ne laisse pas un autre foyer supprimer une fiche", async () => {
-    const fiche = await createFiche("nous-moi");
-
-    const deleted = await as(
-      "voisins-moi",
-      tx => tx`delete from app.fiches where id = ${fiche.id}`,
+  it("ne laisse supprimer ni la fiche d'un autre foyer, ni la fiche privée d'un autre membre", async () => {
+    const leur = await createFiche("voisins-moi");
+    const privee = one(
+      await as(
+        "nous-conjoint",
+        tx => tx`
+          insert into app.fiches (nature, titre, prive)
+          values ('equipement', 'Cadeau', true) returning id`,
+      ),
     );
 
-    expect(deleted.count).toBe(0);
+    const supprimees = [
+      await as(
+        "nous-moi",
+        tx => tx`delete from app.fiches where id = ${leur.id}`,
+      ),
+      await as(
+        "nous-moi",
+        tx => tx`delete from app.fiches where id = ${privee.id}`,
+      ),
+    ];
+    const { n } = one(
+      await owner`
+      select count(*)::int as n from app.fiches
+      where id in (${leur.id}, ${privee.id})`,
+    );
+    const vides = await as(
+      "nous-moi",
+      tx => tx`
+        select app.fiche_vide(${leur.id}) as leur,
+          app.fiche_vide(${privee.id}) as privee`,
+    );
+
+    expect(supprimees.map(r => r.count)).toEqual([0, 0]);
+    expect(n).toBe(2);
+    // Rien n'est dit d'une fiche qu'on ne voit pas.
+    expect(one(vides)).toEqual({ leur: null, privee: null });
+  });
+
+  it("⚠️ garde toutes les clés vers les fiches en NO ACTION : une cascade effacerait sans bruit", async () => {
+    const cles = await owner`
+      select conrelid::regclass::text as tab, confdeltype
+      from pg_constraint
+      where contype = 'f' and confrelid = 'app.fiches'::regclass
+      order by 1`;
+
+    expect(cles.length).toBeGreaterThan(0);
+    expect(cles.filter(c => c.confdeltype !== "a")).toEqual([]);
   });
 
   it("garde une échéance archivée", async () => {

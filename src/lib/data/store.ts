@@ -401,9 +401,8 @@ export interface FicheDetail {
   /** Instant ISO de l'archivage, ou `null` pour une fiche active. */
   readonly archiveeLe: string | null;
   /**
-   * Rien ne s'y rattache de ce que je vois : ni échéance (même archivée),
-   * ni pièce jointe, ni consommable, ni relevé. Elle se supprime, sinon elle
-   * s'archive. La base a le dernier mot (migration 0020).
+   * Rien ne s'y rattache, pas même une donnée qui m'est masquée (migration
+   * 0020) : elle se supprime ; sinon, elle s'archive.
    */
   readonly vide: boolean;
   readonly echeances: readonly {
@@ -637,10 +636,7 @@ export async function lireFiche(
   const [fiche] = await tx`
     select f.id::text, f.nature, f.titre, f.categorie, f.attributs,
       f.archivee_le,
-      not exists (select from app.echeances where fiche_id = f.id)
-        and not exists (select from app.pieces_jointes where fiche_id = f.id)
-        and not exists (select from app.consommables where fiche_id = f.id)
-        and not exists (select from app.releves where fiche_id = f.id)
+      app.fiche_vide(f.id)
         as vide
     from app.fiches f where f.id = ${id}`;
 

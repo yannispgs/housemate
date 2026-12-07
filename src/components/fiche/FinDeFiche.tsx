@@ -76,7 +76,7 @@ function Confirmation({
           type="button"
           onClick={onConfirm}
           disabled={enCours}
-          className={`${BOUTON} border-transparent text-white ${definitif ? "bg-ink-critical" : "bg-brand-strong"}`}
+          className={`${BOUTON} border-transparent ${definitif ? "bg-ink-critical text-on-critical" : "bg-brand-strong text-white"}`}
         >
           {action}
         </button>

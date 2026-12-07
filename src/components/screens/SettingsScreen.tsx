@@ -101,7 +101,7 @@ function SignOutPanel({ signOut }: Readonly<{ signOut: () => Promise<void> }>) {
           </button>
           <button
             type="submit"
-            className="min-h-11 flex-1 cursor-pointer rounded-full border border-transparent bg-ink-critical px-4 text-[15px] font-semibold text-white"
+            className="min-h-11 flex-1 cursor-pointer rounded-full border border-transparent bg-ink-critical px-4 text-[15px] font-semibold text-on-critical"
           >
             Se déconnecter
           </button>

@@ -648,7 +648,7 @@ describe("supprimer ou archiver une fiche (§ 4.5)", () => {
     expect(apres).toMatchObject({ titre: "Le garage", vide: false });
   });
 
-  it("⚠️ refuse même si la donnée m'est masquée", async () => {
+  it("⚠️ ne la dit pas vide, ni ne la supprime, si la donnée m'est masquée", async () => {
     const id = await nouvelle(moi, "La cave");
     await commeMembre(
       sql(),
@@ -659,9 +659,11 @@ describe("supprimer ou archiver une fiche (§ 4.5)", () => {
           'souple', ${id}, ${conjoint.id})`,
     );
 
+    // Elle ne lui paraît pas vide : on lui propose d'archiver, pas un
+    // « Supprimer » voué à l'échec.
     expect(
       await commeMembre(sql(), conjoint.compte, tx => lireFiche(tx, id)),
-    ).toMatchObject({ vide: true });
+    ).toMatchObject({ vide: false, echeances: [] });
     expect(
       await commeMembre(sql(), conjoint.compte, tx => supprimerFiche(tx, id)),
     ).toBe("a-des-donnees");

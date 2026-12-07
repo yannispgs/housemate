@@ -2,15 +2,15 @@
 --
 -- Une fiche créée par erreur, en double, mal nommée, n'a rien à garder :
 -- elle se supprime. Une fiche qui a des données (échéances, et donc leurs
--- complétions ; pièces jointes ; consommables ; relevés) ne se supprime
+-- complétions ; pièces jointes ; consommables ; relevés…) ne se supprime
 -- pas : elle s'archive, et son historique reste consultable.
 --
--- La règle « vide » n'est pas écrite ici : elle tient aux clés étrangères.
--- Toutes celles qui visent `app.fiches` sont en NO ACTION, et leur contrôle
--- ignore la RLS. Supprimer une fiche qui a une donnée, même invisible pour
--- qui supprime (échéance masquée, privée), échoue donc (23503) et la fiche
--- survit. Une nouvelle table rattachée à une fiche doit garder une clé en
--- NO ACTION, sinon une suppression l'effacerait sans bruit.
+-- « Vide » tient aux clés étrangères. Toutes celles qui visent `app.fiches`
+-- sont en NO ACTION (un test d'intégration y veille), et leur contrôle
+-- ignore la RLS : supprimer une fiche dont dépend une donnée, même invisible
+-- pour qui supprime (échéance masquée, privée), échoue (23503) et la fiche
+-- survit. Une clé en CASCADE effacerait au contraire, sans bruit, les
+-- données des autres membres.
 --
 -- Le journal de la veille gel (`meteo.nuits_gel_plantes`) n'a pas de clé
 -- vers les fiches, à dessein : il garde une photo de la plante ce soir-là,
@@ -20,3 +20,48 @@
 
 create policy supprimables on app.fiches for delete to authenticated
   using (app.visible(foyer_id, masque_pour, prive, cree_par));
+
+-- L'écran propose « Supprimer » ou « Archiver » selon que la fiche est vide.
+-- Lue sous la RLS, une fiche dont la seule donnée m'est masquée paraîtrait
+-- vide, et « Supprimer » échouerait sans fin. Cette fonction voit donc tout
+-- (SECURITY DEFINER) mais ne rend qu'un booléen, et seulement pour une fiche
+-- que je vois. Elle suit les clés étrangères elles-mêmes : une table
+-- rattachée plus tard compte d'office, sans retoucher ce code.
+create function app.fiche_vide(fiche uuid) returns boolean
+  language plpgsql stable security definer set search_path = ''
+  as $$
+    declare
+      cle record;
+      trouve boolean;
+    begin
+      if not exists (
+        select from app.fiches f
+        where f.id = fiche
+          and app.visible(f.foyer_id, f.masque_pour, f.prive, f.cree_par)
+      ) then
+        return null;
+      end if;
+
+      for cle in
+        select c.conrelid::regclass as tab, a.attname as col
+        from pg_catalog.pg_constraint c
+        join pg_catalog.pg_attribute a
+          on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
+        where c.contype = 'f'
+          and c.confrelid = 'app.fiches'::regclass
+      loop
+        execute format('select exists (select from %s where %I = $1)',
+          cle.tab, cle.col)
+          into trouve using fiche;
+
+        if trouve then
+          return false;
+        end if;
+      end loop;
+
+      return true;
+    end
+  $$;
+
+revoke execute on function app.fiche_vide(uuid) from public;
+grant execute on function app.fiche_vide(uuid) to authenticated;

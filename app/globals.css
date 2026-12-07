@@ -45,6 +45,7 @@
   --color-ink-warning: var(--ink-warning);
   --color-ink-good: var(--ink-good);
   --color-critical-tint: var(--critical-tint);
+  --color-on-critical: var(--on-critical);
 }
 
 :root {
@@ -65,6 +66,8 @@
   --brand-ink: var(--color-accent-700);
 
   --ink-critical: #d03b3b;
+  /* Texte posé sur un fond --ink-critical (bouton « Supprimer »). */
+  --on-critical: #fff;
   --ink-serious: #ec835a;
   --ink-warning: #fab219;
   --ink-good: #0ca30c;
@@ -104,6 +107,7 @@
     --brand-ink: var(--color-accent-300);
 
     --ink-critical: #f07a7a;
+    --on-critical: var(--color-neutral-900);
     --ink-serious: #f2a07c;
     --ink-warning: #f3c655;
     --ink-good: #5fcf7a;
@@ -135,6 +139,7 @@
   --brand-ink: var(--color-accent-300);
 
   --ink-critical: #f07a7a;
+  --on-critical: var(--color-neutral-900);
   --ink-serious: #f2a07c;
   --ink-warning: #f3c655;
   --ink-good: #5fcf7a;
