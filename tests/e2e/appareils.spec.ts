@@ -48,6 +48,26 @@ test.describe("appareils connectés", () => {
     await expect(page.getByRole("listitem")).toHaveCount(2);
   });
 
+  test("accorde la confirmation au singulier quand il ne reste qu'un autre appareil", async ({
+    page,
+  }) => {
+    await page.goto("/reglages/appareils");
+    await page
+      .getByRole("button", { name: /^Déconnecter : Chrome sur Windows/ })
+      .click();
+    await page
+      .getByRole("button", { name: "Déconnecter", exact: true })
+      .click();
+    await expect(page.getByRole("listitem")).toHaveCount(2);
+
+    await page
+      .getByRole("button", { name: "Déconnecter tous les autres appareils" })
+      .click();
+    await expect(
+      page.getByText("Déconnecter l'autre appareil ?"),
+    ).toBeVisible();
+  });
+
   test("déconnecte tous les autres appareils d'un coup", async ({ page }) => {
     await page.goto("/reglages/appareils");
 
@@ -71,10 +91,7 @@ test.describe("appareils connectés", () => {
   test("revient à Réglages", async ({ page }) => {
     await page.goto("/reglages/appareils");
 
-    await page
-      .getByRole("link", { name: /Réglages|Retour/ })
-      .first()
-      .click();
+    await page.getByRole("link", { name: "Retour" }).click();
     await expect(page).toHaveURL(/\/reglages$/);
   });
 });

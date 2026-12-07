@@ -83,7 +83,7 @@ export function resumeSessions(vues: readonly SessionVue[]): string {
  */
 export function jetonsARevoquer(
   sessions: readonly SessionBrute[],
-  courante: string | null,
+  courante: string,
   cible: string | null,
 ): string[] {
   return sessions

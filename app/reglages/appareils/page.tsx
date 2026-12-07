@@ -23,12 +23,22 @@ export default async function Page() {
 
   // Lues à chaque visite : une session peut s'ouvrir à tout moment.
   await connection();
-  const { sessions, courante } = await lireMesSessions();
-
-  return (
-    <SessionsScreen
-      initial={sessionsVisibles(sessions, courante, new Date())}
-      fermer={fermer}
-    />
+  // Neon Auth en panne : l'écran le dit, et garde son bouton Retour.
+  const vues = await lireMesSessions().then(
+    ({ sessions, courante }) =>
+      sessionsVisibles(sessions, courante, new Date()),
+    () => null,
   );
+
+  if (vues === null) {
+    return (
+      <SessionsScreen
+        initial={[]}
+        fermer={null}
+        indisponible="Impossible de lire les sessions pour le moment. Réessaie dans un moment."
+      />
+    );
+  }
+
+  return <SessionsScreen initial={vues} fermer={fermer} />;
 }

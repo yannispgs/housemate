@@ -7,7 +7,7 @@
  * signe d'un code de connexion tombé entre d'autres mains.
  * ⚠️ Provisoire : pas encore dessiné dans Claude Design.
  */
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import type { SessionVue } from "@/lib/auth/sessions";
 import { Panel, Screen, SectionLabel } from "../Screen";
 
@@ -53,6 +53,11 @@ function Confirmation({
   onCancel: () => void;
   onConfirm: () => void;
 }>) {
+  const annuler = useRef<HTMLButtonElement>(null);
+
+  // Le bouton qui l'a ouverte disparaît : le focus passe à « Annuler ».
+  useEffect(() => annuler.current?.focus(), []);
+
   return (
     <span className="flex flex-col gap-2.5 pt-1">
       <span className="text-[15px] leading-[1.3] text-ink">{question}</span>
@@ -61,6 +66,7 @@ function Confirmation({
       </span>
       <span className="flex gap-2.5">
         <button
+          ref={annuler}
           type="button"
           onClick={onCancel}
           className={`${BOUTON} border-border bg-transparent text-ink`}
@@ -97,6 +103,7 @@ function Ligne({
   onFermer: () => void;
   onDeconnecter: () => void;
 }>) {
+  const details = useId();
   const connectee = pret
     ? `Connecté le ${JOUR.format(new Date(session.connecteeLe))}`
     : "";
@@ -107,7 +114,7 @@ function Ligne({
   return (
     <li className="flex flex-col gap-1 border-t border-border py-3 first:border-transparent">
       <span className="flex min-h-11 items-center justify-between gap-3">
-        <span className="flex min-w-0 flex-col gap-0.5">
+        <span id={details} className="flex min-w-0 flex-col gap-0.5">
           <span className="text-[15px] leading-[1.3] text-ink">
             {session.appareil}
             {session.courante && (
@@ -132,6 +139,7 @@ function Ligne({
           <button
             type="button"
             aria-label={`Déconnecter : ${session.appareil}`}
+            aria-describedby={details}
             onClick={onOuvrir}
             disabled={enCours}
             className="inline-flex min-h-11 flex-none cursor-pointer items-center rounded-full bg-transparent px-3 text-[13.5px] font-semibold text-ink-critical hover:bg-grid disabled:opacity-60"
@@ -154,36 +162,60 @@ function Ligne({
   );
 }
 
+/** Question de « tout déconnecter », accordée au nombre d'appareils. */
+function questionAutres(nombre: number): string {
+  if (nombre === 1) {
+    return "Déconnecter l'autre appareil ?";
+  }
+
+  return `Déconnecter les ${nombre} autres appareils ?`;
+}
+
+/**
+ * La page « Appareils connectés » : mes sessions, la mienne d'abord, chacune
+ * déconnectable après confirmation, ou toutes les autres d'un coup.
+ */
 export function SessionsScreen({
   initial,
   fermer,
+  indisponible,
 }: Readonly<{
+  /** Relues par le serveur après chaque fermeture (`revalidatePath`). */
   initial: readonly SessionVue[];
   /** Server action ; absente en démo, où la liste change sur place. */
   fermer: Fermer | null;
+  /** Neon Auth n'a pas rendu les sessions : ce qu'on en dit. */
+  indisponible?: string;
 }>) {
   const pret = useNavigateur();
-  const [sessions, setSessions] = useState(initial);
+  // Fermées ici et pas encore relues : la liste suit sinon le serveur, qui
+  // dit vrai après un échec partiel.
+  const [fermees, setFermees] = useState<ReadonlySet<string>>(new Set());
   const [ouverte, setOuverte] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, demarrer] = useTransition();
+  const sessions = initial.filter(s => !fermees.has(s.id));
   const autres = sessions.filter(s => !s.courante);
 
   const deconnecter = (id: string | null) =>
     demarrer(async () => {
       setErreur(null);
-      const probleme = fermer ? await fermer(id) : null;
+      let probleme: string | null;
+
+      try {
+        probleme = fermer ? await fermer(id) : null;
+      } catch {
+        probleme = "Pas de réseau, ou le serveur ne répond pas. Réessaie.";
+      }
 
       if (probleme === null) {
-        setSessions(s =>
-          s.filter(v => v.courante || (id !== null && v.id !== id)),
-        );
+        const ids = id === null ? autres.map(s => s.id) : [id];
+        setFermees(f => new Set([...f, ...ids]));
         setOuverte(null);
       } else {
         setErreur(probleme);
       }
     });
-
   return (
     <Screen title="Appareils connectés" back="/reglages">
       <div className="flex flex-col gap-3.5">
@@ -214,7 +246,7 @@ export function SessionsScreen({
             {ouverte === "autres" ? (
               <span className="py-3">
                 <Confirmation
-                  question={`Déconnecter les ${autres.length} autres appareils ?`}
+                  question={questionAutres(autres.length)}
                   detail="Seul cet appareil restera connecté. Les autres devront demander un nouveau code par e-mail."
                   action="Tout déconnecter"
                   enCours={enCours}
@@ -233,6 +265,12 @@ export function SessionsScreen({
               </button>
             )}
           </Panel>
+        )}
+
+        {indisponible && (
+          <p role="alert" className="m-0 px-1 text-[13px] text-ink-critical">
+            {indisponible}
+          </p>
         )}
 
         {erreur && (

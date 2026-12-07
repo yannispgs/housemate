@@ -8,13 +8,22 @@ import { lireMesSessions } from "../_lib/sessions";
 
 const identifiant = z.string().min(1).max(200);
 
+const INJOIGNABLE =
+  "Impossible de joindre le service de connexion. Réessaie dans un moment.";
+
 /**
  * Ferme une de mes sessions (`id`), ou toutes les autres (`null`). Le jeton
  * est retrouvé ici, parmi MES sessions : un identifiant venu d'ailleurs ne
  * ferme rien. Rend `null` si c'est fait, sinon ce qui ne va pas.
  */
 async function fermer(cible: string | null): Promise<string | null> {
-  const { sessions, courante } = await lireMesSessions();
+  const lues = await lireMesSessions().catch(() => null);
+
+  if (lues === null) {
+    return INJOIGNABLE;
+  }
+
+  const { sessions, courante } = lues;
   const jetons = jetonsARevoquer(sessions, courante, cible);
 
   if (cible !== null && jetons.length === 0) {
