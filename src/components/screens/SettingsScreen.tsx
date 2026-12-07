@@ -4,6 +4,7 @@
  * Réglages (handoff de design, § G) : l'apparence, les notifications, et les
  * réglages du foyer, dont les écrans de détail ne sont pas encore conçus.
  */
+import Link from "next/link";
 import { type ReactNode, useEffect, useState } from "react";
 import type { MarginView } from "@/lib/ui/frost";
 import {
@@ -114,7 +115,12 @@ function SignOutPanel({ signOut }: Readonly<{ signOut: () => Promise<void> }>) {
 export interface SettingsRow {
   readonly title: string;
   readonly value: string;
+  /** La page de la ligne ; sans elle, la ligne n'ouvre encore rien. */
+  readonly href?: string;
 }
+
+const ROW =
+  "flex min-h-14 cursor-pointer items-center gap-3 border-t bg-transparent p-0 text-left no-underline";
 
 export function SettingsScreen({
   rows,
@@ -180,32 +186,50 @@ export function SettingsScreen({
         {marge && <VeilleGelPanel marge={marge} appliquer={appliquerMarge} />}
 
         <Panel className="px-[18px] py-1.5">
-          {rows.map((row, index) => (
-            <button
-              key={row.title}
-              type="button"
-              className="flex min-h-14 cursor-pointer items-center gap-3 border-t bg-transparent p-0 text-left"
-              style={{
-                borderColor: index === 0 ? "transparent" : "var(--border)",
-              }}
-            >
-              <span className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="text-[15px] leading-[1.3] text-ink">
-                  {row.title}
-                </span>
-                {row.value && (
-                  <span className="text-[12.5px] leading-[1.3] text-ink-secondary">
-                    {row.value}
+          {rows.map((row, index) => {
+            const style = {
+              borderColor: index === 0 ? "transparent" : "var(--border)",
+            };
+            const contenu = (
+              <>
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="text-[15px] leading-[1.3] text-ink">
+                    {row.title}
                   </span>
-                )}
-              </span>
-              <ChevronRightIcon
-                size={16}
-                color="var(--ink-muted)"
-                style={{ flex: "none" }}
-              />
-            </button>
-          ))}
+                  {row.value && (
+                    <span className="text-[12.5px] leading-[1.3] text-ink-secondary">
+                      {row.value}
+                    </span>
+                  )}
+                </span>
+                <ChevronRightIcon
+                  size={16}
+                  color="var(--ink-muted)"
+                  style={{ flex: "none" }}
+                />
+              </>
+            );
+
+            return row.href ? (
+              <Link
+                key={row.title}
+                href={row.href}
+                className={ROW}
+                style={style}
+              >
+                {contenu}
+              </Link>
+            ) : (
+              <button
+                key={row.title}
+                type="button"
+                className={ROW}
+                style={style}
+              >
+                {contenu}
+              </button>
+            );
+          })}
         </Panel>
 
         {/* ⚠️ Provisoire : la déconnexion n'est pas encore dessinée dans

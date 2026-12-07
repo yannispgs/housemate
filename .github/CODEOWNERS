@@ -16,6 +16,9 @@
 /src/lib/auth/ @yannispgs
 /app/api/auth/ @yannispgs
 /app/api/neon-auth/ @yannispgs
+# Sessions of the account: listed and revoked through Neon Auth.
+/app/_lib/sessions.ts @yannispgs
+/app/_actions/sessions.ts @yannispgs
 /proxy.ts @yannispgs
 
 # The one door that applies RLS (`commeMembre`), and the connections that run
