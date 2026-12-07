@@ -79,9 +79,17 @@ function FilterMenu({
 const memeCritere = (a: CriterePlante | null, b: CriterePlante | null) =>
   a?.sorte === b?.sorte && a?.valeur === b?.valeur;
 
+/**
+ * L'inventaire : les fiches actives, filtrables, puis les archivées, repliées
+ * (SPEC § 4.5 : hors de la vue courante, encore consultables).
+ */
 export function InventoryScreen({
   records,
-}: Readonly<{ records: readonly RecordView[] }>) {
+  archives,
+}: Readonly<{
+  records: readonly RecordView[];
+  archives: readonly RecordView[];
+}>) {
   const [nature, setNature] = useState<RecordNature | null>(null);
   const [category, setCategory] = useState(ALL_CATEGORIES);
   const [critere, setCritere] = useState<CriterePlante | null>(null);
@@ -165,6 +173,18 @@ export function InventoryScreen({
         <span className="px-1 py-3 text-[14px] leading-normal text-ink-secondary">
           Aucune fiche ne correspond.
         </span>
+      )}
+      {archives.length > 0 && (
+        <details className="flex flex-col pt-1">
+          <summary className="flex min-h-11 cursor-pointer items-center px-1 text-[13.5px] font-semibold text-ink-secondary">
+            Fiches archivées ({archives.length})
+          </summary>
+          <div className="flex flex-col gap-[9px] pt-1 md:gap-2.5">
+            {archives.map(record => (
+              <RecordCard key={record.id ?? record.title} record={record} />
+            ))}
+          </div>
+        </details>
       )}
     </Screen>
   );

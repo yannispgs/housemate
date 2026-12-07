@@ -371,6 +371,11 @@ export const DEMO_RECORDS: readonly RecordView[] = [
   ),
 ];
 
+/** Fiches archivées (§ 4.5) : hors de l'inventaire courant, consultables. */
+export const DEMO_ARCHIVED_RECORDS: readonly RecordView[] = [
+  record("Tondeuse thermique", "Équipement", "Jardin", "Revendue"),
+];
+
 /** Une ligne de récap : la date en colonne, le reste comme « À venir ». */
 const row = (
   weekday: string,

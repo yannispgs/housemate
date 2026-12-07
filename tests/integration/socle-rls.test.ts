@@ -459,7 +459,7 @@ describe("les groupes", () => {
 });
 
 describe("l'archivage", () => {
-  it("rend une fiche indélébile : la supprimer ne touche aucune ligne", async () => {
+  it("supprime une fiche vide (migration 0020)", async () => {
     const fiche = await createFiche("nous-moi");
 
     const deleted = await as(
@@ -471,8 +471,35 @@ describe("l'archivage", () => {
       select count(*)::int as n from app.fiches where id = ${fiche.id}`,
     );
 
-    expect(deleted.count).toBe(0);
+    expect(deleted.count).toBe(1);
+    expect(n).toBe(0);
+  });
+
+  it("refuse de supprimer une fiche qui a des données : elle survit", async () => {
+    const fiche = await createFiche("nous-moi");
+    await createEcheance("nous-moi", fiche.id);
+
+    await expect(
+      as("nous-moi", tx => tx`delete from app.fiches where id = ${fiche.id}`),
+    ).rejects.toMatchObject({ code: "23503" });
+
+    const { n } = one(
+      await owner`
+      select count(*)::int as n from app.fiches where id = ${fiche.id}`,
+    );
+
     expect(n).toBe(1);
+  });
+
+  it("ne laisse pas un autre foyer supprimer une fiche", async () => {
+    const fiche = await createFiche("nous-moi");
+
+    const deleted = await as(
+      "voisins-moi",
+      tx => tx`delete from app.fiches where id = ${fiche.id}`,
+    );
+
+    expect(deleted.count).toBe(0);
   });
 
   it("garde une échéance archivée", async () => {

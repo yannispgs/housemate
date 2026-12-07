@@ -15,6 +15,7 @@ import {
   ajouterPieceJointe,
   ajouterRappel,
   annulerCompletions,
+  archiverFiche,
   commeMembre,
   completer,
   creerEcheance,
@@ -30,6 +31,7 @@ import {
   listerEcheances,
   listerEmplacements,
   listerFiches,
+  listerFichesArchivees,
   listerMarques,
   modifierDureeDeVie,
   modifierPlante,
@@ -39,6 +41,8 @@ import {
   reglerEntretien,
   remplacerConsommable,
   renommerFiche,
+  restaurerFiche,
+  supprimerFiche,
   volumePiecesJointes,
 } from "@/lib/data/store";
 import { homeDeadlines, recap, upcomingItems } from "@/lib/data/views";
@@ -600,6 +604,128 @@ describe("rappels (§ 6)", () => {
         ajouterRappel(tx, id, { amount: 1, unit: "day", channels: ["push"] }),
       ),
     ).rejects.toThrow(/duplicate key/);
+  });
+});
+
+describe("supprimer ou archiver une fiche (§ 4.5)", () => {
+  async function nouvelle(m: Membre, titre: string): Promise<string> {
+    return commeMembre(sql(), m.compte, tx =>
+      creerFiche(tx, { nature: "lieu", titre, categorie: null, attributs: [] }),
+    );
+  }
+
+  it("supprime une fiche vide, une seule fois", async () => {
+    const id = await nouvelle(moi, "Doublon");
+
+    expect(
+      await commeMembre(sql(), moi.compte, tx => lireFiche(tx, id)),
+    ).toMatchObject({ vide: true, archiveeLe: null });
+
+    expect(
+      await commeMembre(sql(), voisin.compte, tx => supprimerFiche(tx, id)),
+    ).toBe("introuvable");
+    expect(
+      await commeMembre(sql(), conjoint.compte, tx => supprimerFiche(tx, id)),
+    ).toBe("supprimee");
+    expect(
+      await commeMembre(sql(), moi.compte, tx => supprimerFiche(tx, id)),
+    ).toBe("introuvable");
+    expect(
+      await commeMembre(sql(), moi.compte, tx => lireFiche(tx, id)),
+    ).toBeNull();
+  });
+
+  it("⚠️ refuse de supprimer une fiche qui a des données, sans casser la transaction", async () => {
+    const id = await nouvelle(moi, "Le garage");
+    await echeanceDe(moi, { titre: "Ranger", fiche: id });
+
+    const [issue, apres] = await commeMembre(sql(), moi.compte, async tx => [
+      await supprimerFiche(tx, id),
+      await lireFiche(tx, id),
+    ]);
+
+    expect(issue).toBe("a-des-donnees");
+    expect(apres).toMatchObject({ titre: "Le garage", vide: false });
+  });
+
+  it("⚠️ refuse même si la donnée m'est masquée", async () => {
+    const id = await nouvelle(moi, "La cave");
+    await commeMembre(
+      sql(),
+      moi.compte,
+      tx => tx`
+        insert into app.echeances (titre, recurrence, tenue, fiche_id, masque_pour)
+        values ('Surprise', ${tx.json({ kind: "once", on: "2026-12-24" })},
+          'souple', ${id}, ${conjoint.id})`,
+    );
+
+    expect(
+      await commeMembre(sql(), conjoint.compte, tx => lireFiche(tx, id)),
+    ).toMatchObject({ vide: true });
+    expect(
+      await commeMembre(sql(), conjoint.compte, tx => supprimerFiche(tx, id)),
+    ).toBe("a-des-donnees");
+  });
+
+  it("compte une pièce jointe comme une donnée", async () => {
+    const id = await nouvelle(moi, "Le grenier");
+    await commeMembre(sql(), moi.compte, tx =>
+      ajouterPieceJointe(tx, {
+        ficheId: id,
+        nom: "Plan",
+        typeMime: "application/pdf",
+        taille: 10,
+        cle: `fiches/${id}/plan.pdf`,
+      }),
+    );
+
+    expect(
+      await commeMembre(sql(), moi.compte, tx => lireFiche(tx, id)),
+    ).toMatchObject({ vide: false });
+  });
+
+  it("archive une fiche et arrête ses échéances, puis la restaure", async () => {
+    const id = await nouvelle(moi, "La vieille voiture");
+    await echeanceDe(moi, { titre: "Vidange", fiche: id });
+    const titres = async (m: Membre) =>
+      (await commeMembre(sql(), m.compte, listerEcheances)).map(e => e.titre);
+
+    expect(
+      await commeMembre(sql(), voisin.compte, tx => archiverFiche(tx, id)),
+    ).toBe(false);
+    expect(
+      await commeMembre(sql(), conjoint.compte, tx => archiverFiche(tx, id)),
+    ).toBe(true);
+    expect(
+      await commeMembre(sql(), moi.compte, tx => archiverFiche(tx, id)),
+    ).toBe(false);
+
+    const [actives, archivees, fiche] = await commeMembre(
+      sql(),
+      moi.compte,
+      tx =>
+        Promise.all([
+          listerFiches(tx),
+          listerFichesArchivees(tx),
+          lireFiche(tx, id),
+        ]),
+    );
+
+    expect(actives.map(f => f.id)).not.toContain(id);
+    expect(archivees.map(f => f.id)).toEqual([id]);
+    expect(fiche?.archiveeLe).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(await titres(moi)).not.toContain("Vidange");
+
+    expect(
+      await commeMembre(sql(), moi.compte, tx => restaurerFiche(tx, id)),
+    ).toBe(true);
+    expect(
+      await commeMembre(sql(), moi.compte, tx => restaurerFiche(tx, id)),
+    ).toBe(false);
+    expect(await titres(moi)).toContain("Vidange");
+    expect(await commeMembre(sql(), moi.compte, listerFichesArchivees)).toEqual(
+      [],
+    );
   });
 });
 

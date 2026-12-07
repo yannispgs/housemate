@@ -34,4 +34,14 @@ test.describe("inventaire", () => {
     ).toBeVisible();
     await expect(page.getByRole("button", { name: "Plantes" })).toHaveCount(0);
   });
+
+  test("range les fiches archivées à part, repliées", async ({ page }) => {
+    await page.goto("/inventaire");
+    const archivee = page.getByText("Tondeuse thermique", { exact: true });
+
+    await expect(archivee).toBeHidden();
+
+    await page.getByText("Fiches archivées (1)").click();
+    await expect(archivee).toBeVisible();
+  });
 });

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { AjouterPiece } from "@/components/ajout/AjouterPiece";
 import { CarnetEntretien } from "@/components/CarnetEntretien";
 import { EcheancesFiche } from "@/components/fiche/EcheancesFiche";
+import { FinDeFiche } from "@/components/fiche/FinDeFiche";
 import { PlantationFiche } from "@/components/fiche/PlantationFiche";
 import { TitreFiche } from "@/components/fiche/TitreFiche";
 import { GraphiqueKilometrage } from "@/components/GraphiqueKilometrage";
@@ -44,8 +45,8 @@ export const metadata: Metadata = { title: "Fiche" };
  * ⚠️ Écran provisoire : la fiche n'est pas encore dessinée dans Claude
  * Design (`a-dessiner.md`, § 2.1). Titre renommable, plantation d'une
  * plante, attributs, pièces jointes, carnet d'entretien (une ligne par consommable),
- * échéances liées ; un tap sur l'une d'elles ouvre sa carte dans une modale. Le
- * reste (frise, archivage) viendra avec sa maquette.
+ * échéances liées ; un tap sur l'une d'elles ouvre sa carte dans une modale ;
+ * en pied, supprimer (vide) ou archiver. La frise viendra avec sa maquette.
  */
 export default async function Page({
   params,
@@ -166,6 +167,13 @@ export default async function Page({
       {echeances.length > 0 && (
         <EcheancesFiche echeances={echeances} actions={actions} jour={jour} />
       )}
+
+      <FinDeFiche
+        ficheId={fiche.id}
+        titre={fiche.titre}
+        vide={fiche.vide}
+        archiveeLe={fiche.archiveeLe}
+      />
     </Screen>
   );
 }
