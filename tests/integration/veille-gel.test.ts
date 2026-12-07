@@ -399,8 +399,8 @@ describe("sendPending", () => {
     expect(sent[0]?.subject).toBe(
       "Gel possible cette nuit : Le citronnier et Le laurier rose",
     );
-    expect(sent[0]?.text).toContain("Véranda : chauffer");
-    expect(sent[0]?.text).toContain("Dehors : protéger");
+    expect(sent[0]?.text).toContain("Véranda : chauffer dès ce soir");
+    expect(sent[0]?.text).toContain("Dehors : rentrer en véranda");
     expect((await journal())?.envoyee_le).toBeInstanceOf(Date);
   });
 

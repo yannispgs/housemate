@@ -162,8 +162,8 @@ export const DEMO_DEADLINES: readonly DeadlineView[] = [
 ];
 
 /**
- * Un soir de gel (SPEC § 12.8) : le laurier rose en alerte dehors, le
- * citronnier à surveiller dans la véranda.
+ * Un soir de gel (SPEC § 12.8) : le laurier rose en alerte dehors ; dans la
+ * véranda, le citronnier sous son seuil de mort et le géranium à surveiller.
  */
 export const DEMO_FROST: {
   readonly card: FrostCardView;
@@ -192,11 +192,23 @@ export const DEMO_FROST: {
       titre: "Le citronnier",
       emplacementDuSoir: "Véranda",
       emplacement: "Véranda",
-      niveau: "vigilance",
-      estimation: 7.3,
-      borneBasse: 1.2,
+      niveau: "alerte",
+      estimation: 1.1,
+      borneBasse: -6.1,
       seuilDegats: 0,
       seuilMort: -5,
+    },
+    {
+      ...nuit,
+      ficheId: "geranium",
+      titre: "Le géranium",
+      emplacementDuSoir: "Véranda",
+      emplacement: "Véranda",
+      niveau: "vigilance",
+      estimation: 1.1,
+      borneBasse: -1.2,
+      seuilDegats: -3,
+      seuilMort: -6,
     },
   ]);
 

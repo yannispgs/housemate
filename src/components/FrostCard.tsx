@@ -2,19 +2,20 @@
 
 /**
  * La carte « Gel cette nuit » de l'accueil (SPEC § 12.8, décisions du
- * 26/10/2026) : une seule carte, une sous-section par emplacement. « Déplacer »
- * change l'emplacement d'une plante (la véranda présélectionnée pour une plante
- * du dehors) ; « Chauffer » déclare la nuit chauffée pour toute la véranda.
+ * 26/10/2026 et du 07/12/2026) : une seule carte, une sous-section par
+ * emplacement, et pour chacun le geste qui protège vraiment. Dehors,
+ * « Rentrer » met la plante en véranda d'un geste. En véranda, « Chauffer »
+ * déclare la nuit chauffée pour toute la véranda ; en dernier recours, une
+ * plante en alerte peut être rentrée à l'intérieur. Chaque geste s'annule.
  * ⚠️ Provisoire : pas encore dessinée dans Claude Design.
  */
 import { useState, useTransition } from "react";
 import { cardFrame } from "@/lib/ui/deadline";
 import {
-  destinationProposee,
   type FrostCardView,
   type FrostLevel,
-  type FrostLocation,
   type FrostPlantView,
+  piecesInterieures,
 } from "@/lib/ui/frost";
 import { FrostRangePanel } from "./FrostRangePanel";
 import { CHAMP, LISTE } from "./forms/Champ";
@@ -31,7 +32,7 @@ const PILULE =
   "inline-flex min-h-11 flex-none cursor-pointer items-center rounded-full border border-border bg-surface px-[18px] font-display text-[14px] text-ink hover:bg-grid disabled:opacity-60";
 
 /**
- * « Déplacer » vaut pour une plante : plus discret que « Chauffer », qui vaut
+ * Un geste qui vaut pour une plante : plus discret que « Chauffer », qui vaut
  * pour toute la véranda. Même cible tactile, sans bordure ni fond.
  */
 const DISCRET =
@@ -45,25 +46,25 @@ const TEINTE: Record<FrostLevel, string> = {
   vigilance: "text-ink-secondary",
 };
 
-function Deplacement({
+const ANNULER =
+  "touch-target cursor-pointer bg-transparent p-1.5 text-[12.5px] leading-none text-ink-secondary underline";
+
+/** Le dernier recours d'une plante de la véranda : le choix de la pièce. */
+function RentrerALInterieur({
   plante,
-  depuis,
   emplacements,
   onDone,
   onCancel,
   deplacer,
 }: Readonly<{
   plante: FrostPlantView;
-  depuis: FrostLocation;
   emplacements: readonly string[];
   onDone: (vers: string) => void;
   onCancel: () => void;
   deplacer?: FrostActions["deplacer"];
 }>) {
-  const ailleurs = emplacements.filter(e => e !== depuis);
-  const [choix, setChoix] = useState(
-    destinationProposee(depuis, ailleurs) || AUTRE,
-  );
+  const pieces = piecesInterieures(emplacements);
+  const [choix, setChoix] = useState(pieces[0] ?? AUTRE);
   const [autre, setAutre] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, demarrer] = useTransition();
@@ -88,12 +89,12 @@ function Deplacement({
       }}
     >
       <select
-        aria-label={`Déplacer ${plante.titre} vers`}
+        aria-label={`Rentrer ${plante.titre} dans`}
         value={choix}
         onChange={event => setChoix(event.target.value)}
         className={LISTE}
       >
-        {ailleurs.map(emplacement => (
+        {pieces.map(emplacement => (
           <option key={emplacement} value={emplacement}>
             {emplacement}
           </option>
@@ -125,7 +126,7 @@ function Deplacement({
           className={PILULE}
           disabled={enCours || vers === ""}
         >
-          Déplacer
+          Rentrer
         </button>
       </span>
     </form>
@@ -150,10 +151,11 @@ export function FrostCard({
   emplacements: readonly string[];
   actions?: FrostActions;
 }>) {
-  // Ce qui a été fait depuis l'ouverture de la page, avant le rafraîchissement.
-  const [deplacees, setDeplacees] = useState<Readonly<Record<string, string>>>(
-    {},
-  );
+  // Ce qui a été fait depuis l'ouverture de la page, avant le rafraîchissement :
+  // la pièce où la plante a été rentrée, ou `null` si c'est annulé.
+  const [deplacees, setDeplacees] = useState<
+    Readonly<Record<string, string | null>>
+  >({});
   const [ouverte, setOuverte] = useState<string | null>(null);
   const [depliee, setDepliee] = useState<string | null>(null);
   const [chauffee, setChauffee] = useState(card.chauffee);
@@ -161,6 +163,18 @@ export function FrostCard({
   const [enCours, demarrer] = useTransition();
 
   const frame = cardFrame(card.alerte ? "critique" : "normal");
+
+  const deplacer = (ficheId: string, vers: string, retenue: string | null) =>
+    demarrer(async () => {
+      setErreur(null);
+      const probleme = actions ? await actions.deplacer(ficheId, vers) : null;
+
+      if (probleme === null) {
+        setDeplacees(d => ({ ...d, [ficheId]: retenue }));
+      } else {
+        setErreur(probleme);
+      }
+    });
 
   const basculer = (valeur: boolean) =>
     demarrer(async () => {
@@ -210,7 +224,7 @@ export function FrostCard({
                     type="button"
                     onClick={() => basculer(false)}
                     disabled={enCours}
-                    className="touch-target cursor-pointer bg-transparent p-1.5 text-[12.5px] leading-none text-ink-secondary underline"
+                    className={ANNULER}
                   >
                     Annuler
                   </button>
@@ -228,7 +242,11 @@ export function FrostCard({
           </span>
 
           {section.plantes.map(plante => {
-            const vers = deplacees[plante.ficheId] ?? plante.deplaceeVers;
+            const vers =
+              plante.ficheId in deplacees
+                ? (deplacees[plante.ficheId] ?? null)
+                : plante.deplaceeVers;
+            const dehors = section.emplacement === "Extérieur";
             const range = plante.range;
             const deplie = range !== null && depliee === plante.ficheId;
             const Chevron = deplie ? ChevronUpIcon : ChevronDownIcon;
@@ -257,22 +275,52 @@ export function FrostCard({
                       </span>
                     )}
                   </button>
-                  {vers !== null && <Fait>{`Déplacée : ${vers}`}</Fait>}
-                  {vers === null && ouverte !== plante.ficheId && (
+                  {vers !== null && (
+                    <span className="flex flex-none items-center gap-2">
+                      <Fait>{`Rentrée : ${vers}`}</Fait>
+                      <button
+                        type="button"
+                        aria-label={`Annuler : remettre ${plante.titre} ${dehors ? "dehors" : "en véranda"}`}
+                        disabled={enCours}
+                        onClick={() =>
+                          deplacer(plante.ficheId, section.emplacement, null)
+                        }
+                        className={ANNULER}
+                      >
+                        Annuler
+                      </button>
+                    </span>
+                  )}
+                  {vers === null && dehors && (
                     <button
                       type="button"
+                      aria-label={`Rentrer ${plante.titre} en véranda`}
+                      disabled={enCours}
                       className={DISCRET}
-                      onClick={() => setOuverte(plante.ficheId)}
+                      onClick={() =>
+                        deplacer(plante.ficheId, "Véranda", "Véranda")
+                      }
                     >
-                      Déplacer
+                      Rentrer
                     </button>
                   )}
+                  {vers === null &&
+                    !dehors &&
+                    plante.niveau === "alerte" &&
+                    ouverte !== plante.ficheId && (
+                      <button
+                        type="button"
+                        className={DISCRET}
+                        onClick={() => setOuverte(plante.ficheId)}
+                      >
+                        Rentrer à l'intérieur
+                      </button>
+                    )}
                 </span>
                 {deplie && <FrostRangePanel range={range} />}
-                {vers === null && ouverte === plante.ficheId && (
-                  <Deplacement
+                {vers === null && !dehors && ouverte === plante.ficheId && (
+                  <RentrerALInterieur
                     plante={plante}
-                    depuis={section.emplacement}
                     emplacements={emplacements}
                     deplacer={actions?.deplacer}
                     onCancel={() => setOuverte(null)}

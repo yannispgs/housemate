@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  destinationProposee,
   type FrostRow,
   frostCard,
   marginView,
+  piecesInterieures,
 } from "@/lib/ui/frost";
 
 const ligne = (over: Partial<FrostRow>): FrostRow => ({
@@ -87,8 +87,13 @@ describe("frostCard", () => {
       explanation:
         "Le pire cas passe sous le seuil de dégâts, sans atteindre celui de mort.",
     });
-    expect(frise({ borneBasse: -10 })?.explanation).toContain(
-      "sous le seuil de mort",
+    expect(frise({ borneBasse: -10 })?.explanation).toBe(
+      "Le pire cas passe sous le seuil de mort : la rentrer dans la véranda ce soir, sans faute.",
+    );
+    expect(
+      frise({ borneBasse: -10, emplacementDuSoir: "Véranda" })?.explanation,
+    ).toBe(
+      "Le pire cas passe sous le seuil de mort : chauffer la véranda ce soir, sans faute, ou en dernier recours la rentrer à l'intérieur.",
     );
     expect(frise({ niveau: "vigilance", borneBasse: -4 })?.explanation).toBe(
       "Le pire cas reste au-dessus du seuil de dégâts, mais à moins de 2 °C.",
@@ -99,16 +104,12 @@ describe("frostCard", () => {
   });
 });
 
-describe("destinationProposee", () => {
-  it("rentre en véranda une plante du dehors", () => {
-    expect(destinationProposee("Extérieur", ["Salon"])).toBe("Véranda");
-  });
-
-  it("propose une pièce pour une plante de la véranda, sinon rien", () => {
-    expect(destinationProposee("Véranda", ["Extérieur", "Salon"])).toBe(
-      "Salon",
-    );
-    expect(destinationProposee("Véranda", ["Extérieur", "Véranda"])).toBe("");
+describe("piecesInterieures", () => {
+  it("ne propose ni le dehors ni la véranda pour rentrer une plante", () => {
+    expect(
+      piecesInterieures(["Extérieur", "Véranda", "Salon", "Bureau"]),
+    ).toEqual(["Salon", "Bureau"]);
+    expect(piecesInterieures(["Extérieur", "Véranda"])).toEqual([]);
   });
 });
 
