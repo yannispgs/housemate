@@ -236,9 +236,9 @@ only the adapter changes.
   `.release-please-manifest.json`). It reads Conventional Commits on `main`,
   keeps an open **release PR** that bumps the SemVer version + regenerates
   `CHANGELOG.md`, and on merge tags the commit and publishes a GitHub Release.
-  The release PR touches `.github/`, so it waits for the owner's code-owner
-  approval; he merges it. Pre-1.0: breaking changes bump
-  the **minor** (`bump-minor-pre-major`). Never hand-edit `CHANGELOG.md` or the
+  The release PR touches `.release-please-manifest.json`, so it waits for
+  the owner's code-owner approval; he merges it. Pre-1.0: breaking changes
+  bump the **minor** (`bump-minor-pre-major`). Never hand-edit `CHANGELOG.md` or the
   version in `package.json` — release-please owns them. **Tag format**: plain
   `vX.Y.Z` (e.g. `v1.0.0`) with no component prefix — `include-v-in-tag: true` +
   `include-component-in-tag: false`; the GitHub Release is named after that tag.
