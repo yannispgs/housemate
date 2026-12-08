@@ -32,9 +32,10 @@ create policy siens on app.reglages_anniversaires for all to authenticated
   with check (membre_id = app.membre_courant());
 
 -- Le choix d'un membre pour une personne, et l'échéance qu'il lui a valu.
--- Chacun ne voit que les siens. « Pas de rappel » : pas de ligne.
+-- Chacun ne voit que les siens. « Pas de rappel » : pas de ligne. Pas de
+-- cascade depuis la fiche : un choix est une donnée, il empêche de la supprimer.
 create table app.anniversaires (
-  fiche_id uuid not null references app.fiches on delete cascade,
+  fiche_id uuid not null references app.fiches,
   membre_id uuid not null default app.membre_courant()
     references app.membres on delete cascade,
   niveau text not null check (niveau in ('cadeau', 'simple')),

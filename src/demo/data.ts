@@ -11,6 +11,7 @@
  * « Aujourd'hui » y est figé au 13 septembre 2026, comme dans la maquette :
  * c'est ce qui rend les captures comparables.
  */
+import type { SessionVue } from "@/lib/auth/sessions";
 import type { DeadlineView } from "@/lib/ui/deadline";
 import {
   type FrostCardView,
@@ -162,8 +163,8 @@ export const DEMO_DEADLINES: readonly DeadlineView[] = [
 ];
 
 /**
- * Un soir de gel (SPEC § 12.8) : le laurier rose en alerte dehors, le
- * citronnier à surveiller dans la véranda.
+ * Un soir de gel (SPEC § 12.8) : le laurier rose en alerte dehors ; dans la
+ * véranda, le citronnier sous son seuil de mort et le géranium à surveiller.
  */
 export const DEMO_FROST: {
   readonly card: FrostCardView;
@@ -192,11 +193,23 @@ export const DEMO_FROST: {
       titre: "Le citronnier",
       emplacementDuSoir: "Véranda",
       emplacement: "Véranda",
-      niveau: "vigilance",
-      estimation: 7.3,
-      borneBasse: 1.2,
+      niveau: "alerte",
+      estimation: 1.1,
+      borneBasse: -6.1,
       seuilDegats: 0,
       seuilMort: -5,
+    },
+    {
+      ...nuit,
+      ficheId: "geranium",
+      titre: "Le géranium",
+      emplacementDuSoir: "Véranda",
+      emplacement: "Véranda",
+      niveau: "vigilance",
+      estimation: 1.1,
+      borneBasse: -1.2,
+      seuilDegats: -3,
+      seuilMort: -6,
     },
   ]);
 
@@ -416,3 +429,31 @@ export const DEMO_ASIDE = {
 
 /** Ce que l'en-tête du bureau dit du foyer (neutralisé : dépôt public). */
 export const DEMO_HOUSEHOLD = "Foyer · Démonstration";
+
+/** Les appareils connectés de démonstration : celui-ci, et deux autres. */
+export const DEMO_SESSIONS: readonly SessionVue[] = [
+  {
+    id: "ici",
+    appareil: "Safari sur iPhone",
+    ip: "203.0.113.7",
+    connecteeLe: "2026-11-02T08:12:00.000Z",
+    activeLe: "2026-12-07T07:40:00.000Z",
+    courante: true,
+  },
+  {
+    id: "mac",
+    appareil: "Firefox sur Mac",
+    ip: "203.0.113.7",
+    connecteeLe: "2026-10-14T19:03:00.000Z",
+    activeLe: "2026-12-05T21:18:00.000Z",
+    courante: false,
+  },
+  {
+    id: "inconnu",
+    appareil: "Chrome sur Windows",
+    ip: "198.51.100.42",
+    connecteeLe: "2026-12-06T03:27:00.000Z",
+    activeLe: "2026-12-06T03:29:00.000Z",
+    courante: false,
+  },
+];

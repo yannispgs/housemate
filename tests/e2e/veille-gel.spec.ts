@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
 
 // La carte « Gel cette nuit » sur l'accueil de démonstration : le laurier rose
-// en alerte dehors, le citronnier à surveiller dans la véranda (SPEC § 12.8).
+// en alerte dehors ; dans la véranda, le citronnier en alerte et le géranium à
+// surveiller (SPEC § 12.8).
 
 test.describe("veille gel", () => {
   test("la carte groupe les plantes par emplacement, et déplie la frise", {
@@ -16,12 +17,12 @@ test.describe("veille gel", () => {
       carte.getByRole("region", { name: "Véranda" }).getByText("Le citronnier"),
     ).toBeVisible();
 
-    await dehors.getByRole("button", { name: /Le laurier rose/ }).click();
+    await dehors.getByRole("button", { name: /^Le laurier rose/ }).click();
 
     await expect(dehors.getByText("Décision sur la borne basse")).toBeVisible();
   });
 
-  test("Déplacer propose la véranda pour une plante du dehors", {
+  test("Rentrer met une plante du dehors en véranda, et s'annule", {
     tag: "@critical",
   }, async ({ page }) => {
     await page.goto("/");
@@ -29,15 +30,50 @@ test.describe("veille gel", () => {
       .getByRole("article", { name: "Gel cette nuit" })
       .getByRole("region", { name: "Extérieur" });
 
-    await dehors.getByRole("button", { name: "Déplacer" }).click();
+    await dehors
+      .getByRole("button", { name: "Rentrer Le laurier rose en véranda" })
+      .click();
+
+    await expect(dehors.getByText("Rentrée : Véranda")).toBeVisible();
+
+    await dehors
+      .getByRole("button", {
+        name: "Annuler : remettre Le laurier rose dehors",
+      })
+      .click();
 
     await expect(
-      dehors.getByRole("combobox", { name: "Déplacer Le laurier rose vers" }),
-    ).toHaveValue("Véranda");
+      dehors.getByRole("button", {
+        name: "Rentrer Le laurier rose en véranda",
+      }),
+    ).toBeVisible();
+  });
 
-    await dehors.getByRole("button", { name: "Déplacer" }).click();
+  test("en dernier recours, rentre à l'intérieur une plante de la véranda en alerte", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const veranda = page
+      .getByRole("article", { name: "Gel cette nuit" })
+      .getByRole("region", { name: "Véranda" });
 
-    await expect(dehors.getByText("Déplacée : Véranda")).toBeVisible();
+    // À surveiller seulement : le chauffage suffit, pas de dernier recours.
+    await expect(veranda.getByText("Le géranium")).toBeVisible();
+    await expect(
+      veranda.getByRole("button", { name: "Rentrer à l'intérieur" }),
+    ).toHaveCount(1);
+
+    await veranda
+      .getByRole("button", { name: "Rentrer à l'intérieur : Le citronnier" })
+      .click();
+
+    await expect(
+      veranda.getByRole("combobox", { name: "Rentrer Le citronnier dans" }),
+    ).toHaveValue("Salon");
+
+    await veranda.getByRole("button", { name: "Rentrer", exact: true }).click();
+
+    await expect(veranda.getByText("Rentrée : Salon")).toBeVisible();
   });
 
   test("Chauffer vaut pour toute la véranda, et s'annule", async ({ page }) => {

@@ -240,14 +240,14 @@ describe("frostMail", () => {
     );
     expect(mail.text).toBe(
       [
-        "Il peut geler cette nuit. Protéger ce soir : Le citronnier et Le laurier rose.",
+        "Il peut geler cette nuit. À faire ce soir : Le citronnier et Le laurier rose.",
         "",
-        "Véranda : chauffer",
+        "Véranda : chauffer dès ce soir, en préventif",
         "Minimum attendu : 2,1 °C. Relevés de 20 h : véranda 4,2 °C, extérieur 1,5 °C.",
-        "- Le citronnier : pire cas −6,0 °C, 6,0 °C sous son seuil de dégâts (0,0 °C) ; sous son seuil de mort (−5,0 °C).",
+        "- Le citronnier : pire cas −6,0 °C, 6,0 °C sous son seuil de dégâts (0,0 °C) ; sous son seuil de mort (−5,0 °C). Si le chauffage ne suffit pas, la rentrer à l'intérieur.",
         "Le modèle de la véranda n'a encore jamais vu de gel : sa marge est doublée ce soir.",
         "",
-        "Dehors : protéger",
+        "Dehors : rentrer en véranda",
         "Minimum annoncé : −3,0 °C, et jusqu'à 1,5 °C de moins au ras du sol.",
         "- Le laurier rose : pire cas −9,5 °C, 4,5 °C sous son seuil de dégâts (−5,0 °C) ; mort à −10,0 °C.",
         "- Le romarin (à surveiller) : pire cas −9,5 °C, 0,5 °C au-dessus de son seuil de dégâts (−10,0 °C).",
@@ -269,13 +269,24 @@ describe("frostMail", () => {
 
     expect(mail.subject).toBe("Gel encore cette nuit : Le citronnier");
     expect(mail.text).toContain(
-      "L'épisode froid continue. Protéger encore ce soir : Le citronnier.",
+      "L'épisode froid continue. À faire encore ce soir : Le citronnier.",
     );
     expect(mail.text).toContain("au niveau de son seuil de dégâts (0,0 °C)");
     expect(mail.text).not.toContain("Dehors :");
     expect(mail.text).not.toContain("marge est doublée");
     expect(mail.text).not.toContain("rappel court");
     expect(mail.text).not.toContain("Pas suivies");
+  });
+
+  it("ne parle de chauffage qu'en véranda, même sous le seuil de mort", () => {
+    const mail = frostMail("alerte", facts, [
+      nightOf(LAURIER, -3, -11, "alerte"),
+    ]);
+
+    expect(mail.text).toContain(
+      "- Le laurier rose : pire cas −11,0 °C, 6,0 °C sous son seuil de dégâts (−5,0 °C) ; sous son seuil de mort (−10,0 °C).\n",
+    );
+    expect(mail.text).not.toContain("chauffage");
   });
 
   it("dit ce qu'il n'a pas pu estimer, à côté de ce qu'il a pu", () => {
