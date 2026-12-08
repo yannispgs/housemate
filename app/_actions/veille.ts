@@ -18,8 +18,9 @@ const emplacement = z
   .max(120, "120 caractères au plus.");
 
 /**
- * « Déplacer » une plante depuis la carte de gel (SPEC § 12.8, décision du
- * 26/10/2026) : son emplacement change jusqu'au prochain changement. Rend
+ * Rentrer une plante depuis la carte de gel, ou l'y remettre (SPEC § 12.8,
+ * décisions du 26/10 et du 07/12/2026) : son emplacement change jusqu'au
+ * prochain changement. Rend
  * `null` si c'est enregistré, sinon ce qui ne va pas.
  */
 export async function deplacer(

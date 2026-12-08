@@ -400,8 +400,8 @@ describe("sendPending", () => {
     expect(sent[0]?.subject).toBe(
       "Gel possible cette nuit : Le citronnier et Le laurier rose",
     );
-    expect(sent[0]?.text).toContain("Véranda : chauffer");
-    expect(sent[0]?.text).toContain("Dehors : protéger");
+    expect(sent[0]?.text).toContain("Véranda : chauffer dès ce soir");
+    expect(sent[0]?.text).toContain("Dehors : rentrer en véranda");
     expect((await journal())?.envoyee_le).toBeInstanceOf(Date);
   });
 
@@ -433,9 +433,38 @@ describe("sendPending", () => {
       }),
     );
 
-    // L'alerte est au journal, mais rien ne part à l'adresse commune.
-    expect((await journal())?.message).toBe("alerte");
+    // L'alerte est à la plante, pas à la nuit : rien ne part à l'adresse
+    // commune, et le lendemain ne sera pas un simple rappel.
+    expect(await journal()).toMatchObject({ alerte: false, message: null });
     expect(calls).toBe(0);
+  });
+
+  it("ne décide le mail commun que sur les plantes communes", async () => {
+    await plante("Le bonsaï", "Extérieur", 10, { prive: true });
+    await plante("Le laurier rose", "Extérieur", -10);
+    await coldEvening();
+
+    await asWatch(sql => evaluateEvening(sql, NIGHT, EVENING));
+
+    // Une alerte privée et une vigilance commune : pas de mail « Gel possible
+    // cette nuit : » sans plante, la carte de l'autrice suffit.
+    expect(await journal()).toMatchObject({ alerte: false, message: null });
+    expect((await plantes()).map(p => [p.titre, p.niveau])).toEqual([
+      ["Le bonsaï", "alerte"],
+      ["Le laurier rose", "vigilance"],
+    ]);
+  });
+
+  it("échoue haut et fort sur un message sans plante commune", async () => {
+    await owner`
+      insert into meteo.nuits_gel (nuit, seuil_degats, alerte, message)
+      values (${NIGHT}, 0, true, 'alerte')`;
+
+    await expect(
+      asWatch(sql => sendPending(sql, NIGHT, async () => {})),
+    ).rejects.toThrow("sans plante commune concernée");
+
+    expect((await journal())?.envoyee_le).toBeNull();
   });
 
   it("n'envoie rien une nuit sans message", async () => {
@@ -625,6 +654,20 @@ describe("la carte de l'accueil", () => {
         p => p.titre === "Le laurier rose",
       ),
     ).toMatchObject({ emplacementDuSoir: "Extérieur", emplacement: "Véranda" });
+
+    // « Annuler » la remet dehors : la carte ne la voit plus déplacée.
+    await commeMoi(tx =>
+      deplacerPlante(tx, laurier?.ficheId as string, "Extérieur"),
+    );
+
+    expect(
+      (await commeMoi(tx => lireVeilleGel(tx, SOIR))).find(
+        p => p.titre === "Le laurier rose",
+      ),
+    ).toMatchObject({
+      emplacementDuSoir: "Extérieur",
+      emplacement: "Extérieur",
+    });
     // Une fiche inconnue (ou qui n'est pas une plante) : rien ne change.
     expect(
       await commeMoi(tx => deplacerPlante(tx, crypto.randomUUID(), "Salon")),

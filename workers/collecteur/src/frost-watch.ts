@@ -328,9 +328,18 @@ function death(plant: PlantNight, lowerBound: number): string {
     return "";
   }
 
-  return lowerBound <= plant.deathThreshold
-    ? ` ; sous son seuil de mort (${celsius(plant.deathThreshold)})`
-    : ` ; mort à ${celsius(plant.deathThreshold)}`;
+  if (lowerBound > plant.deathThreshold) {
+    return ` ; mort à ${celsius(plant.deathThreshold)}`;
+  }
+
+  // En véranda, le chauffage d'abord ; la rentrer à l'intérieur reste le
+  // dernier recours (décision du foyer, 07/12/2026).
+  const recours =
+    plant.location === "Véranda"
+      ? ". Si le chauffage ne suffit pas, la rentrer à l'intérieur"
+      : "";
+
+  return ` ; sous son seuil de mort (${celsius(plant.deathThreshold)})${recours}`;
 }
 
 function plantLine(plant: PlantNight): string {
@@ -351,8 +360,8 @@ function plantLine(plant: PlantNight): string {
 }
 
 const PLACES = {
-  Véranda: { name: "Véranda", act: "chauffer" },
-  Extérieur: { name: "Dehors", act: "protéger" },
+  Véranda: { name: "Véranda", act: "chauffer dès ce soir, en préventif" },
+  Extérieur: { name: "Dehors", act: "rentrer en véranda" },
 } as const;
 
 function locationSection(
@@ -406,8 +415,8 @@ function locationSection(
 }
 
 const INTRO: Record<FrostMessage, string> = {
-  alerte: "Il peut geler cette nuit. Protéger ce soir :",
-  rappel: "L'épisode froid continue. Protéger encore ce soir :",
+  alerte: "Il peut geler cette nuit. À faire ce soir :",
+  rappel: "L'épisode froid continue. À faire encore ce soir :",
   indisponible: "La veille de gel n'a pas pu tout estimer ce soir.",
 };
 

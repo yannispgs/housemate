@@ -149,7 +149,22 @@ only the adapter changes.
 - **Conventional Commits** (`feat:`, `fix:`, `chore:`, `docs:`, `refactor:`…).
 - Work on feature branches; the default branch is `main`.
 - **Always ship through a Pull Request.** Never push/merge straight to `main`.
-  The owner reviews and merges every PR himself (review + ownership).
+- ⚠️ **HouseMate — Claude merges, under the owner's autonomy rules
+  (2026-12-06).** Small and medium tasks go from implementation to merge
+  without him; big tasks, user feedback and renders he asked to see need his
+  go-ahead first. **He reviews CI/CD only** (2026-12-08): workflows, the
+  scripts they run, deployment and the configuration of what the CI checks —
+  **`.github/CODEOWNERS`** lists those paths, and the ruleset requires a code
+  owner's review on them. Migrations, rights and authentication are merged by
+  Claude once checked: the CI is the gate, so the gate is what he guards. His
+  agreement is still asked, outside any review, before what cannot be undone
+  or lives outside the repository: a destructive migration, deleting
+  production data, secrets and environment variables, the ruleset. Before each merge: every
+  check green on an up-to-date branch (no approval, no bypass), a read-only
+  review by a subagent with its findings fixed, the full e2e suite green on
+  the branch's last commit, captures of any visible change, and nobody using
+  production at that moment. One merge at a time, waiting for the production
+  deploy. Claude only merges pull requests it opened itself.
 - ⚠️ **HouseMate — the spec and scaffolding phase did not go through PRs, and
   that is settled.** Nine branches had accumulated as bookmarks along a single
   linear chain: nothing diverged, nothing merged, so each contained all the
@@ -157,11 +172,16 @@ only the adapter changes.
   straight line. The owner decided instead to fold the base configuration into
   the initial commit and land the rest on `master` directly. **PRs start from
   the implementation work onward**, where review actually helps.
+- **PR title** in Conventional Commits form, **in English**.
 - **PR description** must recap the change from the **user's point of view**,
-  grouped by view (see the review below); no test/validation section.
+  grouped by view (« Aucun changement visible » for a purely internal PR), and
+  end with a **« Plan de test »**: manual scenarios on the preview, expected
+  results, edge cases — not the list of automated tests. A PR carrying a
+  production migration also carries its SQL **down script**.
 - **CI/CD flag (first line) + `configuration` label.** When a PR touches
   **CI/CD configuration or CI tooling configuration**, start the description with
-  a short flag **and add the `configuration` label** to the PR, so the owner
+  `⚠️ Touche la CI/CD — passe voir les fichiers modifiés` **and add the
+  `configuration` label** to the PR, so the owner
   knows to review the file diff himself (he otherwise trusts the conventions +
   Sonar and does **not** read application code). This covers changes to
   `.github/workflows/**`, `.github/actions/**`, `biome.json`, `tsconfig*`,
@@ -216,8 +236,9 @@ only the adapter changes.
   `.release-please-manifest.json`). It reads Conventional Commits on `main`,
   keeps an open **release PR** that bumps the SemVer version + regenerates
   `CHANGELOG.md`, and on merge tags the commit and publishes a GitHub Release.
-  The owner merges the release PR like any other. Pre-1.0: breaking changes bump
-  the **minor** (`bump-minor-pre-major`). Never hand-edit `CHANGELOG.md` or the
+  The release PR touches `.release-please-manifest.json`, so it waits for
+  the owner's code-owner approval; he merges it. Pre-1.0: breaking changes
+  bump the **minor** (`bump-minor-pre-major`). Never hand-edit `CHANGELOG.md` or the
   version in `package.json` — release-please owns them. **Tag format**: plain
   `vX.Y.Z` (e.g. `v1.0.0`) with no component prefix — `include-v-in-tag: true` +
   `include-component-in-tag: false`; the GitHub Release is named after that tag.
@@ -323,13 +344,17 @@ separate so the fast one never needs a database:
     wall-clock**; each runs `playwright test --project=<engine> --grep
     @critical`. These gate merges. On top, the **full** suite
     (`yarn test:e2e:full`) runs **every** scenario on both engines in a
-    **separate, non-blocking** workflow (`e2e-full.yml`) triggered on **push to
-    `main`** (post-merge) and `workflow_dispatch`. Public repo → free Actions
-    minutes, so the wide sweep costs nothing and never blocks a merge.
+    **separate** workflow (`e2e-full.yml`), on **every PR**, on **push to
+    `main`** and on `workflow_dispatch`. Public repo → free Actions minutes.
+    ⚠️ **HouseMate — it gates merges too** (2026-12-06): Claude merges on its
+    own, and the autonomy rules require the full suite green on the branch's
+    last commit. A run started by hand never counts as a PR check, so the
+    workflow runs on `pull_request` and the ruleset requires it.
   - Scripts: `yarn test:e2e` (Chromium, all tests — local default),
     `yarn test:e2e:full` (all projects, CI), `yarn test:e2e:ui`. New exhaustive
-    scenarios are added **untagged** so they run only in the full suite; promote
-    one to `@critical` when it becomes a must-pass gate.
+    scenarios are added **untagged** so they run only in the full suite (which
+    gates merges too); promote one to `@critical` when it must also run on
+    every push, in the faster per-engine jobs.
 - **Coverage (`yarn test:coverage`)** — Vitest v8, **unit + integration merged**,
   scoped to `src/lib/**` (`vitest.coverage.config.ts`), uploaded to Codecov. The
   UI (`src/app`) and request-scoped glue (React hooks, SDK client/server
@@ -404,3 +429,13 @@ server's.
 - _2026-09-28_ — Domain: `house-mate.app` for the first year, production on
   `www`; previews at
   `pr-<n>.preview.house-mate.app`, cookie scoped to that sub-level only (§10).
+- _2026-12-06_ — ⚠️ **Claude merges** under the owner's autonomy rules (§8):
+  the ruleset needs no approval, but `.github/CODEOWNERS` keeps his review on
+  what always needs his agreement (schema and rights, auth, attachments,
+  CI/CD, configuration). PR titles in English, descriptions end with a « Plan
+  de test ». The **full e2e suite** now runs on every PR and gates merges
+  (§11).
+- _2026-12-08_ — ⚠️ **The owner reviews CI/CD only** (§8): `CODEOWNERS`
+  drops migrations, rights, auth and data access; Claude merges them once
+  checked. Destructive migrations, production data deletion, secrets and the
+  ruleset still need his agreement.

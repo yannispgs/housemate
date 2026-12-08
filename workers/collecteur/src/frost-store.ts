@@ -78,25 +78,7 @@ export async function modelScores(sql: Sql): Promise<ModelScore[]> {
   `);
 }
 
-/** Le minimum de chaque modèle ce soir, et son poids dans la moyenne. */
-export async function recordModelMinima(
-  sql: Sql,
-  night: string,
-  models: readonly WeightedModel[],
-): Promise<void> {
-  await sql`
-    insert into meteo.minima_prevus (nuit, source, modele, minimum, poids)
-    select ${night}::date, source, modele, minimum, poids
-    from unnest(
-      ${models.map(entry => entry.source)}::text[],
-      ${models.map(entry => entry.model)}::text[],
-      ${models.map(entry => entry.minimum)}::numeric[],
-      ${models.map(entry => Math.round(entry.weight * 10_000) / 10_000)}::numeric[]
-    ) as m(source, modele, minimum, poids)
-    on conflict do nothing
-  `;
-}
-
+/** La nuit d'avant a-t-elle donné l'alerte au foyer ? */
 export async function previousNightAlerted(
   sql: Sql,
   night: string,
@@ -125,27 +107,64 @@ export interface EveningEntry {
 }
 
 /**
- * La ligne du soir. Écrite une fois : un second déclenchement de 20 h la
- * trouve déjà là, n'y touche pas, et le dit (`false`).
+ * La nuit décidée à 20 h : sa ligne, les minima de chaque modèle et ses
+ * plantes, en UNE requête. Le pilote HTTP de Neon n'a pas de transaction
+ * entre deux requêtes : écrites à part, une panne après la ligne du soir
+ * laissait un message sans plantes, que l'envoi taisait — une nuit de gel
+ * sans mail. Écrite une fois : un second déclenchement de 20 h trouve la
+ * ligne déjà là, n'ajoute rien, et le dit (`false`).
  */
 export async function recordEvening(
   sql: Sql,
   entry: EveningEntry,
+  models: readonly WeightedModel[],
+  plants: readonly PlantNight[],
 ): Promise<boolean> {
   const inserted = await rows<{ nuit: string }>(sql`
-    insert into meteo.nuits_gel (
-      nuit, exterieur_20h, veranda_20h, prevision_min, prevision_methode,
-      estimation, marge_modele, marge_prevision, marge_radiative,
-      borne_basse, extrapolation, alerte, message
-    ) values (
-      ${entry.night}::date, ${entry.exteriorAt20h}, ${entry.verandaAt20h},
-      ${entry.forecastMinimum}, ${entry.forecastMethod}, ${entry.estimate},
-      ${entry.modelMargin}, ${entry.forecastMargin}, ${entry.radiativeMargin},
-      ${entry.lowerBound}, ${entry.extrapolation}, ${entry.alert},
-      ${entry.message}
+    with nuit as (
+      insert into meteo.nuits_gel (
+        nuit, exterieur_20h, veranda_20h, prevision_min, prevision_methode,
+        estimation, marge_modele, marge_prevision, marge_radiative,
+        borne_basse, extrapolation, alerte, message
+      ) values (
+        ${entry.night}::date, ${entry.exteriorAt20h}, ${entry.verandaAt20h},
+        ${entry.forecastMinimum}, ${entry.forecastMethod}, ${entry.estimate},
+        ${entry.modelMargin}, ${entry.forecastMargin}, ${entry.radiativeMargin},
+        ${entry.lowerBound}, ${entry.extrapolation}, ${entry.alert},
+        ${entry.message}
+      )
+      on conflict (nuit) do nothing
+      returning nuit
+    ),
+    modeles as (
+      insert into meteo.minima_prevus (nuit, source, modele, minimum, poids)
+      select nuit.nuit, m.*
+      from nuit, unnest(
+        ${models.map(model => model.source)}::text[],
+        ${models.map(model => model.model)}::text[],
+        ${models.map(model => model.minimum)}::numeric[],
+        ${models.map(model => Math.round(model.weight * 10_000) / 10_000)}::numeric[]
+      ) as m
+    ),
+    plantes as (
+      insert into meteo.nuits_gel_plantes (
+        nuit, fiche_id, titre, emplacement, seuil_degats, seuil_mort,
+        reservee_a, estimation, borne_basse, niveau
+      )
+      select nuit.nuit, p.*
+      from nuit, unnest(
+        ${plants.map(plant => plant.id)}::uuid[],
+        ${plants.map(plant => plant.title)}::text[],
+        ${plants.map(plant => plant.location)}::text[],
+        ${plants.map(plant => plant.damageThreshold)}::numeric[],
+        ${plants.map(plant => plant.deathThreshold)}::numeric[],
+        ${plants.map(plant => plant.reservedTo)}::uuid[],
+        ${plants.map(plant => plant.estimate)}::numeric[],
+        ${plants.map(plant => plant.lowerBound)}::numeric[],
+        ${plants.map(plant => plant.level)}::text[]
+      ) as p
     )
-    on conflict (nuit) do nothing
-    returning nuit
+    select nuit from nuit
   `);
 
   return inserted.length > 0;
@@ -162,33 +181,6 @@ export async function watchedPlants(sql: Sql): Promise<WatchedPlant[]> {
     from meteo.plantes_suivies
     order by emplacement desc, titre, id
   `);
-}
-
-/** Chaque plante ce soir : sa photo, son pire cas, son niveau. */
-export async function recordPlants(
-  sql: Sql,
-  night: string,
-  plants: readonly PlantNight[],
-): Promise<void> {
-  await sql`
-    insert into meteo.nuits_gel_plantes (
-      nuit, fiche_id, titre, emplacement, seuil_degats, seuil_mort,
-      reservee_a, estimation, borne_basse, niveau
-    )
-    select ${night}::date, p.*
-    from unnest(
-      ${plants.map(plant => plant.id)}::uuid[],
-      ${plants.map(plant => plant.title)}::text[],
-      ${plants.map(plant => plant.location)}::text[],
-      ${plants.map(plant => plant.damageThreshold)}::numeric[],
-      ${plants.map(plant => plant.deathThreshold)}::numeric[],
-      ${plants.map(plant => plant.reservedTo)}::uuid[],
-      ${plants.map(plant => plant.estimate)}::numeric[],
-      ${plants.map(plant => plant.lowerBound)}::numeric[],
-      ${plants.map(plant => plant.level)}::text[]
-    ) as p
-    on conflict do nothing
-  `;
 }
 
 /** Les plantes de la nuit, telles qu'inscrites au journal à 20 h. */

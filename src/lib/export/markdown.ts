@@ -5,6 +5,7 @@
  * n'est rattaché à aucune fiche. La forme machine (le JSON) reste la
  * référence : celle-ci n'en est qu'une lecture.
  */
+import { celsius } from "@/lib/data/fiche-vue";
 import type { Instantane, Json, Ligne } from "./instantane";
 import { cheminDePiece } from "./pieces";
 
@@ -29,6 +30,11 @@ function attributs(valeur: Json | undefined): string[] {
 
   return (valeur as readonly Ligne[]).map(a => {
     const v = a.valeur;
+
+    if (a.type === "temperature" && typeof v === "number") {
+      return `- ${texte(a.libelle)} : ${celsius(v)}`;
+    }
+
     const duree =
       v !== null && typeof v === "object" && !Array.isArray(v)
         ? `${texte((v as Ligne).count)} ${texte((v as Ligne).unit)}`

@@ -76,9 +76,25 @@ function detail(row: FrostRow): string {
     : `Jusqu'à ${pireCas} · ${degats}`;
 }
 
-function explication(borneBasse: number, degats: number, mort: number): string {
+/**
+ * Ce qui la protège vraiment (décision du foyer, 07/12/2026) : dehors, la
+ * rentrer en véranda ; en véranda, chauffer, et en dernier recours la rentrer
+ * à l'intérieur.
+ */
+const SANS_FAUTE: Record<FrostLocation, string> = {
+  Extérieur: "la rentrer dans la véranda ce soir, sans faute",
+  Véranda:
+    "chauffer la véranda ce soir, sans faute, ou en dernier recours la rentrer à l'intérieur",
+};
+
+function explication(
+  emplacement: FrostLocation,
+  borneBasse: number,
+  degats: number,
+  mort: number,
+): string {
   if (borneBasse <= mort) {
-    return "Le pire cas passe sous le seuil de mort : la protéger ce soir, sans faute.";
+    return `Le pire cas passe sous le seuil de mort : ${SANS_FAUTE[emplacement]}.`;
   }
 
   return borneBasse <= degats
@@ -99,7 +115,12 @@ function range(row: FrostRow): FrostRange | null {
     margin: Math.round((estimation - borneBasse) * 10) / 10,
     damageThreshold: row.seuilDegats,
     deathThreshold: seuilMort,
-    explanation: explication(borneBasse, row.seuilDegats, seuilMort),
+    explanation: explication(
+      row.emplacementDuSoir,
+      borneBasse,
+      row.seuilDegats,
+      seuilMort,
+    ),
   };
 }
 
@@ -138,19 +159,12 @@ export function frostCard(rows: readonly FrostRow[]): FrostCardView | null {
 }
 
 /**
- * L'emplacement présélectionné par « Déplacer » : la véranda pour une plante
- * du dehors (décision du 26/10/2026) ; pour une plante de la véranda, le
- * premier autre emplacement connu.
+ * Où rentrer une plante de la véranda, en dernier recours : les pièces de la
+ * maison, sans le dehors ni la véranda elle-même. Une plante du dehors, elle,
+ * se rentre en véranda d'un geste, sans choix.
  */
-export function destinationProposee(
-  depuis: FrostLocation,
-  emplacements: readonly string[],
-): string {
-  if (depuis === "Extérieur") {
-    return "Véranda";
-  }
-
-  return emplacements.find(e => e !== depuis && e !== "Extérieur") ?? "";
+export function piecesInterieures(emplacements: readonly string[]): string[] {
+  return emplacements.filter(e => e !== "Extérieur" && e !== "Véranda");
 }
 
 /** Une marge mesurée telle que la base la rend (`app.marge_prevision`). */
