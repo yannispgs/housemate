@@ -476,10 +476,10 @@ export async function supprimerFiche(tx: Tx, id: string): Promise<Suppression> {
     );
 
     return rows.length === 1 ? "supprimee" : "introuvable";
-  } catch (erreur) {
+  } catch (error_) {
     /* c8 ignore start -- défensif : seule la clé étrangère refuse ici. */
-    if ((erreur as { code?: string }).code !== "23503") {
-      throw erreur;
+    if ((error_ as { code?: string }).code !== "23503") {
+      throw error_;
     }
     /* c8 ignore stop */
 

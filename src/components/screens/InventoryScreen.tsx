@@ -80,8 +80,9 @@ const memeCritere = (a: CriterePlante | null, b: CriterePlante | null) =>
   a?.sorte === b?.sorte && a?.valeur === b?.valeur;
 
 /**
- * L'inventaire : les fiches actives, filtrables, puis les archivées, repliées
- * (SPEC § 4.5 : hors de la vue courante, encore consultables).
+ * L'inventaire : les fiches actives, filtrables. Les archivées n'y sont pas
+ * (SPEC § 4.5 : hors de la vue courante) ; le menu « Actives / Archivées »
+ * les montre à leur place, avec les mêmes filtres (décision du 08/12/2026).
  */
 export function InventoryScreen({
   records,
@@ -90,10 +91,12 @@ export function InventoryScreen({
   records: readonly RecordView[];
   archives: readonly RecordView[];
 }>) {
+  const [archivees, setArchivees] = useState(false);
   const [nature, setNature] = useState<RecordNature | null>(null);
   const [category, setCategory] = useState(ALL_CATEGORIES);
   const [critere, setCritere] = useState<CriterePlante | null>(null);
-  const duType = filterNature(records, nature);
+  const vue = archivees ? archives : records;
+  const duType = filterNature(vue, nature);
   const categories = recordCategories(duType);
   const criteres = plantCriteria(duType, nature);
   const groups = groupRecords(filterPlants(duType, critere), category);
@@ -102,9 +105,16 @@ export function InventoryScreen({
   const choisirType = (choix: RecordNature | null) => {
     setNature(choix);
     setCritere(null);
-    if (!recordCategories(filterNature(records, choix)).includes(category)) {
+    if (!recordCategories(filterNature(vue, choix)).includes(category)) {
       setCategory(ALL_CATEGORIES);
     }
+  };
+  // D'une liste à l'autre, les filtres repartent de zéro.
+  const choisirEtat = (choix: boolean) => {
+    setArchivees(choix);
+    setNature(null);
+    setCategory(ALL_CATEGORIES);
+    setCritere(null);
   };
 
   return (
@@ -112,12 +122,23 @@ export function InventoryScreen({
       title="Inventaire"
       subtitle="Ce que le foyer possède, et ce qu'on en sait"
       toolbar={
-        records.length > 0 && (
+        records.length + archives.length > 0 && (
           <div className="flex flex-wrap gap-2">
+            {archives.length > 0 && (
+              <FilterMenu
+                label={archivees ? "Archivées" : "Actives"}
+                highlighted={archivees}
+                options={[false, true].map(choix => ({
+                  label: choix ? `Archivées (${archives.length})` : "Actives",
+                  checked: choix === archivees,
+                  onSelect: () => choisirEtat(choix),
+                }))}
+              />
+            )}
             <FilterMenu
               label={nature ?? "Type"}
               highlighted={nature !== null}
-              options={[null, ...recordNatures(records)].map(choix => ({
+              options={[null, ...recordNatures(vue)].map(choix => ({
                 label: choix ?? ALL_NATURES,
                 checked: choix === nature,
                 onSelect: () => choisirType(choix),
@@ -164,27 +185,17 @@ export function InventoryScreen({
           ))}
         </div>
       ))}
-      {records.length === 0 && (
+      {vue.length === 0 && (
         <span className="px-1 py-3 text-[14px] leading-normal text-ink-secondary">
-          Aucune fiche pour l'instant.
+          {archivees
+            ? "Aucune fiche archivée."
+            : "Aucune fiche pour l'instant."}
         </span>
       )}
-      {records.length > 0 && groups.length === 0 && (
+      {vue.length > 0 && groups.length === 0 && (
         <span className="px-1 py-3 text-[14px] leading-normal text-ink-secondary">
           Aucune fiche ne correspond.
         </span>
-      )}
-      {archives.length > 0 && (
-        <details className="flex flex-col pt-1">
-          <summary className="flex min-h-11 cursor-pointer items-center px-1 text-[13.5px] font-semibold text-ink-secondary">
-            Fiches archivées ({archives.length})
-          </summary>
-          <div className="flex flex-col gap-[9px] pt-1 md:gap-2.5">
-            {archives.map(record => (
-              <RecordCard key={record.id ?? record.title} record={record} />
-            ))}
-          </div>
-        </details>
       )}
     </Screen>
   );
