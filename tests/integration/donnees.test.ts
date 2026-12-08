@@ -1492,6 +1492,47 @@ describe("infos de base (§ 4.1)", () => {
     ]);
   });
 
+  it("n'ajoute pas de renouvellement à un document qui en a un saisi à la main", async () => {
+    const passeport = await commeMembre(sql(), moi.compte, async tx => {
+      const id = await creerFiche(tx, {
+        nature: "document",
+        titre: "Le vieux passeport",
+        categorie: null,
+        attributs: [
+          { libelle: "Date d'expiration", type: "date", valeur: "2031-05-01" },
+        ],
+      });
+      await creerEcheance(tx, {
+        titre: "Passeport à renouveler",
+        categorie: null,
+        recurrence: { kind: "once", on: "2030-11-01" },
+        toleranceJours: 0,
+        preavisJours: 30,
+        tenue: "ferme",
+        importance: "important",
+        rappels: [],
+        notifier: null,
+        ficheId: id,
+        derniereFois: null,
+      });
+
+      return id;
+    });
+
+    await commeMembre(sql(), moi.compte, async tx => {
+      await renommerFiche(tx, passeport, "Le passeport");
+      await deriver(tx, passeport);
+    });
+
+    expect(await echeancesDeFiche(passeport)).toEqual([
+      expect.objectContaining({
+        titre: "Passeport à renouveler",
+        recurrence: { kind: "once", on: "2030-11-01" },
+        archivee: false,
+      }),
+    ]);
+  });
+
   it("ne touche pas à la fiche d'un autre foyer", async () => {
     const tele = await commeMembre(sql(), moi.compte, tx =>
       creerFiche(tx, {
@@ -1506,6 +1547,7 @@ describe("infos de base (§ 4.1)", () => {
       expect(await natureDeFiche(tx, tele)).toBeNull();
       expect(await modifierInfos(tx, tele, achat("2025-03-12", 2))).toBe(false);
     });
+
     expect(await echeancesDeFiche(tele)).toEqual([]);
   });
 });

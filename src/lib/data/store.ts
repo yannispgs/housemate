@@ -18,7 +18,11 @@ import {
   titreAnniversaire,
 } from "@/lib/data/anniversaires";
 import type { Carnet, EntreeCarnet } from "@/lib/data/carnet";
-import { avecInfos, echeancesDerivees } from "@/lib/data/infos";
+import {
+  avecInfos,
+  echeancesDerivees,
+  LIBELLE_EXPIRATION,
+} from "@/lib/data/infos";
 import {
   avecAttribut,
   avecPlantation,
@@ -634,7 +638,19 @@ export async function deriver(tx: Tx, ficheId: string): Promise<void> {
     where fiche_id = ${ficheId} and archivee_le is null
       and (recurrence ? 'source' or (
         recurrence->>'kind' = 'derived' and titre like 'Fin de garantie — %'))`;
-  const voulues = echeancesDerivees(fiche.nature, fiche.titre, fiche.attributs);
+  // Un renouvellement saisi à la main (« Passeport à renouveler ») garde la
+  // main : sa date est souvent choisie avant l'expiration, on n'en ajoute pas
+  // un second.
+  const manuels = await tx`
+    select id from app.echeances
+    where fiche_id = ${ficheId} and archivee_le is null
+      and not coalesce(recurrence ? 'source', false)
+      and titre ilike '%renouvel%'`;
+  const voulues = echeancesDerivees(
+    fiche.nature,
+    fiche.titre,
+    fiche.attributs,
+  ).filter(v => manuels.length === 0 || v.source !== LIBELLE_EXPIRATION);
 
   await Promise.all(
     voulues.map(({ source, ...echeance }) => {
