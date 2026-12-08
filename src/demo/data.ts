@@ -11,6 +11,7 @@
  * « Aujourd'hui » y est figé au 13 septembre 2026, comme dans la maquette :
  * c'est ce qui rend les captures comparables.
  */
+import type { SessionVue } from "@/lib/auth/sessions";
 import type { DeadlineView } from "@/lib/ui/deadline";
 import {
   type FrostCardView,
@@ -428,3 +429,31 @@ export const DEMO_ASIDE = {
 
 /** Ce que l'en-tête du bureau dit du foyer (neutralisé : dépôt public). */
 export const DEMO_HOUSEHOLD = "Foyer · Démonstration";
+
+/** Les appareils connectés de démonstration : celui-ci, et deux autres. */
+export const DEMO_SESSIONS: readonly SessionVue[] = [
+  {
+    id: "ici",
+    appareil: "Safari sur iPhone",
+    ip: "203.0.113.7",
+    connecteeLe: "2026-11-02T08:12:00.000Z",
+    activeLe: "2026-12-07T07:40:00.000Z",
+    courante: true,
+  },
+  {
+    id: "mac",
+    appareil: "Firefox sur Mac",
+    ip: "203.0.113.7",
+    connecteeLe: "2026-10-14T19:03:00.000Z",
+    activeLe: "2026-12-05T21:18:00.000Z",
+    courante: false,
+  },
+  {
+    id: "inconnu",
+    appareil: "Chrome sur Windows",
+    ip: "198.51.100.42",
+    connecteeLe: "2026-12-06T03:27:00.000Z",
+    activeLe: "2026-12-06T03:29:00.000Z",
+    courante: false,
+  },
+];

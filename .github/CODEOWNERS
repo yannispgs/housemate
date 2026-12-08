@@ -1,56 +1,45 @@
-# What needs the owner's agreement whatever its size (autonomy rules,
-# 2026-12-06): the ruleset requires a code owner's review on these paths, so a
-# pull request touching them waits for his approval. Everything else, Claude
-# merges on its own once every check is green.
+# What needs the owner's review (decision of 2026-12-08): CI/CD only — how
+# the code is checked, built and deployed. The ruleset requires a code
+# owner's review on these paths, so a pull request touching them waits for
+# his approval. Everything else (application code, migrations, rights, auth)
+# Claude merges on its own once every check is green and its own review is
+# done: the CI is the gate, so the gate itself is what he guards.
 #
 # Dependency updates are allowed without agreement, so `package.json` and
 # `yarn.lock` are not listed; a change to the scripts there is called out with
 # the CI/CD flag and the `configuration` label instead.
+#
+# ⚠️ This file only guards the merge. A pull request's code already runs in
+# `preview-open.yml`, with the previews' secrets, before any review.
 
-# Schema, rights (RLS, roles, grants), and the local stand-in for Neon roles.
-# Every migration, additive ones included: nearly all of them add policies.
-/db/ @yannispgs
-/docker/ @yannispgs
-
-# Authentication: sign-in, sessions, webhooks, the proxy guarding every page.
-/src/lib/auth/ @yannispgs
-/app/api/auth/ @yannispgs
-/app/api/neon-auth/ @yannispgs
-/proxy.ts @yannispgs
-
-# The one door that applies RLS (`commeMembre`), and the connections that run
-# as the table owner: push subscriptions, digests, and the digest endpoint
-# guarded by its shared secret.
-/src/lib/data/store.ts @yannispgs
-/src/lib/data/server.ts @yannispgs
-/src/lib/data/push-store.ts @yannispgs
-/src/lib/data/resumes-store.ts @yannispgs
-/app/api/resumes/ @yannispgs
-
-# The migration runner and its checksum guard; outgoing mail (who may receive
-# a sign-in code).
-/src/lib/db/ @yannispgs
-/src/lib/mail/ @yannispgs
-
-# Attachments: private bucket, signed URLs issued after an authorisation check.
-/src/lib/files/ @yannispgs
-/app/api/pieces-jointes/ @yannispgs
-
-# CI/CD and the scripts it runs with secrets, the scheduled Worker,
-# deployment and tooling configuration.
+# Workflows, composite actions, this file.
 /.github/ @yannispgs
+
+# Scripts the workflows run with secrets (migrations on prod and previews,
+# preview filling, session sync), and the modules written for them alone.
 /scripts/ @yannispgs
-/workers/ @yannispgs
-/vercel.json @yannispgs
+/src/lib/db/ @yannispgs
+
+# Build and deployment: Next, Vercel, the scheduled Worker, releases.
 /next.config.ts @yannispgs
+/vercel.json @yannispgs
+/workers/collecteur/wrangler.jsonc @yannispgs
+/release-please-config.json @yannispgs
+/.release-please-manifest.json @yannispgs
+
+# What the CI checks and how strictly: lint, types, test suites, coverage,
+# and the local Neon stand-in the integration tests run against.
 /biome.json @yannispgs
 /tsconfig.json @yannispgs
+/workers/collecteur/tsconfig.json @yannispgs
 /vitest.config.ts @yannispgs
 /vitest.coverage.config.ts @yannispgs
 /vitest.integration.config.ts @yannispgs
 /playwright.config.ts @yannispgs
 /codecov.yml @yannispgs
-/release-please-config.json @yannispgs
-/.release-please-manifest.json @yannispgs
+/.sonarcloud.properties @yannispgs
+# Yarn itself: every `yarn …` in the CI runs the committed binary.
 /.yarnrc.yml @yannispgs
+/.yarn/ @yannispgs
 /compose.yaml @yannispgs
+/docker/ @yannispgs
