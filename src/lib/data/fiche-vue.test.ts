@@ -68,6 +68,10 @@ describe("une date de naissance", () => {
     expect(valeurAffichee(naissance(2025), fromISO("2026-03-12"))).toBe(
       "12 mars 2025 · 1 an",
     );
+    // Une faute de frappe dans l'année : pas d'âge négatif.
+    expect(valeurAffichee(naissance(2062), fromISO("2026-10-28"))).toBe(
+      "12 mars 2062",
+    );
     expect(valeurAffichee(naissance(null), fromISO("2026-10-28"))).toBe(
       "12 mars",
     );

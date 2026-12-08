@@ -1739,6 +1739,92 @@ describe("anniversaires, par membre (§ 4.1)", () => {
     ).toBeNull();
   });
 
+  it("retire son rappel au membre qui ne voit plus la fiche", async () => {
+    const mamie = await personne(nee(12, 3));
+
+    for (const m of [moi, conjoint]) {
+      await commeMembre(sql(), m.compte, tx =>
+        choisirAnniversaire(tx, mamie, "cadeau"),
+      );
+    }
+
+    // L'auteur la cache au conjoint (une surprise), puis la renomme.
+    await owner`
+      update app.fiches set masque_pour = ${conjoint.id}
+      where id = ${mamie}`;
+    await commeMembre(sql(), moi.compte, async tx => {
+      await renommerFiche(tx, mamie, "Surprise");
+      await deriver(tx, mamie);
+    });
+
+    expect(await rappels(mamie)).toEqual([
+      expect.objectContaining({
+        compte: moi.compte,
+        titre: "Cadeau — anniversaire de Surprise",
+        archivee: false,
+      }),
+      expect.objectContaining({
+        compte: conjoint.compte,
+        titre: "Cadeau — anniversaire de Mamie",
+        archivee: true,
+      }),
+    ]);
+    expect(await titresVus(conjoint)).not.toContain(
+      "Cadeau — anniversaire de Surprise",
+    );
+  });
+
+  it("n'écrit qu'une récurrence annuelle, dans les rappels de la fiche", async () => {
+    const mamie = await personne(nee(12, 3));
+
+    await commeMembre(sql(), conjoint.compte, tx =>
+      choisirAnniversaire(tx, mamie, "cadeau"),
+    );
+    await commeMembre(
+      sql(),
+      moi.compte,
+      tx =>
+        tx`select app.suivre_anniversaires(${mamie},
+          ${tx.json({ kind: "bidon" })}, 'x', 'y')`,
+    );
+
+    expect(await rappels(mamie)).toEqual([
+      expect.objectContaining({
+        titre: "Cadeau — anniversaire de Mamie",
+        recurrence: { kind: "annual", month: 3, day: 12 },
+      }),
+    ]);
+  });
+
+  it("refuse de lier un choix à une échéance qui n'est pas son rappel privé", async () => {
+    const mamie = await personne(nee(12, 3));
+    const commune = await commeMembre(sql(), moi.compte, tx =>
+      creerEcheance(tx, {
+        titre: "Fleurs",
+        categorie: null,
+        recurrence: { kind: "annual", month: 3, day: 12 },
+        toleranceJours: 0,
+        preavisJours: 1,
+        tenue: "souple",
+        importance: "memoire",
+        rappels: [],
+        notifier: null,
+        ficheId: mamie,
+        derniereFois: null,
+      }),
+    );
+
+    await expect(
+      commeMembre(
+        sql(),
+        moi.compte,
+        tx => tx`
+          insert into app.anniversaires (fiche_id, niveau, echeance_id)
+          values (${mamie}, 'cadeau', ${commune})`,
+      ),
+    ).rejects.toThrow(/row-level security/);
+  });
+
   it("règle ses délais pour soi, les rappels non retouchés suivent", async () => {
     const mamie = await personne(nee(12, 3));
     const papi = await commeMembre(sql(), moi.compte, async tx => {

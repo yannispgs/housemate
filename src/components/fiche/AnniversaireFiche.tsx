@@ -62,13 +62,15 @@ export function AnniversaireFiche({
               type="button"
               aria-pressed={on}
               onClick={() => choisir(option)}
-              className="h-[38px] flex-1 cursor-pointer rounded-full border text-[13.5px] leading-none font-semibold disabled:cursor-default"
+              className="touch-target h-[38px] flex-1 cursor-pointer rounded-full border text-[13.5px] leading-none font-semibold disabled:cursor-default"
               style={{
                 background: on ? "var(--surface)" : "transparent",
                 borderColor: on ? "var(--brand-border)" : "transparent",
                 color: on ? "var(--ink-primary)" : "var(--ink-secondary)",
               }}
             >
+              {/* Le choix ne se lit pas qu'à la couleur : il est coché. */}
+              {on && <span aria-hidden="true">✓ </span>}
               {option === null ? "Pas de rappel" : NIVEAU_LABELS[option]}
             </button>
           );

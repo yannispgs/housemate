@@ -69,7 +69,8 @@ export function valeurAffichee(
           ? null
           : age({ jour, mois, annee }, aujourdhui);
 
-      if (ans === null) {
+      // Une naissance à venir (2062 pour 1962) : pas d'âge négatif.
+      if (ans === null || ans < 0) {
         return LONG.format(date);
       }
 

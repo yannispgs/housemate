@@ -11,9 +11,11 @@ import type { Attribut } from "@/lib/data/saisie";
 import type { Month } from "@/lib/domain/month";
 import { IMPORTANCES, type Importance } from "@/lib/ui/deadline";
 
+/** Les deux rappels possibles ; « pas de rappel » n'en est pas un. */
 export const NIVEAUX = ["cadeau", "simple"] as const;
 export type Niveau = (typeof NIVEAUX)[number];
 
+/** Le nom de chaque rappel, sur la fiche et dans les réglages. */
 export const NIVEAU_LABELS: Readonly<Record<Niveau, string>> = {
   cadeau: "Cadeau",
   simple: "Sans cadeau",
@@ -32,6 +34,7 @@ export const REGLAGES_PAR_DEFAUT: ReglagesAnniversaires = {
   simple: { preavisJours: 1, importance: "memoire" },
 };
 
+/** Le titre de l'échéance d'un rappel : il nomme la personne. */
 export function titreAnniversaire(niveau: Niveau, nom: string): string {
   return niveau === "cadeau"
     ? `Cadeau — anniversaire de ${nom}`
@@ -61,6 +64,7 @@ export function recurrenceAnniversaire(
 /* Le préavis, en jours, semaines ou mois                                   */
 /* ------------------------------------------------------------------------ */
 
+/** Les unités dans lesquelles un préavis se saisit. */
 export const UNITES_PREAVIS = ["jour", "semaine", "mois"] as const;
 export type UnitePreavis = (typeof UNITES_PREAVIS)[number];
 
@@ -70,6 +74,7 @@ const JOURS_PAR_UNITE: Readonly<Record<UnitePreavis, number>> = {
   mois: 30,
 };
 
+/** Le nom de chaque unité, dans le menu du préavis. */
 export const UNITE_LABELS: Readonly<Record<UnitePreavis, string>> = {
   jour: "jour(s)",
   semaine: "semaine(s)",

@@ -47,32 +47,57 @@ alter table app.anniversaires enable row level security;
 grant select, insert, delete on app.anniversaires to authenticated;
 grant update (niveau) on app.anniversaires to authenticated;
 
--- Les sous-requêtes passent par la RLS : la fiche et l'échéance doivent être
--- visibles de celui qui choisit.
+-- Les sous-requêtes passent par la RLS : la fiche doit être visible de celui
+-- qui choisit, et l'échéance être son rappel privé, sur la même fiche.
 create policy siens on app.anniversaires for all to authenticated
   using (membre_id = app.membre_courant())
   with check (
     membre_id = app.membre_courant()
     and fiche_id in (select id from app.fiches)
-    and echeance_id in (select id from app.echeances)
+    and echeance_id in (
+      select e.id from app.echeances e
+      where e.prive and e.cree_par = app.membre_courant()
+        and e.fiche_id = anniversaires.fiche_id
+    )
   );
 
 -- La date de naissance ou le nom ont changé : les rappels de **tous** les
 -- membres suivent. Ceux des autres sont privés, invisibles de celui qui
 -- modifie la fiche, d'où SECURITY DEFINER — la fonction vérifie elle-même
--- que la fiche lui est visible. `nouvelle` vide : la date a été retirée,
--- les rappels sont archivés et les choix oubliés.
+-- que la fiche lui est visible, et n'écrit que dans les rappels privés de
+-- cette fiche, à une récurrence annuelle. `nouvelle` vide : la date a été
+-- retirée, les rappels sont archivés et les choix oubliés.
+--
+-- Un membre qui ne voit plus la fiche (devenue privée, ou cachée pour lui)
+-- perd son rappel : il ne doit pas en lire le nouveau nom, et ne pourrait
+-- plus l'arrêter depuis la fiche.
 create function app.suivre_anniversaires(
   fiche uuid, nouvelle jsonb, titre_cadeau text, titre_simple text
 ) returns void
   language sql volatile security definer set search_path = ''
   as $$
+    with perdus as (
+      delete from app.anniversaires a using app.fiches f
+      where a.fiche_id = fiche and f.id = fiche
+        and app.visible(f.foyer_id, f.masque_pour, f.prive, f.cree_par)
+        and not (
+          f.masque_pour is distinct from a.membre_id
+          and (not f.prive or f.cree_par = a.membre_id)
+        )
+      returning a.echeance_id
+    )
+    update app.echeances e set archivee_le = now()
+    from perdus p
+    where e.id = p.echeance_id and e.archivee_le is null;
+
     update app.echeances e set
       recurrence = coalesce(nouvelle, e.recurrence),
       titre = case a.niveau when 'cadeau' then titre_cadeau else titre_simple end,
       archivee_le = case when nouvelle is null then now() end
     from app.anniversaires a, app.fiches f
     where a.echeance_id = e.id and a.fiche_id = fiche and f.id = fiche
+      and e.fiche_id = fiche and e.prive
+      and (nouvelle is null or nouvelle->>'kind' = 'annual')
       and app.visible(f.foyer_id, f.masque_pour, f.prive, f.cree_par)
       and e.archivee_le is null;
 
