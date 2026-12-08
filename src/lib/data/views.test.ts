@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ConsommableRow } from "@/lib/data/store";
 import {
   consommablesDeFiche,
+  debutRecherche,
   type EcheanceRow,
   echeancesDeFiche,
   homeDeadlines,
@@ -13,6 +14,7 @@ import {
   recordViews,
   SANS_CATEGORIE,
   semaineDuRecap,
+  situer,
   sorteEcheance,
   upcomingItems,
   whenText,
@@ -82,6 +84,56 @@ describe("recordViews", () => {
         },
       ])[0]?.plante,
     ).toEqual({ pot: "En pot", emplacement: "Véranda" });
+  });
+});
+
+describe("debutRecherche — une date saisie déjà passée", () => {
+  const creeLe = d("2026-12-08");
+
+  it("part de la date unique quand elle précède la création", () => {
+    expect(
+      debutRecherche({ kind: "once", on: d("2026-11-01") }, creeLe),
+    ).toEqual(d("2026-11-01"));
+    expect(
+      debutRecherche(
+        {
+          kind: "derived",
+          sourceDate: d("2023-05-01"),
+          offset: { count: 2, unit: "year" },
+        },
+        creeLe,
+      ),
+    ).toEqual(d("2025-05-01"));
+  });
+
+  it("part de la création sinon", () => {
+    expect(
+      debutRecherche({ kind: "once", on: d("2027-01-01") }, creeLe),
+    ).toEqual(creeLe);
+    expect(
+      debutRecherche(
+        {
+          kind: "interval",
+          anchor: d("2020-01-01"),
+          every: { count: 1, unit: "year" },
+        },
+        creeLe,
+      ),
+    ).toEqual(creeLe);
+  });
+
+  it("met en retard un document ferme saisi déjà expiré", () => {
+    const expire = echeance({
+      tenue: "ferme",
+      toleranceJours: 0,
+      recurrence: { kind: "once", on: d("2026-11-01") },
+      creeLe,
+    });
+
+    expect(situer(expire, d("2026-12-08"))?.occurrence).toEqual({
+      due: d("2026-11-01"),
+      state: "retard",
+    });
   });
 });
 
