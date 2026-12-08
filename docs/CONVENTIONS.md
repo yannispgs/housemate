@@ -152,11 +152,14 @@ only the adapter changes.
 - ⚠️ **HouseMate — Claude merges, under the owner's autonomy rules
   (2026-12-06).** Small and medium tasks go from implementation to merge
   without him; big tasks, user feedback and renders he asked to see need his
-  go-ahead first. Whatever the size, his agreement is required for a
-  destructive migration, rights (RLS, roles, grants), authentication, secrets,
-  CI and the ruleset — **`.github/CODEOWNERS`** lists those paths, and the
-  ruleset requires a code owner's review on them. `db/` is listed whole:
-  nearly every migration, additive ones included, adds RLS policies. Before each merge: every
+  go-ahead first. **He reviews CI/CD only** (2026-12-08): workflows, the
+  scripts they run, deployment and the configuration of what the CI checks —
+  **`.github/CODEOWNERS`** lists those paths, and the ruleset requires a code
+  owner's review on them. Migrations, rights and authentication are merged by
+  Claude once checked: the CI is the gate, so the gate is what he guards. His
+  agreement is still asked, outside any review, before what cannot be undone
+  or lives outside the repository: a destructive migration, deleting
+  production data, secrets and environment variables, the ruleset. Before each merge: every
   check green on an up-to-date branch (no approval, no bypass), a read-only
   review by a subagent with its findings fixed, the full e2e suite green on
   the branch's last commit, captures of any visible change, and nobody using
@@ -432,3 +435,7 @@ server's.
   CI/CD, configuration). PR titles in English, descriptions end with a « Plan
   de test ». The **full e2e suite** now runs on every PR and gates merges
   (§11).
+- _2026-12-08_ — ⚠️ **The owner reviews CI/CD only** (§8): `CODEOWNERS`
+  drops migrations, rights, auth and data access; Claude merges them once
+  checked. Destructive migrations, production data deletion, secrets and the
+  ruleset still need his agreement.
