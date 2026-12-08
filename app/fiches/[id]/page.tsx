@@ -3,11 +3,15 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { z } from "zod";
 import { AjouterPiece } from "@/components/ajout/AjouterPiece";
+import { CarnetEntretien } from "@/components/CarnetEntretien";
+import { EcheancesFiche } from "@/components/fiche/EcheancesFiche";
 import { InfosFiche } from "@/components/fiche/InfosFiche";
 import { PlantationFiche } from "@/components/fiche/PlantationFiche";
 import { TitreFiche } from "@/components/fiche/TitreFiche";
+import { GraphiqueKilometrage } from "@/components/GraphiqueKilometrage";
 import { Panel, Screen, SectionLabel } from "@/components/Screen";
 import { demoEnabled } from "@/demo/mode";
+import { reperesDuCarnet } from "@/lib/data/carnet";
 import { valeurAffichee } from "@/lib/data/fiche-vue";
 import { horsInfos, INFOS, infosDe, valeursInfos } from "@/lib/data/infos";
 import {
@@ -17,15 +21,34 @@ import {
 } from "@/lib/data/plantes";
 import { emplacementsProposes, marquesConnues } from "@/lib/data/saisie";
 import { enMonNom } from "@/lib/data/server";
-import { lireFiche, listerEmplacements, listerMarques } from "@/lib/data/store";
-import { NATURE_LABELS } from "@/lib/data/views";
+import {
+  lireCarnet,
+  lireFiche,
+  lirePlanEntretien,
+  listerConsommables,
+  listerEcheances,
+  listerEmplacements,
+  listerMarques,
+} from "@/lib/data/store";
+import { aujourdhuiAParis } from "@/lib/data/today";
+import {
+  consommablesDeFiche,
+  echeancesDeFiche,
+  NATURE_LABELS,
+  shortDate,
+} from "@/lib/data/views";
+import { toISO } from "@/lib/domain/plain-date";
+import { annuler, cocher } from "../../_actions/echeances";
+import { remplacer } from "../../_actions/entretien";
 
 export const metadata: Metadata = { title: "Fiche" };
 
 /**
  * ⚠️ Écran provisoire : la fiche n'est pas encore dessinée dans Claude
  * Design (`a-dessiner.md`, § 2.1). Titre renommable, plantation d'une
- * plante, attributs, échéances liées, pièces jointes ; le reste (historique, frise, archivage) viendra avec sa maquette.
+ * plante, attributs, pièces jointes, carnet d'entretien (une ligne par consommable),
+ * échéances liées ; un tap sur l'une d'elles ouvre sa carte dans une modale. Le
+ * reste (frise, archivage) viendra avec sa maquette.
  */
 export default async function Page({
   params,
@@ -37,18 +60,27 @@ export default async function Page({
   }
 
   await connection();
-  const [fiche, emplacements, marques] = await enMonNom(tx =>
-    Promise.all([
-      lireFiche(tx, id.data),
-      listerEmplacements(tx),
-      listerMarques(tx),
-    ]),
-  );
+  const [fiche, emplacements, marques, carnet, plan, rows, consommables] =
+    await enMonNom(tx =>
+      Promise.all([
+        lireFiche(tx, id.data),
+        listerEmplacements(tx),
+        listerMarques(tx),
+        lireCarnet(tx, id.data),
+        lirePlanEntretien(tx, id.data),
+        listerEcheances(tx),
+        listerConsommables(tx),
+      ]),
+    );
 
   if (fiche === null) {
     notFound();
   }
 
+  const today = aujourdhuiAParis();
+  const jour = { iso: toISO(today), court: shortDate(today) };
+  const actions = { cocher, annuler, remplacer };
+  const echeances = echeancesDeFiche(rows, fiche.id, today);
   const plante = fiche.nature === "plante";
   const sectionPlante = plantation(fiche.attributs);
   // Ceux d'une plante ont leur propre section, modifiable (§ 12.4).
@@ -131,15 +163,25 @@ export default async function Page({
         <AjouterPiece ficheId={fiche.id} />
       </Panel>
 
-      {fiche.echeances.length > 0 && (
-        <Panel className="gap-3 p-[18px]">
-          <SectionLabel count={fiche.echeances.length}>Échéances</SectionLabel>
-          <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-[15px] text-ink">
-            {fiche.echeances.map(echeance => (
-              <li key={echeance.id}>{echeance.titre}</li>
-            ))}
-          </ul>
-        </Panel>
+      {plan.releves.length > 0 && (
+        <GraphiqueKilometrage
+          releves={plan.releves}
+          reperes={reperesDuCarnet(carnet.entrees)}
+          aujourdhui={jour.iso}
+        />
+      )}
+
+      {carnet.entretien && (
+        <CarnetEntretien
+          consommables={consommablesDeFiche(consommables, fiche.id, today)}
+          entrees={carnet.entrees}
+          actions={actions}
+          jour={jour}
+        />
+      )}
+
+      {echeances.length > 0 && (
+        <EcheancesFiche echeances={echeances} actions={actions} jour={jour} />
       )}
     </Screen>
   );

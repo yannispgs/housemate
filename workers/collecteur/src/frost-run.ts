@@ -30,8 +30,6 @@ import {
   previousNightAlerted,
   recordEvening,
   recordMarginProposal,
-  recordModelMinima,
-  recordPlants,
   recordReview,
   releaseMessage,
   watchedPlants,
@@ -103,43 +101,45 @@ export async function evaluateEvening(
     },
     veranda,
   });
-  const alert = plants.some(plant => plant.level === "alerte");
+  // Le mail part à une adresse commune : son message, et l'alerte qui fait
+  // d'une nuit suivante un simple rappel, ne se décident que sur les plantes
+  // communes. Une plante privée en alerte ne s'affiche qu'à son autrice.
+  const shared = plants.filter(plant => plant.reservedTo === null);
+  const alert = shared.some(plant => plant.level === "alerte");
 
-  // La ligne du soir d'abord, puis ce qui s'y rattache — une fois : un second
-  // déclenchement de 20 h n'ajoute rien à ce qui a été décidé.
-  const first = await recordEvening(sql, {
-    night,
-    exteriorAt20h: readings.exterieur,
-    verandaAt20h: readings.veranda,
-    forecastMinimum: forecast.minimum,
-    forecastMethod: forecast.method,
-    // Les marges telles qu'appliquées à la véranda ce soir ; celles du dehors
-    // se lisent dans l'écart entre estimation et pire cas de ses plantes.
-    ...(prediction === null || veranda === null
-      ? {
-          estimate: null,
-          modelMargin: null,
-          forecastMargin: null,
-          radiativeMargin: null,
-          lowerBound: null,
-          extrapolation: null,
-        }
-      : {
-          estimate: prediction.estimate,
-          modelMargin: prediction.margin,
-          forecastMargin: MARGINS.veranda.forecastMargin,
-          radiativeMargin: MARGINS.veranda.radiativeMargin,
-          lowerBound: veranda.lowerBound,
-          extrapolation: prediction.extrapolation,
-        }),
-    alert,
-    message: nightMessage(plants, await previousNightAlerted(sql, night)),
-  });
-
-  if (first) {
-    await recordModelMinima(sql, night, forecast.models);
-    await recordPlants(sql, night, plants);
-  }
+  await recordEvening(
+    sql,
+    {
+      night,
+      exteriorAt20h: readings.exterieur,
+      verandaAt20h: readings.veranda,
+      forecastMinimum: forecast.minimum,
+      forecastMethod: forecast.method,
+      // Les marges telles qu'appliquées à la véranda ce soir ; celles du dehors
+      // se lisent dans l'écart entre estimation et pire cas de ses plantes.
+      ...(prediction === null || veranda === null
+        ? {
+            estimate: null,
+            modelMargin: null,
+            forecastMargin: null,
+            radiativeMargin: null,
+            lowerBound: null,
+            extrapolation: null,
+          }
+        : {
+            estimate: prediction.estimate,
+            modelMargin: prediction.margin,
+            forecastMargin: MARGINS.veranda.forecastMargin,
+            radiativeMargin: MARGINS.veranda.radiativeMargin,
+            lowerBound: veranda.lowerBound,
+            extrapolation: prediction.extrapolation,
+          }),
+      alert,
+      message: nightMessage(shared, await previousNightAlerted(sql, night)),
+    },
+    forecast.models,
+    plants,
+  );
 }
 
 /** Le mail d'une nuit, d'après sa ligne du journal et ses plantes. */
@@ -198,7 +198,12 @@ export async function sendPending(
     );
 
     if (!shared.some(plant => plant.level !== null)) {
-      return;
+      // La nuit et ses plantes s'écrivent ensemble, et le message ne compte
+      // que les plantes communes : un message sans elles est une incohérence
+      // à voir dans les journaux, pas une nuit à taire.
+      throw new Error(
+        `Veille de gel du ${night} : message « ${pending.message} » sans plante commune concernée.`,
+      );
     }
 
     await send(mailFor(pending, shared));

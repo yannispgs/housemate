@@ -1,0 +1,45 @@
+# What needs the owner's review (decision of 2026-12-08): CI/CD only — how
+# the code is checked, built and deployed. The ruleset requires a code
+# owner's review on these paths, so a pull request touching them waits for
+# his approval. Everything else (application code, migrations, rights, auth)
+# Claude merges on its own once every check is green and its own review is
+# done: the CI is the gate, so the gate itself is what he guards.
+#
+# Dependency updates are allowed without agreement, so `package.json` and
+# `yarn.lock` are not listed; a change to the scripts there is called out with
+# the CI/CD flag and the `configuration` label instead.
+#
+# ⚠️ This file only guards the merge. A pull request's code already runs in
+# `preview-open.yml`, with the previews' secrets, before any review.
+
+# Workflows, composite actions, this file.
+/.github/ @yannispgs
+
+# Scripts the workflows run with secrets (migrations on prod and previews,
+# preview filling, session sync), and the modules written for them alone.
+/scripts/ @yannispgs
+/src/lib/db/ @yannispgs
+
+# Build and deployment: Next, Vercel, the scheduled Worker, releases.
+/next.config.ts @yannispgs
+/vercel.json @yannispgs
+/workers/collecteur/wrangler.jsonc @yannispgs
+/release-please-config.json @yannispgs
+/.release-please-manifest.json @yannispgs
+
+# What the CI checks and how strictly: lint, types, test suites, coverage,
+# and the local Neon stand-in the integration tests run against.
+/biome.json @yannispgs
+/tsconfig.json @yannispgs
+/workers/collecteur/tsconfig.json @yannispgs
+/vitest.config.ts @yannispgs
+/vitest.coverage.config.ts @yannispgs
+/vitest.integration.config.ts @yannispgs
+/playwright.config.ts @yannispgs
+/codecov.yml @yannispgs
+/.sonarcloud.properties @yannispgs
+# Yarn itself: every `yarn …` in the CI runs the committed binary.
+/.yarnrc.yml @yannispgs
+/.yarn/ @yannispgs
+/compose.yaml @yannispgs
+/docker/ @yannispgs
