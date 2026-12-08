@@ -6,12 +6,17 @@ import { SettingsScreen } from "@/components/screens/SettingsScreen";
 import { DEMO_MARGIN, DEMO_SESSIONS } from "@/demo/data";
 import { demoEnabled } from "@/demo/mode";
 import { resumeSessions, sessionsVisibles } from "@/lib/auth/sessions";
+import { REGLAGES_PAR_DEFAUT as ANNIVERSAIRES_PAR_DEFAUT } from "@/lib/data/anniversaires";
 import { REGLAGES_PAR_DEFAUT } from "@/lib/data/resumes";
 import { lireReglagesResumes } from "@/lib/data/resumes-store";
 import { enMonNom } from "@/lib/data/server";
-import { lireMargePrevision } from "@/lib/data/store";
+import {
+  lireMargePrevision,
+  lireReglagesAnniversaires,
+} from "@/lib/data/store";
 import { clePubliqueVapid } from "@/lib/data/web-push";
 import { marginView } from "@/lib/ui/frost";
+import { reglerRappels } from "../_actions/anniversaires";
 import {
   abonnerAppareil,
   desabonnerAppareil,
@@ -57,6 +62,10 @@ export default async function Page() {
         }
         rows={[appareils, ...rows]}
         marge={DEMO_MARGIN}
+        anniversaires={{
+          reglages: ANNIVERSAIRES_PAR_DEFAUT,
+          regler: null,
+        }}
       />
     );
   }
@@ -64,8 +73,13 @@ export default async function Page() {
   // Lus à chaque visite, au nom de la personne connectée : une proposition
   // de marge peut arriver chaque matin.
   await connection();
-  const reglages = await enMonNom(lireReglagesResumes);
-  const marge = await enMonNom(tx => lireMargePrevision(tx));
+  const [reglages, marge, anniversaires] = await enMonNom(tx =>
+    Promise.all([
+      lireReglagesResumes(tx),
+      lireMargePrevision(tx),
+      lireReglagesAnniversaires(tx),
+    ]),
+  );
   // Le résumé seul : si Neon Auth ne répond pas, Réglages reste utilisable.
   const resume = await lireMesSessions().then(
     ({ sessions, courante }) =>
@@ -92,6 +106,7 @@ export default async function Page() {
       rows={[{ ...appareils, value: resume }, ...rows]}
       marge={marge && marginView(marge)}
       appliquerMarge={appliquerMarge}
+      anniversaires={{ reglages: anniversaires, regler: reglerRappels }}
     />
   );
 }

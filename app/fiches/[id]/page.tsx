@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { z } from "zod";
 import { AjouterPiece } from "@/components/ajout/AjouterPiece";
 import { CarnetEntretien } from "@/components/CarnetEntretien";
+import { AnniversaireFiche } from "@/components/fiche/AnniversaireFiche";
 import { EcheancesFiche } from "@/components/fiche/EcheancesFiche";
 import { InfosFiche } from "@/components/fiche/InfosFiche";
 import { PlantationFiche } from "@/components/fiche/PlantationFiche";
@@ -11,6 +12,7 @@ import { TitreFiche } from "@/components/fiche/TitreFiche";
 import { GraphiqueKilometrage } from "@/components/GraphiqueKilometrage";
 import { Panel, Screen, SectionLabel } from "@/components/Screen";
 import { demoEnabled } from "@/demo/mode";
+import { recurrenceAnniversaire } from "@/lib/data/anniversaires";
 import { reperesDuCarnet } from "@/lib/data/carnet";
 import { valeurAffichee } from "@/lib/data/fiche-vue";
 import { horsInfos, INFOS, infosDe, valeursInfos } from "@/lib/data/infos";
@@ -22,9 +24,11 @@ import {
 import { emplacementsProposes, marquesConnues } from "@/lib/data/saisie";
 import { enMonNom } from "@/lib/data/server";
 import {
+  lireAnniversaire,
   lireCarnet,
   lireFiche,
   lirePlanEntretien,
+  lireReglagesAnniversaires,
   listerConsommables,
   listerEcheances,
   listerEmplacements,
@@ -60,18 +64,29 @@ export default async function Page({
   }
 
   await connection();
-  const [fiche, emplacements, marques, carnet, plan, rows, consommables] =
-    await enMonNom(tx =>
-      Promise.all([
-        lireFiche(tx, id.data),
-        listerEmplacements(tx),
-        listerMarques(tx),
-        lireCarnet(tx, id.data),
-        lirePlanEntretien(tx, id.data),
-        listerEcheances(tx),
-        listerConsommables(tx),
-      ]),
-    );
+  const [
+    fiche,
+    emplacements,
+    marques,
+    anniversaire,
+    reglages,
+    carnet,
+    plan,
+    rows,
+    consommables,
+  ] = await enMonNom(tx =>
+    Promise.all([
+      lireFiche(tx, id.data),
+      listerEmplacements(tx),
+      listerMarques(tx),
+      lireAnniversaire(tx, id.data),
+      lireReglagesAnniversaires(tx),
+      lireCarnet(tx, id.data),
+      lirePlanEntretien(tx, id.data),
+      listerEcheances(tx),
+      listerConsommables(tx),
+    ]),
+  );
 
   if (fiche === null) {
     notFound();
@@ -117,6 +132,16 @@ export default async function Page({
           valeurs={valeursInfos(informations, fiche.nature)}
           autres={horsInfos(informations, fiche.nature)}
           marques={marquesConnues(marques)}
+          aujourdhui={today}
+        />
+      )}
+
+      {fiche.nature === "personne" && (
+        <AnniversaireFiche
+          ficheId={fiche.id}
+          niveau={anniversaire}
+          reglages={reglages}
+          avecDate={recurrenceAnniversaire(fiche.attributs) !== null}
         />
       )}
 

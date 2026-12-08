@@ -130,7 +130,7 @@ describe("enMarkdown", () => {
       [
         "# Export HouseMate du 2026-10-22",
         "",
-        "Format housemate-export 1. La référence est `export.json` ; ce fichier n'en est qu'une lecture.",
+        "Format housemate-export 2. La référence est `export.json` ; ce fichier n'en est qu'une lecture.",
         "",
         "## Voiture",
         "",

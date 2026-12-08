@@ -38,12 +38,14 @@ export const TABLES = [
   "adresses",
   "reglages_resumes",
   "exceptions_push",
+  "anniversaires",
+  "reglages_anniversaires",
 ] as const;
 
 export type Table = (typeof TABLES)[number];
 
 /** Le format de l'export : à incrémenter à tout changement de forme. */
-export const FORMAT = { nom: "housemate-export", version: 1 } as const;
+export const FORMAT = { nom: "housemate-export", version: 2 } as const;
 
 export interface Instantane {
   readonly format: typeof FORMAT;
