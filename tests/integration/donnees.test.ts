@@ -1499,7 +1499,7 @@ describe("infos de base (§ 4.1)", () => {
         ],
       });
       await creerEcheance(tx, {
-        titre: "Renouveler le passeport",
+        titre: "Passeport à renouveler",
         categorie: null,
         recurrence: { kind: "once", on: "2030-11-01" },
         toleranceJours: 0,
@@ -1522,7 +1522,7 @@ describe("infos de base (§ 4.1)", () => {
 
     expect(await echeancesDeFiche(passeport)).toEqual([
       expect.objectContaining({
-        titre: "Renouveler le passeport",
+        titre: "Passeport à renouveler",
         recurrence: { kind: "once", on: "2030-11-01" },
         archivee: false,
       }),
