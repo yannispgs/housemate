@@ -9,8 +9,6 @@ import {
 
 // Nuits fictives : aucun relevé réel du foyer dans ce dépôt public.
 
-const deg = (texte: string) => texte.replaceAll(" °C", " °C");
-
 const night = (fields: Partial<WeekNight> & { night: string }): WeekNight => ({
   exteriorAt20h: 6,
   verandaAt20h: 9,
@@ -77,9 +75,9 @@ describe("modelName", () => {
 
 describe("signed", () => {
   it("signe toujours l'écart, sans « +0 » ni « −0 »", () => {
-    expect(signed(1.04)).toBe(deg("+1,0 °C"));
-    expect(signed(-0.44)).toBe(deg("−0,4 °C"));
-    expect(signed(-0.04)).toBe(deg("0,0 °C"));
+    expect(signed(1.04)).toBe("+1,0 °C");
+    expect(signed(-0.44)).toBe("−0,4 °C");
+    expect(signed(-0.04)).toBe("0,0 °C");
   });
 });
 
@@ -97,38 +95,36 @@ describe("weeklyReviewMail", () => {
       "Veille gel : bilan des nuits du 6 décembre au 8 décembre",
     );
     expect(mail?.text).toBe(
-      deg(
-        [
-          "Bilan des nuits du 6 décembre au 8 décembre : ce qu'on attendait à 20 h, et ce qui s'est passé.",
-          "Cible : le minimum réel de la véranda finit au plus 0,5 °C sous le pire cas, et au plus 3,0 °C au-dessus.",
-          "Écarts : mesuré moins attendu ; négatif, la nuit a été plus froide qu'attendu.",
-          "",
-          "En bref",
-          "- Véranda : l'estimation de 20 h s'est trompée de 0,8 °C en moyenne, au pire 1,1 °C plus froide qu'estimé (lun. 7 déc.).",
-          "- Pire cas : le réel a fini entre +3,1 °C et +5,5 °C du pire cas : sûr, mais trop large 2 nuits sur 2 (plus de 3,0 °C au-dessus).",
-          "- Prévision retenue (moyenne des modèles) : 1,2 °C d'écart moyen, au pire 1,5 °C plus froid qu'annoncé (lun. 7 déc.).",
-          "- Modèles : le plus juste ECMWF (0,5 °C), le moins juste ICON-D2 (2,8 °C).",
-          "- Alertes : 1 plante en alerte, 0 justifiée.",
-          "",
-          "Nuit par nuit",
-          "dim. 6 déc.",
-          "  Dehors : annoncé 2,0 °C, mesuré 3,0 °C (+1,0 °C).",
-          "  Véranda : estimé 6,0 °C, pire cas 1,0 °C, mesuré 6,5 °C (+0,5 °C sur l'estimation, +5,5 °C sur le pire cas).",
-          "  Modèles : ECMWF 2,5 °C (+0,5 °C) · ICON-D2 0,0 °C (+3,0 °C)",
-          "lun. 7 déc.",
-          "  Dehors : annoncé 0,0 °C, mesuré −1,5 °C (−1,5 °C).",
-          "  Véranda : estimé 4,0 °C, pire cas −0,2 °C, mesuré 2,9 °C (−1,1 °C sur l'estimation, +3,1 °C sur le pire cas).",
-          "  Modèles : ECMWF −1,0 °C (−0,5 °C) · ICON-D2 1,0 °C (−2,5 °C)",
-          "  Alerte, Le citronnier : pire cas −0,2 °C, seuil 0,0 °C ; 2,9 °C mesuré : alerte de trop.",
-          "mar. 8 déc.",
-          "  Dehors : annoncé 2,0 °C, mesuré 3,0 °C (+1,0 °C).",
-          "  Véranda : estimé 6,0 °C, pire cas 1,0 °C ; chauffée, hors bilan.",
-          "",
-          "Modèles météo, du plus juste au moins juste cette semaine",
-          "- ECMWF : 0,5 °C d'écart moyen sur 2 nuits, pire −0,5 °C ; 0,9 °C sur 60 nuits.",
-          "- ICON-D2 : 2,8 °C d'écart moyen sur 2 nuits, pire −2,5 °C.",
-        ].join("\n"),
-      ),
+      [
+        "Bilan des nuits du 6 décembre au 8 décembre : ce qu'on attendait à 20 h, et ce qui s'est passé.",
+        "Cible : le minimum réel de la véranda finit au plus 0,5 °C sous le pire cas, et au plus 3,0 °C au-dessus.",
+        "Écarts : mesuré moins attendu ; négatif, la nuit a été plus froide qu'attendu.",
+        "",
+        "En bref",
+        "- Véranda : l'estimation de 20 h s'est trompée de 0,8 °C en moyenne, au pire 1,1 °C plus froide qu'estimé (lun. 7 déc.).",
+        "- Pire cas : le réel a fini entre +3,1 °C et +5,5 °C du pire cas : sûr, mais trop large 2 nuits sur 2 (plus de 3,0 °C au-dessus).",
+        "- Prévision retenue (moyenne des modèles) : 1,2 °C d'écart moyen, au pire 1,5 °C plus froid qu'annoncé (lun. 7 déc.).",
+        "- Modèles : le plus juste ECMWF (0,5 °C), le moins juste ICON-D2 (2,8 °C).",
+        "- Alertes : 1 plante en alerte, 0 justifiée.",
+        "",
+        "Nuit par nuit",
+        "dim. 6 déc.",
+        "  Dehors : annoncé 2,0 °C, mesuré 3,0 °C (+1,0 °C).",
+        "  Véranda : estimé 6,0 °C, pire cas 1,0 °C, mesuré 6,5 °C (+0,5 °C sur l'estimation, +5,5 °C sur le pire cas).",
+        "  Modèles : ECMWF 2,5 °C (+0,5 °C) · ICON-D2 0,0 °C (+3,0 °C)",
+        "lun. 7 déc.",
+        "  Dehors : annoncé 0,0 °C, mesuré −1,5 °C (−1,5 °C).",
+        "  Véranda : estimé 4,0 °C, pire cas −0,2 °C, mesuré 2,9 °C (−1,1 °C sur l'estimation, +3,1 °C sur le pire cas).",
+        "  Modèles : ECMWF −1,0 °C (−0,5 °C) · ICON-D2 1,0 °C (−2,5 °C)",
+        "  Alerte, Le citronnier : pire cas −0,2 °C, seuil 0,0 °C ; 2,9 °C mesuré : alerte de trop.",
+        "mar. 8 déc.",
+        "  Dehors : annoncé 2,0 °C, mesuré 3,0 °C (+1,0 °C).",
+        "  Véranda : estimé 6,0 °C, pire cas 1,0 °C ; chauffée, hors bilan.",
+        "",
+        "Modèles météo, du plus juste au moins juste cette semaine",
+        "- ECMWF : 0,5 °C d'écart moyen sur 2 nuits, pire −0,5 °C ; 0,9 °C sur 60 nuits.",
+        "- ICON-D2 : 2,8 °C d'écart moyen sur 2 nuits, pire −2,5 °C.",
+      ].join("\n"),
     );
   });
 
@@ -143,16 +139,16 @@ describe("weeklyReviewMail", () => {
     });
 
     expect(limite?.text).toContain(
-      deg("le réel a fini entre −0,5 °C et −0,5 °C du pire cas : cible tenue."),
+      "le réel a fini entre −0,5 °C et −0,5 °C du pire cas : cible tenue.",
     );
     expect(
       weeklyReviewMail({
         ...WEEK,
         nights: [night({ night: "2026-12-06", lowerBound: 7.5 })],
       })?.text,
-    ).toContain(deg("cible MANQUÉE, plus de 0,5 °C dessous (dim. 6 déc.)."));
+    ).toContain("cible MANQUÉE, plus de 0,5 °C dessous (dim. 6 déc.).");
     expect(tenue?.text).toContain(
-      deg("entre +1,5 °C et +1,5 °C du pire cas : cible tenue."),
+      "entre +1,5 °C et +1,5 °C du pire cas : cible tenue.",
     );
   });
 
@@ -212,25 +208,19 @@ describe("weeklyReviewMail", () => {
     });
 
     expect(mail?.text).toContain(
-      deg(
-        "Le laurier rose : pire cas −6,0 °C, seuil −2,0 °C ; −3,0 °C mesuré : alerte justifiée.",
-      ),
+      "Le laurier rose : pire cas −6,0 °C, seuil −2,0 °C ; −3,0 °C mesuré : alerte justifiée.",
     );
     expect(mail?.text).toContain(
-      deg(
-        "Le citronnier : pire cas −1,0 °C, seuil 0,0 °C ; pas de minimum mesuré.",
-      ),
+      "Le citronnier : pire cas −1,0 °C, seuil 0,0 °C ; pas de minimum mesuré.",
     );
     expect(mail?.text).toContain("véranda chauffée, impossible de juger.");
     expect(mail?.text).toContain(
       "- Alertes : 4 plantes en alerte, 2 justifiées, 2 impossibles à juger.",
     );
     expect(mail?.text).toContain("Véranda : aucune nuit à juger");
+    expect(mail?.text).toContain("Dehors : annoncé 2,0 °C, pas encore mesuré.");
     expect(mail?.text).toContain(
-      deg("Dehors : annoncé 2,0 °C, pas encore mesuré."),
-    );
-    expect(mail?.text).toContain(
-      deg("le plus juste GFS (1,0 °C), le moins juste ICON-EU (1,0 °C)."),
+      "le plus juste GFS (1,0 °C), le moins juste ICON-EU (1,0 °C).",
     );
   });
 
@@ -259,7 +249,7 @@ describe("weeklyReviewMail", () => {
 
     expect(mail?.text).toContain("Pas de prévision ce soir-là.");
     expect(mail?.text).toContain("Véranda : pas d'estimation");
-    expect(mail?.text).toContain(deg("Modèles : MET Norway 1,0 °C"));
+    expect(mail?.text).toContain("Modèles : MET Norway 1,0 °C");
     expect(mail?.text).toContain("- Alertes : aucune.");
     expect(mail?.text).not.toContain("Modèles météo, du plus juste");
   });
