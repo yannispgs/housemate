@@ -104,7 +104,7 @@ export default async function Page() {
         />
       }
       rows={[{ ...appareils, value: resume }, ...rows]}
-      marge={marge && marginView(marge)}
+      marge={marge.length > 0 ? marginView(marge) : null}
       appliquerMarge={appliquerMarge}
       anniversaires={{ reglages: anniversaires, regler: reglerRappels }}
     />
