@@ -1077,9 +1077,11 @@ describe("plan d'entretien (§ 5.3)", () => {
       return rows.map(r => r.id as string);
     });
 
+    // Son auteur garde le carnet, sans pouvoir la cocher dans une
+    // intervention que tous liront.
     expect(
       await commeMembre(sql(), moi.compte, tx => lireCarnet(tx, ficheId)),
-    ).toEqual({ entretien: false, echeances: [], entrees: [] });
+    ).toEqual({ entretien: true, echeances: [], entrees: [] });
 
     // Faite : sa complétion ne rejoint pas l'historique non plus.
     await commeMembre(sql(), moi.compte, tx =>
@@ -1093,10 +1095,27 @@ describe("plan d'entretien (§ 5.3)", () => {
 
     expect(
       await commeMembre(sql(), moi.compte, tx => lireCarnet(tx, ficheId)),
-    ).toEqual({ entretien: false, echeances: [], entrees: [] });
+    ).toEqual({ entretien: true, echeances: [], entrees: [] });
     expect(
       await commeMembre(sql(), conjoint.compte, tx => lireCarnet(tx, ficheId)),
     ).toEqual({ entretien: false, echeances: [], entrees: [] });
+  });
+
+  it("propose l'échéance privée d'une fiche privée à son auteur", async () => {
+    const ficheId = await voiture(moi, true);
+    const privee = await commeMembre(sql(), moi.compte, async tx => {
+      const [row] = await tx`
+        insert into app.echeances (titre, recurrence, tenue, fiche_id, prive)
+        values ('Révision', ${tx.json({ kind: "once", on: "2026-10-20" })},
+          'souple', ${ficheId}, true)
+        returning id::text`;
+
+      return row?.id as string;
+    });
+
+    expect(
+      await commeMembre(sql(), moi.compte, tx => lireCarnet(tx, ficheId)),
+    ).toEqual({ entretien: true, echeances: [privee], entrees: [] });
   });
 
   it("tient le carnet : remplacements et échéances faites, du plus récent au plus ancien", async () => {

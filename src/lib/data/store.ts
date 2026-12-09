@@ -930,14 +930,17 @@ export async function lireCarnet(tx: Tx, ficheId: string): Promise<Carnet> {
   // Une intervention se lit par tout membre qui voit la fiche : elle ne
   // regroupe pas une échéance cachée à l'un d'eux — privée ou masquée, sauf
   // si la fiche l'est déjà de la même façon.
-  const echeances = await tx<{ id: string; archivee: boolean }[]>`
-    select e.id::text, e.archivee_le is not null as archivee
+  // Le carnet, lui, s'ouvre aussi pour une échéance que seul son auteur voit.
+  const echeances = await tx<
+    { id: string; ouverte: boolean; commune: boolean }[]
+  >`
+    select e.id::text, e.archivee_le is null as ouverte,
+      (not e.prive or f.prive)
+        and (e.masque_pour is null
+          or e.masque_pour is not distinct from f.masque_pour) as commune
     from app.echeances e
     join app.fiches f on f.id = e.fiche_id
-    where e.fiche_id = ${ficheId} and ${entretienSeul}
-      and (not e.prive or f.prive)
-      and (e.masque_pour is null
-        or e.masque_pour is not distinct from f.masque_pour)`;
+    where e.fiche_id = ${ficheId} and ${entretienSeul}`;
   const [{ entretien }] = (await tx`
     select exists (select from app.consommables where fiche_id = ${ficheId})
       or exists (select from app.interventions where fiche_id = ${ficheId})
@@ -973,7 +976,7 @@ export async function lireCarnet(tx: Tx, ficheId: string): Promise<Carnet> {
 
   return {
     entretien,
-    echeances: echeances.filter(e => !e.archivee).map(e => e.id),
+    echeances: echeances.filter(e => e.ouverte && e.commune).map(e => e.id),
     entrees: entrees.map(entree => ({ ...entree })),
   };
 }
