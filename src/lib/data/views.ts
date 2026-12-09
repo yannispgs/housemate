@@ -31,9 +31,13 @@ import {
   compare,
   daysBetween,
   type PlainDate,
+  plainDate,
   toISO,
 } from "@/lib/domain/plain-date";
-import type { ScheduledRecurrence } from "@/lib/domain/recurrence";
+import {
+  nextOccurrence,
+  type ScheduledRecurrence,
+} from "@/lib/domain/recurrence";
 import type { Reminder } from "@/lib/domain/reminders";
 import type {
   CategoryIcon,
@@ -166,6 +170,27 @@ export interface Situee {
   readonly raised: boolean;
 }
 
+/** Avant toute date : la seule occurrence d'un motif à date unique. */
+const ORIGINE = plainDate(1, 1, 1);
+
+/**
+ * Le jour d'où chercher l'occurrence : la création, ou plus tôt si l'échéance
+ * n'a qu'une date et qu'elle la précède. Un document saisi déjà expiré, une
+ * date ponctuelle saisie en retard : l'occurrence est passée, elle compte.
+ */
+export function debutRecherche(
+  recurrence: ScheduledRecurrence,
+  creeLe: PlainDate,
+): PlainDate {
+  if (recurrence.kind !== "once" && recurrence.kind !== "derived") {
+    return creeLe;
+  }
+
+  const unique = nextOccurrence(recurrence, { from: ORIGINE }) as PlainDate;
+
+  return compare(unique, creeLe) < 0 ? unique : creeLe;
+}
+
 export function situer(row: EcheanceRow, today: PlainDate): Situee | null {
   if (row.recurrence === null) {
     return null;
@@ -183,7 +208,7 @@ export function situer(row: EcheanceRow, today: PlainDate): Situee | null {
     noticeDays,
     completed: row.completions.map(c => c.occurrence),
     lastDone,
-    since: row.creeLe,
+    since: debutRecherche(row.recurrence, row.creeLe),
     today,
   });
 

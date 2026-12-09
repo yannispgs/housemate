@@ -43,6 +43,31 @@ export type Attribut =
       readonly valeur: string;
     }
   | { readonly libelle: string; readonly type: "date"; readonly valeur: string }
+  /** Une température en °C : les seuils de gel d'une plante (§ 12.2). */
+  | {
+      readonly libelle: string;
+      readonly type: "temperature";
+      readonly valeur: number;
+    }
+  /**
+   * Un jour de l'année, l'année facultative : une date de naissance (§ 4.1,
+   * décision du 27/10/2026). Sans l'année, pas d'âge.
+   */
+  | {
+      readonly libelle: string;
+      readonly type: "jour";
+      readonly valeur: {
+        readonly jour: number;
+        readonly mois: number;
+        readonly annee: number | null;
+      };
+    }
+  /** Un montant en euros, centimes compris (§ 4.1, décision du 27/10/2026). */
+  | {
+      readonly libelle: string;
+      readonly type: "montant";
+      readonly valeur: number;
+    }
   | {
       readonly libelle: string;
       readonly type: "duree";
@@ -256,22 +281,63 @@ const potOuTerre = z
   .optional()
   .transform((v): PotOuTerre | null => v || null);
 
-/** Ce qu'on dit d'une plante, à la création comme sur sa fiche. */
-export const planteSaisie = z.object({
+/**
+ * Un seuil de gel en °C, au dixième : facultatif, vide = non renseigné. La
+ * virgule et le vrai signe moins sont acceptés.
+ */
+const seuil = z.preprocess(
+  v =>
+    typeof v === "string"
+      ? v.trim().replace(",", ".").replace("−", "-") || null
+      : (v ?? null),
+  z.coerce
+    .number({ error: "Une température est attendue." })
+    .min(-50, "−50 °C au moins.")
+    .max(50, "50 °C au plus.")
+    .transform(v => Math.round(v * 10) / 10)
+    .nullable(),
+);
+
+const champsPlante = {
   potOuTerre,
   emplacement: texteFacultatif,
-});
+  seuilDegats: seuil,
+  seuilMort: seuil,
+};
+
+/** La mort ne vient pas avant les dégâts. */
+function seuilsCoherents(
+  s: { seuilDegats: number | null; seuilMort: number | null },
+  ctx: z.RefinementCtx,
+): void {
+  if (
+    s.seuilDegats !== null &&
+    s.seuilMort !== null &&
+    s.seuilMort > s.seuilDegats
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Le seuil de mort est sous celui des dégâts.",
+      path: ["seuilMort"],
+    });
+  }
+}
+
+/** Ce qu'on dit d'une plante, à la création comme sur sa fiche. */
+export const planteSaisie = z.object(champsPlante).superRefine(seuilsCoherents);
 
 /* ------------------------------------------------------------------------ */
 /* Fiche vierge                                                             */
 /* ------------------------------------------------------------------------ */
 
-export const ficheSaisie = z.object({
-  nature: z.enum(NATURES, { error: "Nature inconnue." }),
-  titre,
-  categorie: texteFacultatif,
-  ...planteSaisie.shape,
-});
+export const ficheSaisie = z
+  .object({
+    nature: z.enum(NATURES, { error: "Nature inconnue." }),
+    titre,
+    categorie: texteFacultatif,
+    ...champsPlante,
+  })
+  .superRefine(seuilsCoherents);
 
 /** Renommer une fiche (§ 4.2, décision du 25/10/2026). */
 export const titreSaisie = z.object({ titre });
@@ -759,6 +825,13 @@ export function interventionValide(
 export const GARANTIE_PAR_DEFAUT = { count: 2, unit: "year" } as const;
 export const PREAVIS_GARANTIE_JOURS = 30;
 
+/** La source d'une fin de garantie : l'échéance la suit (§ 5.2). */
+export const LIBELLE_DATE_ACHAT = "Date d'achat";
+export const LIBELLE_DUREE_GARANTIE = "Durée de garantie";
+
+/** Le titre d'une fin de garantie, à la création comme quand elle suit sa fiche. */
+export const titreGarantie = (titre: string) => `Fin de garantie — ${titre}`;
+
 export const garantieSaisie = z.object({
   titre,
   marque: texteFacultatif,
@@ -791,8 +864,8 @@ export function nouvelleGarantie(s: GarantieSaisie): {
     ...(s.modele
       ? [{ libelle: "Modèle", type: "texte", valeur: s.modele } as const]
       : []),
-    { libelle: "Date d'achat", type: "date", valeur: s.dateAchat },
-    { libelle: "Durée de garantie", type: "duree", valeur: duree },
+    { libelle: LIBELLE_DATE_ACHAT, type: "date", valeur: s.dateAchat },
+    { libelle: LIBELLE_DUREE_GARANTIE, type: "duree", valeur: duree },
   ];
 
   return {
@@ -805,14 +878,15 @@ export function nouvelleGarantie(s: GarantieSaisie): {
     // Une garantie : souple, pour mémoire, sans « Reporter » (§ 3.8d), et
     // dérivée de la date d'achat (§ 5.2).
     echeance: {
-      titre: `Fin de garantie — ${s.titre}`,
+      titre: titreGarantie(s.titre),
       // Liée à l'objet : elle en hérite la catégorie (§ 5.4).
       categorie: null,
-      recurrence: serializeRecurrence({
+      recurrence: {
         kind: "derived",
-        sourceDate: fromISO(s.dateAchat),
+        sourceDate: s.dateAchat,
         offset: duree,
-      }),
+        source: LIBELLE_DATE_ACHAT,
+      },
       toleranceJours: 0,
       preavisJours: PREAVIS_GARANTIE_JOURS,
       tenue: "souple",

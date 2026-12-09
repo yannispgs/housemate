@@ -35,6 +35,11 @@ describe("enMarkdown", () => {
                 valeur: { count: 2, unit: "year" },
               },
               { libelle: "Options", type: "texte", valeur: ["gps"] },
+              {
+                libelle: "Seuil de dégâts",
+                type: "temperature",
+                valeur: -5,
+              },
             ],
             archivee_le: null,
           },
@@ -125,7 +130,7 @@ describe("enMarkdown", () => {
       [
         "# Export HouseMate du 2026-10-22",
         "",
-        "Format housemate-export 1. La référence est `export.json` ; ce fichier n'en est qu'une lecture.",
+        "Format housemate-export 2. La référence est `export.json` ; ce fichier n'en est qu'une lecture.",
         "",
         "## Voiture",
         "",
@@ -137,6 +142,7 @@ describe("enMarkdown", () => {
         "- Mise en circulation : 2019-04-02",
         "- Garantie : 2 year",
         '- Options : ["gps"]',
+        "- Seuil de dégâts : −5\u00a0°C",
         "",
         "### Pièces jointes",
         "",

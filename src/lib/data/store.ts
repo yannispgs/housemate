@@ -9,20 +9,39 @@
  * porte.
  */
 import type postgres from "postgres";
+import {
+  NIVEAUX,
+  type Niveau,
+  REGLAGES_PAR_DEFAUT,
+  type ReglagesAnniversaires,
+  recurrenceAnniversaire,
+  titreAnniversaire,
+} from "@/lib/data/anniversaires";
 import type { Carnet, EntreeCarnet } from "@/lib/data/carnet";
 import {
+  avecInfos,
+  echeancesDerivees,
+  LIBELLE_EXPIRATION,
+} from "@/lib/data/infos";
+import {
   avecAttribut,
+  avecPlantation,
   LIBELLE_EMPLACEMENT,
-  LIBELLE_POT,
-  type SituationPlante,
+  type Plantation,
 } from "@/lib/data/plantes";
 import { parseRecurrence } from "@/lib/data/recurrence-json";
-import type {
-  Attribut,
-  NouvelleEcheance,
-  NouvelleFiche,
+import {
+  type Attribut,
+  LIBELLE_DATE_ACHAT,
+  type NouvelleEcheance,
+  type NouvelleFiche,
 } from "@/lib/data/saisie";
-import type { CompletionRow, EcheanceRow, FicheRow } from "@/lib/data/views";
+import type {
+  CompletionRow,
+  EcheanceRow,
+  FicheRow,
+  Nature,
+} from "@/lib/data/views";
 import {
   type Consommable,
   PART_DU_PREAVIS,
@@ -33,6 +52,7 @@ import { fromISO, type PlainDate, toISO } from "@/lib/domain/plain-date";
 import type { Duration } from "@/lib/domain/recurrence";
 import type { Reminder, ReminderUnit } from "@/lib/domain/reminders";
 import type { Importance, Tenure } from "@/lib/ui/deadline";
+import type { FrostRow, MarginRow } from "@/lib/ui/frost";
 
 export type Tx = postgres.TransactionSql;
 
@@ -415,14 +435,14 @@ export async function renommerFiche(
 }
 
 /**
- * En pot ou en terre, et l'emplacement d'une plante visible (§ 12.4) : les
- * deux attributs, remplacés à leur place ou retirés s'ils sont vides. Rend
+ * En pot ou en terre, l'emplacement et les seuils de gel d'une plante visible
+ * (§ 12.2, § 12.4) : remplacés à leur place ou retirés s'ils sont vides. Rend
  * `false` si la fiche n'est pas une plante visible.
  */
 export async function modifierPlante(
   tx: Tx,
   id: string,
-  situation: SituationPlante,
+  plante: Plantation,
 ): Promise<boolean> {
   const [fiche] = await tx<{ attributs: Attribut[] }[]>`
     select attributs from app.fiches
@@ -433,10 +453,38 @@ export async function modifierPlante(
     return false;
   }
 
+  const attributs = avecPlantation(fiche.attributs, plante);
+  await tx`
+    update app.fiches
+    set attributs = ${tx.json(attributs as unknown as postgres.JSONValue)}
+    where id = ${id}`;
+
+  return true;
+}
+
+/**
+ * « Déplacer » depuis la carte de gel (§ 12.8, décision du 26/10/2026) : le
+ * seul emplacement change, jusqu'au prochain changement. Rend `false` si la
+ * fiche n'est pas une plante visible.
+ */
+export async function deplacerPlante(
+  tx: Tx,
+  id: string,
+  emplacement: string,
+): Promise<boolean> {
+  const [fiche] = await tx<{ attributs: Attribut[] }[]>`
+    select attributs from app.fiches
+    where id = ${id} and nature = 'plante' and archivee_le is null
+    for update`;
+
+  if (fiche === undefined) {
+    return false;
+  }
+
   const attributs = avecAttribut(
-    avecAttribut(fiche.attributs, LIBELLE_POT, situation.pot),
+    fiche.attributs,
     LIBELLE_EMPLACEMENT,
-    situation.emplacement,
+    emplacement,
   );
   await tx`
     update app.fiches
@@ -444,6 +492,369 @@ export async function modifierPlante(
     where id = ${id}`;
 
   return true;
+}
+
+/** La nuit en cours (de 20 h au bilan du matin), plantes visibles seulement. */
+export async function lireVeilleGel(
+  tx: Tx,
+  instant: Date,
+): Promise<FrostRow[]> {
+  const rows = await tx<FrostRow[]>`
+    select
+      to_char(nuit, 'YYYY-MM-DD') as nuit, chauffee, fiche_id::text as "ficheId",
+      titre, emplacement_du_soir as "emplacementDuSoir", emplacement, niveau,
+      estimation::float8 as estimation, borne_basse::float8 as "borneBasse",
+      seuil_degats::float8 as "seuilDegats", seuil_mort::float8 as "seuilMort"
+    from app.veille_gel_en_cours(${instant})
+    order by titre, fiche_id`;
+
+  return rows;
+}
+
+/** « Chauffer » la véranda cette nuit, ou se raviser. */
+export async function declarerNuitChauffee(
+  tx: Tx,
+  instant: Date,
+  chauffee: boolean,
+): Promise<boolean> {
+  const [row] = await tx<{ fait: boolean }[]>`
+    select app.declarer_nuit_chauffee(${instant}, ${chauffee}) as fait`;
+
+  /* c8 ignore next -- repli inatteignable : un select rend toujours sa ligne. */
+  return row?.fait ?? false;
+}
+
+/**
+ * La marge de prévision de la veille gel : celle en vigueur, et la proposition
+ * en attente. `null` hors d'un foyer.
+ */
+export async function lireMargePrevision(tx: Tx): Promise<MarginRow | null> {
+  const [row] = await tx<
+    {
+      actuelle: number | null;
+      appliquee_le: Date | null;
+      proposition: string | null;
+      proposee: number;
+      nuits: number;
+      erreur: number;
+    }[]
+  >`
+    select actuelle::float8 as actuelle, appliquee_le,
+      proposition::text as proposition, proposee::float8 as proposee, nuits,
+      erreur::float8 as erreur
+    from app.marge_prevision()`;
+
+  if (row === undefined) {
+    return null;
+  }
+
+  return {
+    actuelle: row.actuelle,
+    appliqueeLe: row.appliquee_le,
+    proposition:
+      row.proposition === null
+        ? null
+        : {
+            id: row.proposition,
+            valeur: row.proposee,
+            nuits: row.nuits,
+            erreur: row.erreur,
+          },
+  };
+}
+
+/** « Appliquer » la marge proposée : `false` si elle n'est plus en attente. */
+export async function appliquerMargePrevision(
+  tx: Tx,
+  proposition: string,
+): Promise<boolean> {
+  const [row] = await tx<{ fait: boolean }[]>`
+    select app.appliquer_marge_prevision(${proposition}) as fait`;
+
+  /* c8 ignore next -- repli inatteignable : un select rend toujours sa ligne. */
+  return row?.fait ?? false;
+}
+
+/** La nature d'une fiche visible, ou `null`. */
+export async function natureDeFiche(
+  tx: Tx,
+  id: string,
+): Promise<Nature | null> {
+  const [fiche] = await tx<{ nature: Nature }[]>`
+    select nature from app.fiches where id = ${id}`;
+
+  return fiche?.nature ?? null;
+}
+
+/**
+ * Les infos de base d'une fiche visible (§ 4.1, décisions du 27/10/2026) :
+ * celles de sa nature remplacées, les autres attributs gardés, puis ses
+ * échéances dérivées remises d'accord. Rend `false` si la fiche n'est pas
+ * visible.
+ */
+export async function modifierInfos(
+  tx: Tx,
+  id: string,
+  infos: readonly Attribut[],
+): Promise<boolean> {
+  const [fiche] = await tx<{ nature: Nature; attributs: Attribut[] }[]>`
+    select nature, attributs from app.fiches where id = ${id} for update`;
+
+  if (fiche === undefined) {
+    return false;
+  }
+
+  const attributs = avecInfos(fiche.attributs, fiche.nature, infos);
+  await tx`
+    update app.fiches
+    set attributs = ${tx.json(attributs as unknown as postgres.JSONValue)}
+    where id = ${id}`;
+  await deriver(tx, id);
+
+  return true;
+}
+
+/**
+ * Les échéances dérivées d'une fiche (§ 5.2), remises d'accord avec ses
+ * attributs et son titre : déplacées si leur source a changé, créées si elle
+ * vient d'être remplie, archivées si elle a été vidée. Leurs réglages propres
+ * (préavis, importance) ne bougent pas.
+ */
+export async function deriver(tx: Tx, ficheId: string): Promise<void> {
+  const [fiche] = await tx<
+    { nature: Nature; titre: string; attributs: Attribut[] }[]
+  >`select nature, titre, attributs from app.fiches where id = ${ficheId}`;
+
+  /* c8 ignore next 3 -- appelée juste après avoir lu ou créé la fiche. */
+  if (fiche === undefined) {
+    return;
+  }
+
+  // Une fin de garantie créée avant le 27/10/2026 ne nomme pas sa source :
+  // c'est la date d'achat, et son titre la reconnaît.
+  const existantes = await tx<{ id: string; source: string }[]>`
+    select id::text, coalesce(recurrence->>'source', ${LIBELLE_DATE_ACHAT}) as source
+    from app.echeances
+    where fiche_id = ${ficheId} and archivee_le is null
+      and (recurrence ? 'source' or (
+        recurrence->>'kind' = 'derived' and titre like 'Fin de garantie — %'))`;
+  // Un renouvellement saisi à la main (« Passeport à renouveler ») garde la
+  // main : sa date est souvent choisie avant l'expiration, on n'en ajoute pas
+  // un second.
+  const manuels = await tx`
+    select id from app.echeances
+    where fiche_id = ${ficheId} and archivee_le is null
+      and not coalesce(recurrence ? 'source', false)
+      and titre ilike '%renouvel%'`;
+  const voulues = echeancesDerivees(
+    fiche.nature,
+    fiche.titre,
+    fiche.attributs,
+  ).filter(v => manuels.length === 0 || v.source !== LIBELLE_EXPIRATION);
+
+  await Promise.all(
+    voulues.map(({ source, ...echeance }) => {
+      const existante = existantes.find(e => e.source === source);
+
+      return existante === undefined
+        ? creerEcheance(tx, {
+            ...echeance,
+            categorie: null,
+            ficheId,
+            derniereFois: null,
+          })
+        : tx`
+            update app.echeances set
+              titre = ${echeance.titre},
+              recurrence = ${tx.json(echeance.recurrence as postgres.JSONValue)}
+            where id = ${existante.id}`;
+    }),
+  );
+
+  if (fiche.nature === "personne") {
+    await suivreAnniversaires(tx, ficheId, fiche.titre, fiche.attributs);
+  }
+
+  const gardees = new Set(voulues.map(v => v.source));
+  const videes = existantes.filter(e => !gardees.has(e.source)).map(e => e.id);
+
+  await tx`
+    update app.echeances set archivee_le = now()
+    where id = any(${videes}::uuid[])`;
+}
+
+/* ------------------------------------------------------------------------ */
+/* Les anniversaires, par membre (§ 4.1, décisions des 27 et 28/10/2026)    */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * La date ou le nom d'une personne ont changé : les rappels de tous les
+ * membres suivent, même ceux, privés, que la personne connectée ne voit pas.
+ */
+async function suivreAnniversaires(
+  tx: Tx,
+  ficheId: string,
+  nom: string,
+  attributs: readonly Attribut[],
+): Promise<void> {
+  const recurrence = recurrenceAnniversaire(attributs);
+
+  await tx`
+    select app.suivre_anniversaires(${ficheId},
+      ${recurrence === null ? null : tx.json(recurrence as postgres.JSONValue)},
+      ${titreAnniversaire("cadeau", nom)}, ${titreAnniversaire("simple", nom)})`;
+}
+
+/** Les réglages de la personne connectée, ou ceux de départ. */
+export async function lireReglagesAnniversaires(
+  tx: Tx,
+): Promise<ReglagesAnniversaires> {
+  const [row] = await tx<
+    {
+      cadeauPreavisJours: number;
+      cadeauImportance: Importance;
+      simplePreavisJours: number;
+      simpleImportance: Importance;
+    }[]
+  >`
+    select cadeau_preavis_jours as "cadeauPreavisJours",
+      cadeau_importance as "cadeauImportance",
+      simple_preavis_jours as "simplePreavisJours",
+      simple_importance as "simpleImportance"
+    from app.reglages_anniversaires`;
+
+  return row === undefined
+    ? REGLAGES_PAR_DEFAUT
+    : {
+        cadeau: {
+          preavisJours: row.cadeauPreavisJours,
+          importance: row.cadeauImportance,
+        },
+        simple: {
+          preavisJours: row.simplePreavisJours,
+          importance: row.simpleImportance,
+        },
+      };
+}
+
+/**
+ * Enregistrer ses réglages. Ses rappels déjà créés suivent, sauf ceux réglés
+ * à la main : leur préavis ou leur importance ne sont plus ceux d'avant.
+ */
+export async function reglerAnniversaires(
+  tx: Tx,
+  reglages: ReglagesAnniversaires,
+): Promise<void> {
+  const avant = await lireReglagesAnniversaires(tx);
+  const { cadeau, simple } = reglages;
+
+  await tx`
+    insert into app.reglages_anniversaires (cadeau_preavis_jours,
+      cadeau_importance, simple_preavis_jours, simple_importance)
+    values (${cadeau.preavisJours}, ${cadeau.importance},
+      ${simple.preavisJours}, ${simple.importance})
+    on conflict (membre_id) do update set
+      cadeau_preavis_jours = excluded.cadeau_preavis_jours,
+      cadeau_importance = excluded.cadeau_importance,
+      simple_preavis_jours = excluded.simple_preavis_jours,
+      simple_importance = excluded.simple_importance`;
+
+  await Promise.all(
+    NIVEAUX.map(
+      niveau => tx`
+        update app.echeances e set
+          preavis_jours = ${reglages[niveau].preavisJours},
+          importance = ${reglages[niveau].importance}
+        from app.anniversaires a
+        where a.echeance_id = e.id and a.niveau = ${niveau}
+          and e.archivee_le is null
+          and e.preavis_jours = ${avant[niveau].preavisJours}
+          and e.importance = ${avant[niveau].importance}`,
+    ),
+  );
+}
+
+/** Le choix de la personne connectée pour une personne : un niveau ou rien. */
+export async function lireAnniversaire(
+  tx: Tx,
+  ficheId: string,
+): Promise<Niveau | null> {
+  const [row] = await tx<{ niveau: Niveau }[]>`
+    select niveau from app.anniversaires where fiche_id = ${ficheId}`;
+
+  return row?.niveau ?? null;
+}
+
+export type ChoixAnniversaire = "fait" | "introuvable" | "sans-date";
+
+/**
+ * Choisir son rappel pour une personne visible : son échéance, privée, est
+ * créée, changée de niveau (titre, préavis et importance de ses réglages),
+ * ou archivée pour « pas de rappel ».
+ */
+export async function choisirAnniversaire(
+  tx: Tx,
+  ficheId: string,
+  niveau: Niveau | null,
+): Promise<ChoixAnniversaire> {
+  const [fiche] = await tx<{ titre: string; attributs: Attribut[] }[]>`
+    select titre, attributs from app.fiches
+    where id = ${ficheId} and nature = 'personne'`;
+
+  if (fiche === undefined) {
+    return "introuvable";
+  }
+
+  const [actuel] = await tx<{ echeanceId: string }[]>`
+    select echeance_id::text as "echeanceId" from app.anniversaires
+    where fiche_id = ${ficheId}
+    for update`;
+
+  if (niveau === null) {
+    if (actuel !== undefined) {
+      await tx`delete from app.anniversaires where fiche_id = ${ficheId}`;
+      await tx`
+        update app.echeances set archivee_le = now()
+        where id = ${actuel.echeanceId}`;
+    }
+
+    return "fait";
+  }
+
+  const recurrence = recurrenceAnniversaire(fiche.attributs);
+
+  if (recurrence === null) {
+    return "sans-date";
+  }
+
+  const reglage = (await lireReglagesAnniversaires(tx))[niveau];
+  const titre = titreAnniversaire(niveau, fiche.titre);
+
+  if (actuel !== undefined) {
+    await tx`
+      update app.echeances set titre = ${titre},
+        preavis_jours = ${reglage.preavisJours},
+        importance = ${reglage.importance}
+      where id = ${actuel.echeanceId}`;
+    await tx`
+      update app.anniversaires set niveau = ${niveau}
+      where fiche_id = ${ficheId}`;
+
+    return "fait";
+  }
+
+  const [echeance] = await tx`
+    insert into app.echeances (titre, recurrence, tolerance_jours,
+      preavis_jours, tenue, importance, fiche_id, prive)
+    values (${titre}, ${tx.json(recurrence as postgres.JSONValue)}, 0,
+      ${reglage.preavisJours}, 'souple', ${reglage.importance}, ${ficheId},
+      true)
+    returning id::text`;
+  await tx`
+    insert into app.anniversaires (fiche_id, niveau, echeance_id)
+    values (${ficheId}, ${niveau}, ${echeance?.id as string})`;
+
+  return "fait";
 }
 
 /** Une fiche visible de la personne connectée, ou `null`. */

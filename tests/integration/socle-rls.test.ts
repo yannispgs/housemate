@@ -159,6 +159,8 @@ describe("le rôle anonymous", () => {
     "abonnements_push",
     "exceptions_push",
     "push_envoyes",
+    "anniversaires",
+    "reglages_anniversaires",
   ])("n'a aucun accès à app.%s", async table => {
     await expect(
       asAnonymous(tx => tx`select 1 from ${tx("app")}.${tx(table)}`),
