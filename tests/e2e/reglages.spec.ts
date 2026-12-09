@@ -79,19 +79,45 @@ test.describe("réglages", () => {
       page.getByRole("button", { name: "Activer ici" }),
     ).toBeDisabled();
   });
+
+  test("montre ses délais d'anniversaire, et les enregistre", async ({
+    page,
+  }) => {
+    await page.goto("/reglages");
+
+    await expect(
+      page.getByLabel("Cadeau : préavis", { exact: true }),
+    ).toHaveValue("2");
+    await expect(
+      page.getByLabel("Cadeau : unité du préavis", { exact: true }),
+    ).toHaveValue("mois");
+    await expect(
+      page.getByLabel("Sans cadeau : importance", { exact: true }),
+    ).toHaveValue("memoire");
+
+    await page.getByLabel("Cadeau : préavis", { exact: true }).fill("3");
+    await page
+      .getByLabel("Cadeau : unité du préavis", { exact: true })
+      .selectOption("semaine");
+    await page.getByRole("button", { name: "Enregistrer" }).click();
+    await expect(page.getByRole("status")).toHaveText("Enregistré.");
+  });
 });
 
 test.describe("réglages : veille gel", () => {
-  test("applique la marge de prévision proposée", async ({ page }) => {
+  test("applique la marge proposée pour la véranda", async ({ page }) => {
     await page.goto("/reglages");
-    const proposee = page.getByRole("region", { name: "Marge proposée" });
+    const veranda = page.getByRole("region", { name: "Véranda", exact: true });
+    const proposee = page.getByRole("region", {
+      name: "Marge proposée · Véranda",
+    });
 
-    await expect(page.getByText("Réglage de départ")).toBeVisible();
-    await expect(proposee).toContainText("Proposée : 1,2");
+    await expect(veranda.getByText("Réglage de départ")).toBeVisible();
+    await expect(proposee).toContainText("Proposée : 0,6");
 
     await proposee.getByRole("button", { name: "Appliquer" }).click();
 
     await expect(proposee).toBeHidden();
-    await expect(page.getByText("Appliquée aujourd'hui.")).toBeVisible();
+    await expect(veranda.getByText("Appliquée aujourd'hui.")).toBeVisible();
   });
 });

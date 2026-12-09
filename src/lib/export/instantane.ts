@@ -33,17 +33,34 @@ export const TABLES = [
   "rappels",
   "consommables",
   "remplacements",
+  "interventions",
+  "lignes_libres",
   "releves",
   "pieces_jointes",
   "adresses",
   "reglages_resumes",
   "exceptions_push",
+  "anniversaires",
+  "reglages_anniversaires",
 ] as const;
 
 export type Table = (typeof TABLES)[number];
 
+/**
+ * Les tables du schéma `app` laissées dehors exprès, avec leur raison. Une
+ * table nouvelle doit entrer dans l'une des deux listes : un test le vérifie.
+ */
+export const HORS_EXPORT = [
+  "abonnements_push", // secrets du navigateur
+  "appareils", // technique
+  "exports", // le journal de l'export lui-même
+  "liste_blanche", // adresses de connexion, réglées hors de l'app
+  "push_envoyes", // journal d'envoi
+  "resumes_envoyes", // journal d'envoi
+] as const;
+
 /** Le format de l'export : à incrémenter à tout changement de forme. */
-export const FORMAT = { nom: "housemate-export", version: 1 } as const;
+export const FORMAT = { nom: "housemate-export", version: 3 } as const;
 
 export interface Instantane {
   readonly format: typeof FORMAT;

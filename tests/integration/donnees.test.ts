@@ -16,16 +16,20 @@ import {
   ajouterRappel,
   annulerCompletions,
   archiverFiche,
+  choisirAnniversaire,
   commeMembre,
   completer,
   creerEcheance,
   creerFiche,
   creerGarantie,
+  deriver,
+  lireAnniversaire,
   lireCarnet,
   lireFiche,
   lireFoyer,
   lirePieceJointe,
   lirePlanEntretien,
+  lireReglagesAnniversaires,
   listerCategories,
   listerConsommables,
   listerEcheances,
@@ -34,10 +38,14 @@ import {
   listerFichesArchivees,
   listerMarques,
   modifierDureeDeVie,
+  modifierInfos,
   modifierPlante,
   modifierTenueConsommable,
+  natureDeFiche,
+  noterIntervention,
   noterReleve,
   noterRemplacement,
+  reglerAnniversaires,
   reglerEntretien,
   remplacerConsommable,
   renommerFiche,
@@ -1175,6 +1183,69 @@ describe("plan d'entretien (§ 5.3)", () => {
     ).rejects.toThrow(/check constraint/);
   });
 
+  it("⚠️ ne met au carnet ni une échéance cachée à un membre, ni une vieille fin de garantie", async () => {
+    const ficheId = await voiture(moi);
+    const [, garantie] = await commeMembre(sql(), moi.compte, async tx => {
+      const rows = await tx`
+          insert into app.echeances
+            (titre, recurrence, tenue, fiche_id, prive, masque_pour)
+          values
+            ('Surprise', ${tx.json({ kind: "once", on: "2026-10-20" })},
+              'souple', ${ficheId}, true, null),
+            -- Créée avant le 27/10/2026 : dérivée, mais sans source.
+            ('Fin de garantie — La voiture', ${tx.json({
+              kind: "derived",
+              sourceDate: "2025-03-12",
+              offset: { count: 2, unit: "year" },
+            })}, 'souple', ${ficheId}, false, null),
+            ('Cadeau', ${tx.json({ kind: "once", on: "2026-10-20" })},
+              'souple', ${ficheId}, false, ${conjoint.id})
+          returning id::text`;
+
+      return rows.map(r => r.id as string);
+    });
+
+    // Son auteur garde le carnet, sans pouvoir la cocher dans une
+    // intervention que tous liront.
+    expect(
+      await commeMembre(sql(), moi.compte, tx => lireCarnet(tx, ficheId)),
+    ).toEqual({ entretien: true, echeances: [], entrees: [] });
+
+    // Faite : sa complétion ne rejoint pas l'historique non plus.
+    await commeMembre(sql(), moi.compte, tx =>
+      completer(
+        tx,
+        garantie as string,
+        fromISO("2026-10-13"),
+        fromISO("2026-10-13"),
+      ),
+    );
+
+    expect(
+      await commeMembre(sql(), moi.compte, tx => lireCarnet(tx, ficheId)),
+    ).toEqual({ entretien: true, echeances: [], entrees: [] });
+    expect(
+      await commeMembre(sql(), conjoint.compte, tx => lireCarnet(tx, ficheId)),
+    ).toEqual({ entretien: false, echeances: [], entrees: [] });
+  });
+
+  it("propose l'échéance privée d'une fiche privée à son auteur", async () => {
+    const ficheId = await voiture(moi, true);
+    const privee = await commeMembre(sql(), moi.compte, async tx => {
+      const [row] = await tx`
+        insert into app.echeances (titre, recurrence, tenue, fiche_id, prive)
+        values ('Révision', ${tx.json({ kind: "once", on: "2026-10-20" })},
+          'souple', ${ficheId}, true)
+        returning id::text`;
+
+      return row?.id as string;
+    });
+
+    expect(
+      await commeMembre(sql(), moi.compte, tx => lireCarnet(tx, ficheId)),
+    ).toEqual({ entretien: true, echeances: [privee], entrees: [] });
+  });
+
   it("tient le carnet : remplacements et échéances faites, du plus récent au plus ancien", async () => {
     const ficheId = await voiture(moi);
     const vide = await commeMembre(sql(), moi.compte, tx =>
@@ -1212,35 +1283,167 @@ describe("plan d'entretien (§ 5.3)", () => {
     // Archivée : son historique reste au carnet.
     await owner`update app.echeances set archivee_le = now() where id = ${revision}`;
 
-    expect(vide).toEqual({ entretien: false, entrees: [] });
+    expect(vide).toEqual({ entretien: false, echeances: [], entrees: [] });
     expect(
       await commeMembre(sql(), conjoint.compte, tx => lireCarnet(tx, ficheId)),
     ).toEqual({
       entretien: true,
+      echeances: [ct],
       entrees: [
         {
           genre: "remplacement",
           libelle: "Vidange",
           le: "2026-03-03",
           compteur: 45_000,
+
+          intervention: null,
+          cout: null,
         },
         {
           genre: "echeance",
           libelle: "Révision",
           le: "2026-03-03",
           compteur: null,
+
+          intervention: null,
+          cout: null,
         },
         {
           genre: "remplacement",
           libelle: "Vidange",
           le: "2025-03-01",
           compteur: null,
+
+          intervention: null,
+          cout: null,
         },
       ],
     });
     expect(
       await commeMembre(sql(), voisin.compte, tx => lireCarnet(tx, ficheId)),
-    ).toEqual({ entretien: false, entrees: [] });
+    ).toEqual({ entretien: false, echeances: [], entrees: [] });
+  });
+
+  it("⚠️ note une intervention d'un coup : remplacements, échéance, lignes libres, relevé", async () => {
+    const ficheId = await voiture(moi);
+    const revision = await echeanceDe(moi, {
+      titre: "Révision",
+      fiche: ficheId,
+    });
+    const [huile, filtre] = await commeMembre(sql(), moi.compte, tx =>
+      Promise.all([
+        ajouterConsommable(tx, ficheId, "Vidange", COURROIE),
+        ajouterConsommable(tx, ficheId, "Filtre à air", COURROIE),
+      ]),
+    );
+
+    await commeMembre(sql(), conjoint.compte, tx =>
+      noterIntervention(tx, {
+        ficheId,
+        le: fromISO("2026-03-03"),
+        compteur: 45_000,
+        cout: 320.5,
+        consommables: [huile as string, filtre as string],
+        echeances: [{ id: revision, occurrence: fromISO("2026-10-20") }],
+        libres: ["Plaquettes AR"],
+      }),
+    );
+
+    const [carnet, plan] = await commeMembre(sql(), moi.compte, tx =>
+      Promise.all([lireCarnet(tx, ficheId), lirePlanEntretien(tx, ficheId)]),
+    );
+    const intervention = carnet.entrees[0]?.intervention;
+    const ligne = { le: "2026-03-03", compteur: 45_000, cout: 320.5 };
+
+    expect(intervention).toEqual(expect.any(String));
+    expect(carnet.entrees).toEqual([
+      {
+        ...ligne,
+        genre: "remplacement",
+        libelle: "Filtre à air",
+        intervention,
+      },
+      { ...ligne, genre: "remplacement", libelle: "Vidange", intervention },
+      { ...ligne, genre: "libre", libelle: "Plaquettes AR", intervention },
+      { ...ligne, genre: "echeance", libelle: "Révision", intervention },
+    ]);
+    // Le kilométrage est aussi un relevé, et chaque remplacement compte.
+    expect(plan.releves).toEqual([
+      { le: fromISO("2026-03-03"), valeur: 45_000 },
+    ]);
+    expect(plan.consommables.map(c => c.remplacements)).toEqual([
+      [{ le: fromISO("2026-03-03"), compteur: 45_000 }],
+      [{ le: fromISO("2026-03-03"), compteur: 45_000 }],
+    ]);
+
+    // Un autre foyer n'en voit rien.
+    expect(
+      await commeMembre(sql(), voisin.compte, tx => lireCarnet(tx, ficheId)),
+    ).toEqual({ entretien: false, echeances: [], entrees: [] });
+  });
+
+  it("une intervention sans compteur ni coût ne note aucun relevé", async () => {
+    const ficheId = await voiture(moi);
+
+    await commeMembre(sql(), moi.compte, tx =>
+      noterIntervention(tx, {
+        ficheId,
+        le: fromISO("2026-03-03"),
+        compteur: null,
+        cout: null,
+        consommables: [],
+        echeances: [],
+        libres: ["Lavage"],
+      }),
+    );
+
+    const [carnet, plan] = await commeMembre(sql(), moi.compte, tx =>
+      Promise.all([lireCarnet(tx, ficheId), lirePlanEntretien(tx, ficheId)]),
+    );
+
+    expect(carnet.entrees).toMatchObject([
+      { genre: "libre", libelle: "Lavage", compteur: null, cout: null },
+    ]);
+    expect(plan.releves).toEqual([]);
+  });
+
+  it("⚠️ refuse une intervention datée du futur, ou qui mêle une autre fiche", async () => {
+    const ficheId = await voiture(moi);
+    const autre = await voiture(moi);
+    const ailleurs = await commeMembre(sql(), moi.compte, tx =>
+      ajouterConsommable(tx, autre, "Vidange", COURROIE),
+    );
+    const intervention = {
+      ficheId,
+      le: fromISO("2026-03-03"),
+      compteur: null,
+      cout: null,
+      consommables: [],
+      echeances: [],
+      libres: ["Lavage"],
+    };
+
+    await expect(
+      commeMembre(sql(), moi.compte, tx =>
+        noterIntervention(tx, { ...intervention, le: fromISO("2999-01-01") }),
+      ),
+    ).rejects.toThrow(/futur/);
+    await expect(
+      commeMembre(sql(), moi.compte, tx =>
+        noterIntervention(tx, { ...intervention, consommables: [ailleurs] }),
+      ),
+    ).rejects.toThrow(/sa fiche/);
+    // Ni chez un autre foyer.
+    await expect(
+      commeMembre(sql(), voisin.compte, tx =>
+        noterIntervention(tx, intervention),
+      ),
+    ).rejects.toThrow(/row-level security/);
+    // Rien n'est resté de ces essais.
+    expect(
+      (await commeMembre(sql(), moi.compte, tx => lireCarnet(tx, ficheId)))
+        .entrees,
+    ).toEqual([]);
   });
 });
 
@@ -1446,5 +1649,587 @@ describe("catégories (§ 5.4)", () => {
     expect(await commeMembre(sql(), conjoint.compte, listerMarques)).toEqual([
       "Bosch",
     ]);
+  });
+});
+
+describe("infos de base (§ 4.1)", () => {
+  const achat = (date: string, ans: number): Attribut[] => [
+    { libelle: "Marque", type: "texte", valeur: "Samsung" },
+    { libelle: "Date d'achat", type: "date", valeur: date },
+    {
+      libelle: "Durée de garantie",
+      type: "duree",
+      valeur: { count: ans, unit: "year" },
+    },
+  ];
+
+  /** Les échéances de la fiche, archivées comprises. */
+  const echeancesDeFiche = (ficheId: string) =>
+    owner`
+      select titre, recurrence, preavis_jours, importance, tenue,
+        archivee_le is not null as archivee
+      from app.echeances where fiche_id = ${ficheId} order by cree_le`;
+
+  it("dérive la fin de garantie, la déplace, puis la retire", async () => {
+    const tele = await commeMembre(sql(), moi.compte, async tx => {
+      const id = await creerFiche(tx, {
+        nature: "equipement",
+        titre: "La télé",
+        categorie: null,
+        attributs: [{ libelle: "Couleur", type: "texte", valeur: "Noire" }],
+      });
+      await deriver(tx, id);
+
+      return id;
+    });
+
+    expect(await echeancesDeFiche(tele)).toEqual([]);
+
+    await commeMembre(sql(), conjoint.compte, async tx => {
+      expect(await natureDeFiche(tx, tele)).toBe("equipement");
+      expect(await modifierInfos(tx, tele, achat("2025-03-12", 2))).toBe(true);
+    });
+
+    expect(await echeancesDeFiche(tele)).toEqual([
+      {
+        titre: "Fin de garantie — La télé",
+        recurrence: {
+          kind: "derived",
+          sourceDate: "2025-03-12",
+          offset: { count: 2, unit: "year" },
+          source: "Date d'achat",
+        },
+        preavis_jours: 30,
+        importance: "memoire",
+        tenue: "souple",
+        archivee: false,
+      },
+    ]);
+    // Les autres attributs sont gardés, après les infos.
+    expect(
+      (await commeMembre(sql(), moi.compte, tx => lireFiche(tx, tele)))
+        ?.attributs,
+    ).toEqual([
+      ...achat("2025-03-12", 2),
+      { libelle: "Couleur", type: "texte", valeur: "Noire" },
+    ]);
+
+    // Un préavis réglé à la main reste ; la date et le nom suivent la fiche.
+    await owner`update app.echeances set preavis_jours = 60 where fiche_id = ${tele}`;
+    await commeMembre(sql(), moi.compte, async tx => {
+      await modifierInfos(tx, tele, achat("2025-04-01", 3));
+      await renommerFiche(tx, tele, "La télé du salon");
+      await deriver(tx, tele);
+    });
+
+    expect(await echeancesDeFiche(tele)).toEqual([
+      expect.objectContaining({
+        titre: "Fin de garantie — La télé du salon",
+        recurrence: expect.objectContaining({
+          sourceDate: "2025-04-01",
+          offset: { count: 3, unit: "year" },
+        }),
+        preavis_jours: 60,
+        archivee: false,
+      }),
+    ]);
+
+    // Plus de durée : plus de garantie à suivre.
+    await commeMembre(sql(), moi.compte, tx =>
+      modifierInfos(tx, tele, achat("2025-04-01", 3).slice(0, 2)),
+    );
+
+    expect((await echeancesDeFiche(tele)).map(e => e.archivee)).toEqual([true]);
+  });
+
+  it("reconnaît une fin de garantie créée avant qu'elle nomme sa source", async () => {
+    const balance = await commeMembre(sql(), moi.compte, async tx => {
+      const id = await creerFiche(tx, {
+        nature: "equipement",
+        titre: "Balance",
+        categorie: null,
+        attributs: achat("2026-10-01", 2),
+      });
+      await creerEcheance(tx, {
+        titre: "Fin de garantie — Balance",
+        categorie: null,
+        recurrence: {
+          kind: "derived",
+          sourceDate: "2026-10-01",
+          offset: { count: 2, unit: "year" },
+        },
+        toleranceJours: 0,
+        preavisJours: 30,
+        tenue: "souple",
+        importance: "memoire",
+        rappels: [],
+        notifier: null,
+        ficheId: id,
+        derniereFois: null,
+      });
+
+      return id;
+    });
+
+    await commeMembre(sql(), moi.compte, tx =>
+      modifierInfos(tx, balance, achat("2026-09-15", 2)),
+    );
+
+    expect(await echeancesDeFiche(balance)).toEqual([
+      expect.objectContaining({
+        recurrence: expect.objectContaining({
+          sourceDate: "2026-09-15",
+          source: "Date d'achat",
+        }),
+        archivee: false,
+      }),
+    ]);
+  });
+
+  it("fait renouveler un document", async () => {
+    const passeport = await commeMembre(sql(), moi.compte, async tx => {
+      const id = await creerFiche(tx, {
+        nature: "document",
+        titre: "Le passeport",
+        categorie: null,
+        attributs: [
+          { libelle: "Date d'expiration", type: "date", valeur: "2031-05-01" },
+        ],
+      });
+      await deriver(tx, id);
+
+      return id;
+    });
+
+    expect(await echeancesDeFiche(passeport)).toEqual([
+      expect.objectContaining({
+        titre: "Renouveler — Le passeport",
+        recurrence: {
+          kind: "once",
+          on: "2031-05-01",
+          source: "Date d'expiration",
+        },
+        preavis_jours: 90,
+        tenue: "ferme",
+        importance: "important",
+      }),
+    ]);
+    // Un renouvellement n'est pas de l'entretien : pas de carnet.
+    expect(
+      await commeMembre(sql(), moi.compte, tx => lireCarnet(tx, passeport)),
+    ).toEqual({ entretien: false, echeances: [], entrees: [] });
+  });
+
+  it("n'ajoute pas de renouvellement à un document qui en a un saisi à la main", async () => {
+    const passeport = await commeMembre(sql(), moi.compte, async tx => {
+      const id = await creerFiche(tx, {
+        nature: "document",
+        titre: "Le vieux passeport",
+        categorie: null,
+        attributs: [
+          { libelle: "Date d'expiration", type: "date", valeur: "2031-05-01" },
+        ],
+      });
+      await creerEcheance(tx, {
+        titre: "Passeport à renouveler",
+        categorie: null,
+        recurrence: { kind: "once", on: "2030-11-01" },
+        toleranceJours: 0,
+        preavisJours: 30,
+        tenue: "ferme",
+        importance: "important",
+        rappels: [],
+        notifier: null,
+        ficheId: id,
+        derniereFois: null,
+      });
+
+      return id;
+    });
+
+    await commeMembre(sql(), moi.compte, async tx => {
+      await renommerFiche(tx, passeport, "Le passeport");
+      await deriver(tx, passeport);
+    });
+
+    expect(await echeancesDeFiche(passeport)).toEqual([
+      expect.objectContaining({
+        titre: "Passeport à renouveler",
+        recurrence: { kind: "once", on: "2030-11-01" },
+        archivee: false,
+      }),
+    ]);
+  });
+
+  it("ne touche pas à la fiche d'un autre foyer", async () => {
+    const tele = await commeMembre(sql(), moi.compte, tx =>
+      creerFiche(tx, {
+        nature: "equipement",
+        titre: "La télé",
+        categorie: null,
+        attributs: [],
+      }),
+    );
+
+    await commeMembre(sql(), voisin.compte, async tx => {
+      expect(await natureDeFiche(tx, tele)).toBeNull();
+      expect(await modifierInfos(tx, tele, achat("2025-03-12", 2))).toBe(false);
+    });
+
+    expect(await echeancesDeFiche(tele)).toEqual([]);
+  });
+});
+
+describe("anniversaires, par membre (§ 4.1)", () => {
+  const nee = (jour: number, mois: number): Attribut[] => [
+    {
+      libelle: "Date de naissance",
+      type: "jour",
+      valeur: { jour, mois, annee: 1958 },
+    },
+  ];
+
+  async function personne(attributs: Attribut[]): Promise<string> {
+    return commeMembre(sql(), moi.compte, async tx => {
+      const id = await creerFiche(tx, {
+        nature: "personne",
+        titre: "Mamie",
+        categorie: null,
+        attributs,
+      });
+      await deriver(tx, id);
+
+      return id;
+    });
+  }
+
+  /** Les rappels de la fiche, de tous les membres, archivés compris. */
+  const rappels = (ficheId: string) =>
+    owner`
+      select m.auth_user_id as compte, e.titre, e.recurrence, e.preavis_jours,
+        e.importance, e.tenue, e.prive, e.archivee_le is not null as archivee
+      from app.echeances e join app.membres m on m.id = e.cree_par
+      where e.fiche_id = ${ficheId} order by e.cree_le`;
+
+  const titresVus = async (m: Membre) =>
+    (await commeMembre(sql(), m.compte, listerEcheances)).map(e => e.titre);
+
+  it("ne crée rien sans choix, puis un rappel privé par membre", async () => {
+    const mamie = await personne(nee(12, 3));
+
+    expect(await rappels(mamie)).toEqual([]);
+
+    await commeMembre(sql(), moi.compte, async tx => {
+      expect(await choisirAnniversaire(tx, mamie, "cadeau")).toBe("fait");
+      expect(await lireAnniversaire(tx, mamie)).toBe("cadeau");
+      // Un rappel d'anniversaire n'est pas de l'entretien : pas de carnet.
+      expect(await lireCarnet(tx, mamie)).toEqual({
+        entretien: false,
+        echeances: [],
+        entrees: [],
+      });
+    });
+    await commeMembre(sql(), conjoint.compte, async tx => {
+      expect(await lireAnniversaire(tx, mamie)).toBeNull();
+      expect(await choisirAnniversaire(tx, mamie, "simple")).toBe("fait");
+    });
+
+    expect(await rappels(mamie)).toEqual([
+      {
+        compte: moi.compte,
+        titre: "Cadeau — anniversaire de Mamie",
+        recurrence: { kind: "annual", month: 3, day: 12 },
+        preavis_jours: 60,
+        importance: "normal",
+        tenue: "souple",
+        prive: true,
+        archivee: false,
+      },
+      expect.objectContaining({
+        compte: conjoint.compte,
+        titre: "Anniversaire de Mamie",
+        preavis_jours: 1,
+        importance: "memoire",
+        prive: true,
+      }),
+    ]);
+    expect(await titresVus(moi)).toContain("Cadeau — anniversaire de Mamie");
+    expect(await titresVus(moi)).not.toContain("Anniversaire de Mamie");
+    expect(await titresVus(conjoint)).toContain("Anniversaire de Mamie");
+    expect(await titresVus(conjoint)).not.toContain(
+      "Cadeau — anniversaire de Mamie",
+    );
+  });
+
+  it("change de niveau, puis s'arrête avec « pas de rappel »", async () => {
+    const mamie = await personne(nee(12, 3));
+
+    await commeMembre(sql(), moi.compte, async tx => {
+      await choisirAnniversaire(tx, mamie, "cadeau");
+      await choisirAnniversaire(tx, mamie, "simple");
+    });
+
+    expect(await rappels(mamie)).toEqual([
+      expect.objectContaining({
+        titre: "Anniversaire de Mamie",
+        preavis_jours: 1,
+        importance: "memoire",
+        archivee: false,
+      }),
+    ]);
+
+    await commeMembre(sql(), moi.compte, async tx => {
+      expect(await choisirAnniversaire(tx, mamie, null)).toBe("fait");
+      expect(await lireAnniversaire(tx, mamie)).toBeNull();
+      // Déjà sans rappel : rien à faire.
+      expect(await choisirAnniversaire(tx, mamie, null)).toBe("fait");
+    });
+
+    expect(await rappels(mamie)).toEqual([
+      expect.objectContaining({ archivee: true }),
+    ]);
+  });
+
+  it("refuse sans date, hors d'une personne ou hors du foyer", async () => {
+    const sansDate = await personne([]);
+    const tele = await commeMembre(sql(), moi.compte, tx =>
+      creerFiche(tx, {
+        nature: "equipement",
+        titre: "La télé",
+        categorie: null,
+        attributs: [],
+      }),
+    );
+    const mamie = await personne(nee(12, 3));
+
+    await commeMembre(sql(), moi.compte, async tx => {
+      expect(await choisirAnniversaire(tx, sansDate, "cadeau")).toBe(
+        "sans-date",
+      );
+      expect(await choisirAnniversaire(tx, tele, "cadeau")).toBe("introuvable");
+    });
+    await commeMembre(sql(), voisin.compte, async tx => {
+      expect(await choisirAnniversaire(tx, mamie, "cadeau")).toBe(
+        "introuvable",
+      );
+    });
+
+    expect(await rappels(sansDate)).toEqual([]);
+    expect(await rappels(mamie)).toEqual([]);
+  });
+
+  it("déplace les rappels de tous quand la date ou le nom changent", async () => {
+    const mamie = await personne(nee(12, 3));
+
+    for (const m of [moi, conjoint]) {
+      await commeMembre(sql(), m.compte, tx =>
+        choisirAnniversaire(tx, mamie, m === moi ? "cadeau" : "simple"),
+      );
+    }
+
+    // Le conjoint corrige la date, puis le nom : le rappel privé de l'autre
+    // membre suit, sans qu'il le voie.
+    await commeMembre(sql(), conjoint.compte, async tx => {
+      await modifierInfos(tx, mamie, nee(21, 4));
+      await renommerFiche(tx, mamie, "Mamie Jo");
+      await deriver(tx, mamie);
+    });
+
+    expect(await rappels(mamie)).toEqual([
+      expect.objectContaining({
+        titre: "Cadeau — anniversaire de Mamie Jo",
+        recurrence: { kind: "annual", month: 4, day: 21 },
+        archivee: false,
+      }),
+      expect.objectContaining({
+        titre: "Anniversaire de Mamie Jo",
+        recurrence: { kind: "annual", month: 4, day: 21 },
+        archivee: false,
+      }),
+    ]);
+
+    // Un voisin n'y peut rien, même en appelant la fonction directement.
+    await commeMembre(
+      sql(),
+      voisin.compte,
+      tx => tx`select app.suivre_anniversaires(${mamie}, null, 'x', 'y')`,
+    );
+    expect(await rappels(mamie)).toEqual([
+      expect.objectContaining({ archivee: false }),
+      expect.objectContaining({ archivee: false }),
+    ]);
+
+    // La date retirée : les rappels s'arrêtent, les choix sont oubliés.
+    await commeMembre(sql(), moi.compte, tx => modifierInfos(tx, mamie, []));
+
+    expect(await rappels(mamie)).toEqual([
+      expect.objectContaining({ archivee: true }),
+      expect.objectContaining({ archivee: true }),
+    ]);
+    expect(
+      await commeMembre(sql(), conjoint.compte, tx =>
+        lireAnniversaire(tx, mamie),
+      ),
+    ).toBeNull();
+  });
+
+  it("retire son rappel au membre qui ne voit plus la fiche", async () => {
+    const mamie = await personne(nee(12, 3));
+
+    for (const m of [moi, conjoint]) {
+      await commeMembre(sql(), m.compte, tx =>
+        choisirAnniversaire(tx, mamie, "cadeau"),
+      );
+    }
+
+    // L'auteur la cache au conjoint (une surprise), puis la renomme.
+    await owner`
+      update app.fiches set masque_pour = ${conjoint.id}
+      where id = ${mamie}`;
+    await commeMembre(sql(), moi.compte, async tx => {
+      await renommerFiche(tx, mamie, "Surprise");
+      await deriver(tx, mamie);
+    });
+
+    expect(await rappels(mamie)).toEqual([
+      expect.objectContaining({
+        compte: moi.compte,
+        titre: "Cadeau — anniversaire de Surprise",
+        archivee: false,
+      }),
+      expect.objectContaining({
+        compte: conjoint.compte,
+        titre: "Cadeau — anniversaire de Mamie",
+        archivee: true,
+      }),
+    ]);
+    expect(await titresVus(conjoint)).not.toContain(
+      "Cadeau — anniversaire de Surprise",
+    );
+  });
+
+  it("n'écrit qu'une récurrence annuelle, dans les rappels de la fiche", async () => {
+    const mamie = await personne(nee(12, 3));
+
+    await commeMembre(sql(), conjoint.compte, tx =>
+      choisirAnniversaire(tx, mamie, "cadeau"),
+    );
+    await commeMembre(
+      sql(),
+      moi.compte,
+      tx =>
+        tx`select app.suivre_anniversaires(${mamie},
+          ${tx.json({ kind: "bidon" })}, 'x', 'y')`,
+    );
+
+    expect(await rappels(mamie)).toEqual([
+      expect.objectContaining({
+        titre: "Cadeau — anniversaire de Mamie",
+        recurrence: { kind: "annual", month: 3, day: 12 },
+      }),
+    ]);
+  });
+
+  it("refuse de lier un choix à une échéance qui n'est pas son rappel privé", async () => {
+    const mamie = await personne(nee(12, 3));
+    const commune = await commeMembre(sql(), moi.compte, tx =>
+      creerEcheance(tx, {
+        titre: "Fleurs",
+        categorie: null,
+        recurrence: { kind: "annual", month: 3, day: 12 },
+        toleranceJours: 0,
+        preavisJours: 1,
+        tenue: "souple",
+        importance: "memoire",
+        rappels: [],
+        notifier: null,
+        ficheId: mamie,
+        derniereFois: null,
+      }),
+    );
+
+    await expect(
+      commeMembre(
+        sql(),
+        moi.compte,
+        tx => tx`
+          insert into app.anniversaires (fiche_id, niveau, echeance_id)
+          values (${mamie}, 'cadeau', ${commune})`,
+      ),
+    ).rejects.toThrow(/row-level security/);
+  });
+
+  it("règle ses délais pour soi, les rappels non retouchés suivent", async () => {
+    const mamie = await personne(nee(12, 3));
+    const papi = await commeMembre(sql(), moi.compte, async tx => {
+      const id = await creerFiche(tx, {
+        nature: "personne",
+        titre: "Papi",
+        categorie: null,
+        attributs: nee(1, 6),
+      });
+      await choisirAnniversaire(tx, id, "cadeau");
+      await choisirAnniversaire(tx, mamie, "cadeau");
+
+      return id;
+    });
+    await commeMembre(sql(), conjoint.compte, tx =>
+      choisirAnniversaire(tx, mamie, "cadeau"),
+    );
+    // Celui de Papi, réglé à la main.
+    await owner`
+      update app.echeances set preavis_jours = 10
+      where fiche_id = ${papi}`;
+
+    await commeMembre(sql(), moi.compte, async tx => {
+      expect(await lireReglagesAnniversaires(tx)).toEqual({
+        cadeau: { preavisJours: 60, importance: "normal" },
+        simple: { preavisJours: 1, importance: "memoire" },
+      });
+      await reglerAnniversaires(tx, {
+        cadeau: { preavisJours: 21, importance: "important" },
+        simple: { preavisJours: 0, importance: "memoire" },
+      });
+      expect((await lireReglagesAnniversaires(tx)).cadeau).toEqual({
+        preavisJours: 21,
+        importance: "important",
+      });
+      // Une seconde fois : la ligne existe, elle est mise à jour.
+      await reglerAnniversaires(tx, {
+        cadeau: { preavisJours: 28, importance: "important" },
+        simple: { preavisJours: 0, importance: "memoire" },
+      });
+    });
+
+    expect(await rappels(mamie)).toEqual([
+      expect.objectContaining({
+        compte: moi.compte,
+        preavis_jours: 28,
+        importance: "important",
+      }),
+      // Ceux du conjoint ne bougent pas.
+      expect.objectContaining({
+        compte: conjoint.compte,
+        preavis_jours: 60,
+        importance: "normal",
+      }),
+    ]);
+    expect(await rappels(papi)).toEqual([
+      expect.objectContaining({ preavis_jours: 10, importance: "normal" }),
+    ]);
+    expect(
+      await commeMembre(sql(), conjoint.compte, lireReglagesAnniversaires),
+    ).toEqual({
+      cadeau: { preavisJours: 60, importance: "normal" },
+      simple: { preavisJours: 1, importance: "memoire" },
+    });
+
+    // Un nouveau choix prend les réglages du moment.
+    await commeMembre(sql(), moi.compte, tx =>
+      choisirAnniversaire(tx, mamie, "simple"),
+    );
+    expect((await rappels(mamie))[0]).toEqual(
+      expect.objectContaining({ preavis_jours: 0, importance: "memoire" }),
+    );
   });
 });

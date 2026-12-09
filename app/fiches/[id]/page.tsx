@@ -4,40 +4,48 @@ import { connection } from "next/server";
 import { z } from "zod";
 import { AjouterPiece } from "@/components/ajout/AjouterPiece";
 import { CarnetEntretien } from "@/components/CarnetEntretien";
+import { AnniversaireFiche } from "@/components/fiche/AnniversaireFiche";
 import { EcheancesFiche } from "@/components/fiche/EcheancesFiche";
 import { FinDeFiche } from "@/components/fiche/FinDeFiche";
+import { InfosFiche } from "@/components/fiche/InfosFiche";
 import { PlantationFiche } from "@/components/fiche/PlantationFiche";
 import { TitreFiche } from "@/components/fiche/TitreFiche";
 import { GraphiqueKilometrage } from "@/components/GraphiqueKilometrage";
 import { Panel, Screen, SectionLabel } from "@/components/Screen";
 import { demoEnabled } from "@/demo/mode";
+import { recurrenceAnniversaire } from "@/lib/data/anniversaires";
 import { reperesDuCarnet } from "@/lib/data/carnet";
 import { valeurAffichee } from "@/lib/data/fiche-vue";
+import { horsInfos, INFOS, infosDe, valeursInfos } from "@/lib/data/infos";
 import {
   LIBELLES_PLANTATION,
   labelsPlante,
   plantation,
 } from "@/lib/data/plantes";
-import { emplacementsProposes } from "@/lib/data/saisie";
+import { emplacementsProposes, marquesConnues } from "@/lib/data/saisie";
 import { enMonNom } from "@/lib/data/server";
 import {
+  lireAnniversaire,
   lireCarnet,
   lireFiche,
   lirePlanEntretien,
+  lireReglagesAnniversaires,
   listerConsommables,
   listerEcheances,
   listerEmplacements,
+  listerMarques,
 } from "@/lib/data/store";
 import { aujourdhuiAParis } from "@/lib/data/today";
 import {
   consommablesDeFiche,
   echeancesDeFiche,
   NATURE_LABELS,
+  occurrenceACocher,
   shortDate,
 } from "@/lib/data/views";
 import { toISO } from "@/lib/domain/plain-date";
 import { annuler, cocher } from "../../_actions/echeances";
-import { remplacer } from "../../_actions/entretien";
+import { intervenir, remplacer } from "../../_actions/entretien";
 
 export const metadata: Metadata = { title: "Fiche" };
 
@@ -58,17 +66,29 @@ export default async function Page({
   }
 
   await connection();
-  const [fiche, emplacements, carnet, plan, rows, consommables] =
-    await enMonNom(tx =>
-      Promise.all([
-        lireFiche(tx, id.data),
-        listerEmplacements(tx),
-        lireCarnet(tx, id.data),
-        lirePlanEntretien(tx, id.data),
-        listerEcheances(tx),
-        listerConsommables(tx),
-      ]),
-    );
+  const [
+    fiche,
+    emplacements,
+    marques,
+    anniversaire,
+    reglages,
+    carnet,
+    plan,
+    rows,
+    consommables,
+  ] = await enMonNom(tx =>
+    Promise.all([
+      lireFiche(tx, id.data),
+      listerEmplacements(tx),
+      listerMarques(tx),
+      lireAnniversaire(tx, id.data),
+      lireReglagesAnniversaires(tx),
+      lireCarnet(tx, id.data),
+      lirePlanEntretien(tx, id.data),
+      listerEcheances(tx),
+      listerConsommables(tx),
+    ]),
+  );
 
   if (fiche === null) {
     notFound();
@@ -78,12 +98,15 @@ export default async function Page({
   const jour = { iso: toISO(today), court: shortDate(today) };
   const actions = { cocher, annuler, remplacer };
   const echeances = echeancesDeFiche(rows, fiche.id, today);
+  const consommablesDuCarnet = consommables.filter(c => c.ficheId === fiche.id);
   const plante = fiche.nature === "plante";
   const sectionPlante = plantation(fiche.attributs);
   // Ceux d'une plante ont leur propre section, modifiable (§ 12.4).
   const informations = plante
     ? fiche.attributs.filter(a => !LIBELLES_PLANTATION.includes(a.libelle))
     : fiche.attributs;
+  // Les infos de base de sa nature, modifiables (§ 4.1).
+  const avecInfos = INFOS[fiche.nature].length > 0;
 
   return (
     <Screen
@@ -104,7 +127,28 @@ export default async function Page({
         />
       )}
 
-      {informations.length > 0 && (
+      {avecInfos && (
+        <InfosFiche
+          ficheId={fiche.id}
+          nature={fiche.nature}
+          infos={infosDe(informations, fiche.nature)}
+          valeurs={valeursInfos(informations, fiche.nature)}
+          autres={horsInfos(informations, fiche.nature)}
+          marques={marquesConnues(marques)}
+          aujourdhui={today}
+        />
+      )}
+
+      {fiche.nature === "personne" && (
+        <AnniversaireFiche
+          ficheId={fiche.id}
+          niveau={anniversaire}
+          reglages={reglages}
+          avecDate={recurrenceAnniversaire(fiche.attributs) !== null}
+        />
+      )}
+
+      {!avecInfos && informations.length > 0 && (
         <Panel className="gap-3 p-[18px]">
           <SectionLabel>Informations</SectionLabel>
           <dl className="m-0 flex flex-col gap-2.5">
@@ -161,6 +205,38 @@ export default async function Page({
           entrees={carnet.entrees}
           actions={actions}
           jour={jour}
+          intervention={{
+            ficheId: fiche.id,
+            // Un compteur au plan, un relevé, ou une entrée du carnet notée
+            // au compteur. Sans aucun des trois, la fiche n'a pas encore de
+            // compteur connu (la nature de la fiche le dira, #52).
+            auCompteur:
+              consommablesDuCarnet.some(
+                c => c.dureeKm !== null || c.releves.length > 0,
+              ) || carnet.entrees.some(e => e.compteur !== null),
+            consommables: consommablesDuCarnet.map(c => ({
+              id: c.id,
+              intitule: c.intitule,
+            })),
+            // Seules celles qui ont une occurrence à cocher, avec elle :
+            // l'enregistrement refuse si elle a changé entre-temps.
+            echeances: rows
+              .filter(r => carnet.echeances.includes(r.id))
+              .flatMap(r => {
+                const occurrence = occurrenceACocher(r, today);
+
+                return occurrence === null
+                  ? []
+                  : [
+                      {
+                        id: r.id,
+                        titre: r.titre,
+                        occurrence: toISO(occurrence),
+                      },
+                    ];
+              }),
+            noter: intervenir,
+          }}
         />
       )}
 

@@ -31,9 +31,13 @@ import {
   compare,
   daysBetween,
   type PlainDate,
+  plainDate,
   toISO,
 } from "@/lib/domain/plain-date";
-import type { ScheduledRecurrence } from "@/lib/domain/recurrence";
+import {
+  nextOccurrence,
+  type ScheduledRecurrence,
+} from "@/lib/domain/recurrence";
 import type { Reminder } from "@/lib/domain/reminders";
 import type {
   CategoryIcon,
@@ -166,6 +170,27 @@ export interface Situee {
   readonly raised: boolean;
 }
 
+/** Avant toute date : la seule occurrence d'un motif à date unique. */
+const ORIGINE = plainDate(1, 1, 1);
+
+/**
+ * Le jour d'où chercher l'occurrence : la création, ou plus tôt si l'échéance
+ * n'a qu'une date et qu'elle la précède. Un document saisi déjà expiré, une
+ * date ponctuelle saisie en retard : l'occurrence est passée, elle compte.
+ */
+export function debutRecherche(
+  recurrence: ScheduledRecurrence,
+  creeLe: PlainDate,
+): PlainDate {
+  if (recurrence.kind !== "once" && recurrence.kind !== "derived") {
+    return creeLe;
+  }
+
+  const unique = nextOccurrence(recurrence, { from: ORIGINE }) as PlainDate;
+
+  return compare(unique, creeLe) < 0 ? unique : creeLe;
+}
+
 export function situer(row: EcheanceRow, today: PlainDate): Situee | null {
   if (row.recurrence === null) {
     return null;
@@ -183,7 +208,7 @@ export function situer(row: EcheanceRow, today: PlainDate): Situee | null {
     noticeDays,
     completed: row.completions.map(c => c.occurrence),
     lastDone,
-    since: row.creeLe,
+    since: debutRecherche(row.recurrence, row.creeLe),
     today,
   });
 
@@ -386,6 +411,34 @@ export function occurrenceACocher(
   return s === null || s.occurrence.state === "dormante"
     ? null
     : s.occurrence.due;
+}
+
+/**
+ * Les échéances qu'une intervention coche, chacune à l'occurrence que le
+ * formulaire montrait (§ 5.3). `null` si l'une ne peut plus l'être : elle
+ * n'est pas de l'entretien de la fiche (`entretien`), ou son occurrence a
+ * changé — cochée ailleurs entre-temps. Mieux vaut ne rien enregistrer que
+ * cocher la suivante, qui décalerait toute la série.
+ */
+export function echeancesACocher(
+  rows: readonly EcheanceRow[],
+  entretien: readonly string[],
+  envoyees: readonly { id: string; occurrence: string }[],
+  today: PlainDate,
+): { id: string; occurrence: PlainDate }[] | null {
+  const retenues = envoyees.flatMap(({ id, occurrence: vue }) => {
+    const row = rows.find(r => r.id === id);
+    const occurrence =
+      row === undefined || !entretien.includes(id)
+        ? null
+        : occurrenceACocher(row, today);
+
+    return occurrence === null || toISO(occurrence) !== vue
+      ? []
+      : [{ id, occurrence }];
+  });
+
+  return retenues.length < envoyees.length ? null : retenues;
 }
 
 /* ------------------------------------------------------------------------ */

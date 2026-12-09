@@ -59,9 +59,11 @@ beforeEach(async () => {
   await owner`delete from app.push_envoyes`;
   await owner`delete from app.rappels`;
   await owner`delete from app.completions`;
+  await owner`delete from app.lignes_libres`;
   await owner`delete from app.echeances`;
   await owner`delete from app.pieces_jointes`;
   await owner`delete from app.remplacements`;
+  await owner`delete from app.interventions`;
   await owner`delete from app.consommables`;
   await owner`delete from app.releves`;
   await owner`delete from app.fiches`;
@@ -148,6 +150,8 @@ describe("le rôle anonymous", () => {
     "consommables",
     "remplacements",
     "releves",
+    "interventions",
+    "lignes_libres",
     "adresses",
     "reglages_resumes",
     "resumes_envoyes",
@@ -155,6 +159,8 @@ describe("le rôle anonymous", () => {
     "abonnements_push",
     "exceptions_push",
     "push_envoyes",
+    "anniversaires",
+    "reglages_anniversaires",
   ])("n'a aucun accès à app.%s", async table => {
     await expect(
       asAnonymous(tx => tx`select 1 from ${tx("app")}.${tx(table)}`),
@@ -537,7 +543,16 @@ describe("l'archivage", () => {
       where contype = 'f' and confrelid = 'app.fiches'::regclass
       order by 1`;
 
-    expect(cles.length).toBeGreaterThan(0);
+    // Une table nouvelle rattachée aux fiches s'ajoute ici, en connaissance
+    // de cause : elle rend la fiche non vide.
+    expect(cles.map(c => c.tab)).toEqual([
+      "app.anniversaires",
+      "app.consommables",
+      "app.echeances",
+      "app.interventions",
+      "app.pieces_jointes",
+      "app.releves",
+    ]);
     expect(cles.filter(c => c.confdeltype !== "a")).toEqual([]);
   });
 

@@ -49,6 +49,25 @@ export type Attribut =
       readonly type: "temperature";
       readonly valeur: number;
     }
+  /**
+   * Un jour de l'année, l'année facultative : une date de naissance (§ 4.1,
+   * décision du 27/10/2026). Sans l'année, pas d'âge.
+   */
+  | {
+      readonly libelle: string;
+      readonly type: "jour";
+      readonly valeur: {
+        readonly jour: number;
+        readonly mois: number;
+        readonly annee: number | null;
+      };
+    }
+  /** Un montant en euros, centimes compris (§ 4.1, décision du 27/10/2026). */
+  | {
+      readonly libelle: string;
+      readonly type: "montant";
+      readonly valeur: number;
+    }
   | {
       readonly libelle: string;
       readonly type: "duree";
@@ -723,12 +742,147 @@ export function remplacementValide(
   return compare(fromISO(saisie.le), today) <= 0;
 }
 
+/**
+ * Une intervention du carnet (§ 5.3) : une date, le compteur et le coût
+ * facultatifs, et au moins une ligne — un consommable remplacé, une échéance
+ * faite ou une ligne libre.
+ */
+export const interventionSaisie = z
+  .object({
+    ficheId: z.uuid({ error: "Fiche inconnue." }),
+    le: dateIso,
+    compteur: z.preprocess(
+      v => (v === "" || v === undefined ? null : v),
+      entier(0, 10_000_000).nullable(),
+    ),
+    // « 89,90 » s'écrit avec une virgule en France ; arrondi au centime.
+    cout: z.preprocess(
+      v =>
+        v === "" || v === undefined
+          ? null
+          : String(v).replace(",", ".").replaceAll(/\s/g, ""),
+      z.coerce
+        .number({ error: "Un montant en euros est attendu." })
+        .min(0, "Un montant positif est attendu.")
+        .max(1_000_000, "1 000 000 € au plus.")
+        .transform(v => Math.round(v * 100) / 100)
+        .nullable(),
+    ),
+    consommables: z.array(z.uuid({ error: "Consommable inconnu." })),
+    // Chacune avec l'occurrence que le formulaire montrait.
+    echeances: z.array(
+      z.object({
+        id: z.uuid({ error: "Échéance inconnue." }),
+        occurrence: dateIso,
+      }),
+    ),
+    libres: z.array(
+      z
+        .string()
+        .trim()
+        .min(1, "Une ligne vide ne dit rien.")
+        .max(120, "120 caractères au plus."),
+    ),
+  })
+  .refine(
+    i => i.consommables.length + i.echeances.length + i.libres.length > 0,
+    { error: "Coche ou ajoute au moins une ligne.", path: ["lignes"] },
+  );
+
+/** Ce que le formulaire d'une intervention envoie, tel quel. */
+export interface ChampsIntervention {
+  readonly ficheId: string;
+  readonly le: string;
+  readonly compteur: string;
+  readonly cout: string;
+  readonly consommables: readonly string[];
+  readonly echeances: readonly { id: string; occurrence: string }[];
+  readonly libres: readonly string[];
+}
+
+export type InterventionSaisie = z.infer<typeof interventionSaisie>;
+
+/** L'état du formulaire « Noter une intervention », tel qu'à l'envoi. */
+export interface FormulaireIntervention {
+  readonly ficheId: string;
+  readonly le: string;
+  /** Le jour à Paris quand le formulaire s'est ouvert, AAAA-MM-JJ. */
+  readonly aujourdhui: string;
+  readonly compteur: string;
+  readonly cout: string;
+  readonly consommables: readonly string[];
+  /** Les échéances proposées, avec l'occurrence affichée. */
+  readonly proposees: readonly { id: string; occurrence: string }[];
+  readonly cochees: readonly string[];
+  readonly libres: readonly string[];
+  /** La ligne libre en cours de saisie, pas encore ajoutée. */
+  readonly libre: string;
+}
+
+/**
+ * Ce que le formulaire envoie. Une échéance ne part qu'à la date du jour
+ * (`interventionValide`), avec l'occurrence affichée ; une ligne tapée sans
+ * « Ajouter » compte aussi, une fois.
+ */
+export function champsIntervention(
+  f: FormulaireIntervention,
+): ChampsIntervention {
+  const ligne = f.libre.trim();
+
+  return {
+    ficheId: f.ficheId,
+    le: f.le,
+    compteur: f.compteur,
+    cout: f.cout,
+    consommables: f.consommables,
+    echeances:
+      f.le === f.aujourdhui
+        ? f.proposees
+            .filter(e => f.cochees.includes(e.id))
+            .map(e => ({ id: e.id, occurrence: e.occurrence }))
+        : [],
+    libres:
+      ligne === "" || f.libres.includes(ligne)
+        ? f.libres
+        : [...f.libres, ligne],
+  };
+}
+
+/**
+ * Ce qui ne va pas dans une intervention, au regard du jour ; `null` si elle
+ * peut s'enregistrer. Pas de date future. Et une échéance ne se coche qu'à
+ * la date du jour : cocher l'occurrence en cours à une date passée la
+ * validerait sans qu'elle ait été faite, et décalerait toute la suite sans
+ * montrer la conséquence d'abord (SPEC § 3.3, saisie rétroactive à venir).
+ */
+export function interventionValide(
+  saisie: InterventionSaisie,
+  today: PlainDate,
+): string | null {
+  const ecart = compare(fromISO(saisie.le), today);
+
+  if (ecart > 0) {
+    return "La date ne peut pas être dans le futur.";
+  }
+
+  return ecart < 0 && saisie.echeances.length > 0
+    ? "Une échéance ne se coche ici qu'à la date du jour."
+    : null;
+}
+
 /* ------------------------------------------------------------------------ */
 /* Garantie : la fiche de l'objet et sa fin de garantie                     */
 /* ------------------------------------------------------------------------ */
 
 export const GARANTIE_PAR_DEFAUT = { count: 2, unit: "year" } as const;
 export const PREAVIS_GARANTIE_JOURS = 30;
+
+/** La source d'une fin de garantie : l'échéance la suit (§ 5.2). */
+export const LIBELLE_DATE_ACHAT = "Date d'achat";
+export const LIBELLE_DUREE_GARANTIE = "Durée de garantie";
+
+/** Le titre d'une fin de garantie, à la création comme quand elle suit sa fiche. */
+export const titreGarantie = (titre: string) => `Fin de garantie — ${titre}`;
 
 export const garantieSaisie = z.object({
   titre,
@@ -762,8 +916,8 @@ export function nouvelleGarantie(s: GarantieSaisie): {
     ...(s.modele
       ? [{ libelle: "Modèle", type: "texte", valeur: s.modele } as const]
       : []),
-    { libelle: "Date d'achat", type: "date", valeur: s.dateAchat },
-    { libelle: "Durée de garantie", type: "duree", valeur: duree },
+    { libelle: LIBELLE_DATE_ACHAT, type: "date", valeur: s.dateAchat },
+    { libelle: LIBELLE_DUREE_GARANTIE, type: "duree", valeur: duree },
   ];
 
   return {
@@ -776,14 +930,15 @@ export function nouvelleGarantie(s: GarantieSaisie): {
     // Une garantie : souple, pour mémoire, sans « Reporter » (§ 3.8d), et
     // dérivée de la date d'achat (§ 5.2).
     echeance: {
-      titre: `Fin de garantie — ${s.titre}`,
+      titre: titreGarantie(s.titre),
       // Liée à l'objet : elle en hérite la catégorie (§ 5.4).
       categorie: null,
-      recurrence: serializeRecurrence({
+      recurrence: {
         kind: "derived",
-        sourceDate: fromISO(s.dateAchat),
+        sourceDate: s.dateAchat,
         offset: duree,
-      }),
+        source: LIBELLE_DATE_ACHAT,
+      },
       toleranceJours: 0,
       preavisJours: PREAVIS_GARANTIE_JOURS,
       tenue: "souple",

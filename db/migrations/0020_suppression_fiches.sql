@@ -2,7 +2,8 @@
 --
 -- Une fiche créée par erreur, en double, mal nommée, n'a rien à garder :
 -- elle se supprime. Une fiche qui a des données (échéances, et donc leurs
--- complétions ; pièces jointes ; consommables ; relevés…) ne se supprime
+-- complétions ; pièces jointes ; consommables ; relevés ; interventions du
+-- carnet ; choix d'anniversaire…) ne se supprime
 -- pas : elle s'archive, et son historique reste consultable.
 --
 -- « Vide » tient aux clés étrangères. Toutes celles qui visent `app.fiches`

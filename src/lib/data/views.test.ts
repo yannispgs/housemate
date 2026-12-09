@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { ConsommableRow } from "@/lib/data/store";
 import {
   consommablesDeFiche,
+  debutRecherche,
   type EcheanceRow,
+  echeancesACocher,
   echeancesDeFiche,
   homeDeadlines,
   iconFor,
@@ -13,6 +15,7 @@ import {
   recordViews,
   SANS_CATEGORIE,
   semaineDuRecap,
+  situer,
   sorteEcheance,
   upcomingItems,
   whenText,
@@ -82,6 +85,56 @@ describe("recordViews", () => {
         },
       ])[0]?.plante,
     ).toEqual({ pot: "En pot", emplacement: "Véranda" });
+  });
+});
+
+describe("debutRecherche — une date saisie déjà passée", () => {
+  const creeLe = d("2026-12-08");
+
+  it("part de la date unique quand elle précède la création", () => {
+    expect(
+      debutRecherche({ kind: "once", on: d("2026-11-01") }, creeLe),
+    ).toEqual(d("2026-11-01"));
+    expect(
+      debutRecherche(
+        {
+          kind: "derived",
+          sourceDate: d("2023-05-01"),
+          offset: { count: 2, unit: "year" },
+        },
+        creeLe,
+      ),
+    ).toEqual(d("2025-05-01"));
+  });
+
+  it("part de la création sinon", () => {
+    expect(
+      debutRecherche({ kind: "once", on: d("2027-01-01") }, creeLe),
+    ).toEqual(creeLe);
+    expect(
+      debutRecherche(
+        {
+          kind: "interval",
+          anchor: d("2020-01-01"),
+          every: { count: 1, unit: "year" },
+        },
+        creeLe,
+      ),
+    ).toEqual(creeLe);
+  });
+
+  it("met en retard un document ferme saisi déjà expiré", () => {
+    const expire = echeance({
+      tenue: "ferme",
+      toleranceJours: 0,
+      recurrence: { kind: "once", on: d("2026-11-01") },
+      creeLe,
+    });
+
+    expect(situer(expire, d("2026-12-08"))?.occurrence).toEqual({
+      due: d("2026-11-01"),
+      state: "retard",
+    });
   });
 });
 
@@ -364,6 +417,71 @@ describe("occurrenceACocher — le bouton « Fait »", () => {
     expect(
       occurrenceACocher(
         echeance({ completions: [{ occurrence: TODAY, faiteLe: TODAY }] }),
+        TODAY,
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("echeancesACocher — une intervention", () => {
+  const rows = [echeance({ id: "e1" }), echeance({ id: "e2" })];
+  const entretien = ["e1"];
+
+  it("coche chaque échéance à l'occurrence montrée", () => {
+    expect(
+      echeancesACocher(
+        rows,
+        entretien,
+        [{ id: "e1", occurrence: "2026-10-13" }],
+        TODAY,
+      ),
+    ).toEqual([{ id: "e1", occurrence: TODAY }]);
+    expect(echeancesACocher(rows, entretien, [], TODAY)).toEqual([]);
+  });
+
+  it("⚠️ refuse tout si une occurrence montrée n'est plus la bonne", () => {
+    // Cochée ailleurs entre-temps : la suivante ne se coche pas en silence.
+    expect(
+      echeancesACocher(
+        rows,
+        entretien,
+        [{ id: "e1", occurrence: "2026-10-06" }],
+        TODAY,
+      ),
+    ).toBeNull();
+    expect(
+      echeancesACocher(
+        [
+          echeance({
+            id: "e1",
+            completions: [{ occurrence: TODAY, faiteLe: TODAY }],
+          }),
+        ],
+        entretien,
+        [{ id: "e1", occurrence: "2026-10-13" }],
+        TODAY,
+      ),
+    ).toBeNull();
+  });
+
+  it("⚠️ refuse une échéance hors de l'entretien de la fiche, ou inconnue", () => {
+    // Dérivée, d'anniversaire, privée ou d'une autre fiche : pas dans la liste.
+    expect(
+      echeancesACocher(
+        rows,
+        entretien,
+        [
+          { id: "e1", occurrence: "2026-10-13" },
+          { id: "e2", occurrence: "2026-10-13" },
+        ],
+        TODAY,
+      ),
+    ).toBeNull();
+    expect(
+      echeancesACocher(
+        rows,
+        ["e3"],
+        [{ id: "e3", occurrence: "2026-10-13" }],
         TODAY,
       ),
     ).toBeNull();
