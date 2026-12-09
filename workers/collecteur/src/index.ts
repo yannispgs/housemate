@@ -103,9 +103,9 @@ async function watchFrost(env: Env, now: Date, hour: number): Promise<void> {
   if (shouldReviewNight(hour)) {
     await reviewNight(sql, parisDate(now, -1));
 
-    for (const proposal of await proposeMargins(sql)) {
-      await sendMail(env, proposal);
-    }
+    // Une proposition par emplacement, au plus deux : envoyées ensemble.
+    const proposals = await proposeMargins(sql);
+    await Promise.all(proposals.map(proposal => sendMail(env, proposal)));
   }
 
   // Le dimanche, les sept nuits jusqu'à celle qui vient d'être bilantée.
