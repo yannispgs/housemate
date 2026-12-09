@@ -171,22 +171,37 @@ function measuredAt(night: WeekNight | undefined, location: Location) {
 }
 
 /** Une alerte, jugée sur ce qui s'est passé. */
-function alertVerdict(alert: WeekAlert, night: WeekNight | undefined): string {
-  const head = `${alert.title} : pire cas ${celsius(alert.lowerBound)}, seuil ${celsius(alert.damageThreshold)}`;
+type Verdict = "chauffee" | "sans-mesure" | "justifiee" | "de-trop";
 
+/** Ce que la nuit dit d'une alerte : la même réponse au détail et en bref. */
+function verdictOf(alert: WeekAlert, night: WeekNight | undefined): Verdict {
   if (alert.location === "Véranda" && night?.heated) {
-    return `${head} ; véranda chauffée, impossible de juger.`;
+    return "chauffee";
   }
 
   const measured = measuredAt(night, alert.location);
 
   if (measured === null || measured === undefined) {
-    return `${head} ; pas de minimum mesuré.`;
+    return "sans-mesure";
   }
 
-  return measured <= alert.damageThreshold
-    ? `${head} ; ${celsius(measured)} mesuré : alerte justifiée.`
-    : `${head} ; ${celsius(measured)} mesuré : alerte de trop.`;
+  return measured <= alert.damageThreshold ? "justifiee" : "de-trop";
+}
+
+function alertVerdict(alert: WeekAlert, night: WeekNight | undefined): string {
+  const head = `${alert.title} : pire cas ${celsius(alert.lowerBound)}, seuil ${celsius(alert.damageThreshold)}`;
+  const measured = measuredAt(night, alert.location) as number;
+
+  switch (verdictOf(alert, night)) {
+    case "chauffee":
+      return `${head} ; véranda chauffée, impossible de juger.`;
+    case "sans-mesure":
+      return `${head} ; pas de minimum mesuré.`;
+    case "justifiee":
+      return `${head} ; ${celsius(measured)} mesuré : alerte justifiée.`;
+    case "de-trop":
+      return `${head} ; ${celsius(measured)} mesuré : alerte de trop.`;
+  }
 }
 
 function alertsLine(data: WeekData): string {
@@ -194,18 +209,23 @@ function alertsLine(data: WeekData): string {
     return "Alertes : aucune.";
   }
 
-  const justified = data.alerts.filter(alert => {
-    const night = data.nights.find(n => n.night === alert.night);
-    const measured = measuredAt(night, alert.location);
+  const verdicts = data.alerts.map(alert =>
+    verdictOf(
+      alert,
+      data.nights.find(n => n.night === alert.night),
+    ),
+  );
+  const justified = verdicts.filter(v => v === "justifiee").length;
+  const unjudged = verdicts.filter(
+    v => v === "chauffee" || v === "sans-mesure",
+  ).length;
+  const line = `Alertes : ${data.alerts.length} plante${data.alerts.length > 1 ? "s" : ""} en alerte, ${justified} justifiée${justified > 1 ? "s" : ""}`;
 
-    return (
-      measured !== null &&
-      measured !== undefined &&
-      measured <= alert.damageThreshold
-    );
-  }).length;
+  if (unjudged === 0) {
+    return `${line}.`;
+  }
 
-  return `Alertes : ${data.alerts.length} plante${data.alerts.length > 1 ? "s" : ""} en alerte, ${justified} justifiée${justified > 1 ? "s" : ""}.`;
+  return `${line}, ${unjudged} impossible${unjudged > 1 ? "s" : ""} à juger.`;
 }
 
 interface ModelWeek {

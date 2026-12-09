@@ -780,6 +780,19 @@ describe("les marges mesurées", () => {
     ]);
   });
 
+  it("retire une proposition en attente que le pire écart ne justifie plus", async () => {
+    // Une proposition de la règle d'avant 0018 (erreur quadratique), restée
+    // en attente.
+    await owner`
+      insert into meteo.marges_prevision (emplacement, valeur, nuits, ecart)
+      values ('Extérieur', 3.4, 14, 1.7)`;
+    // 2,5 − 0,5 de tolérance : la marge de départ, rien à proposer.
+    await nuitsFroides(Array.from({ length: 12 }, () => ({ exterieur: -2.5 })));
+
+    expect(await asWatch(proposeMargins)).toEqual([]);
+    expect(await propositions()).toEqual([]);
+  });
+
   it("mesure la véranda sur toute la chaîne, sans les nuits chauffées", async () => {
     await nuitsFroides([
       ...Array.from({ length: 11 }, (_, i) => ({

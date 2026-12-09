@@ -223,7 +223,7 @@ describe("weeklyReviewMail", () => {
     );
     expect(mail?.text).toContain("véranda chauffée, impossible de juger.");
     expect(mail?.text).toContain(
-      "- Alertes : 4 plantes en alerte, 2 justifiées.",
+      "- Alertes : 4 plantes en alerte, 2 justifiées, 2 impossibles à juger.",
     );
     expect(mail?.text).toContain("Véranda : aucune nuit à juger");
     expect(mail?.text).toContain(

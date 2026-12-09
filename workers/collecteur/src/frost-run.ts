@@ -41,6 +41,7 @@ import {
   weekAlerts,
   weekModelMinima,
   weekNights,
+  withdrawMarginProposal,
 } from "./frost-store";
 import {
   assessPlants,
@@ -309,12 +310,21 @@ function currentMargin(
  */
 export async function proposeMargins(sql: Sql): Promise<Mail[]> {
   const applied = await appliedMargins(sql);
-  const proposals = (await coldShortfalls(sql)).flatMap(stats => {
+  const evaluated = (await coldShortfalls(sql)).map(stats => {
     const current = currentMargin(stats.location, applied);
-    const proposed = proposeMargin(stats, current);
 
-    return proposed === null ? [] : [{ stats, current, proposed }];
+    return { stats, current, proposed: proposeMargin(stats, current) };
   });
+  const proposals = evaluated.flatMap(({ stats, current, proposed }) =>
+    proposed === null ? [] : [{ stats, current, proposed }],
+  );
+
+  // Ce que le pire écart ne justifie plus ne reste pas à appliquer.
+  await Promise.all(
+    evaluated
+      .filter(({ proposed }) => proposed === null)
+      .map(({ stats }) => withdrawMarginProposal(sql, stats.location)),
+  );
   const created = await Promise.all(
     proposals.map(({ stats, proposed }) =>
       recordMarginProposal(sql, {

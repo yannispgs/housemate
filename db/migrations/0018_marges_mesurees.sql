@@ -24,6 +24,9 @@ insert into meteo.emplacements_marge (emplacement, veranda)
 values ('Extérieur', false), ('Véranda', true);
 
 grant select on meteo.emplacements_marge to meteo_veille;
+-- Une proposition que le pire écart ne justifie plus est retirée, celle de la
+-- règle d'avant comprise. La veille ne retire que celles en attente (code).
+grant delete on meteo.marges_prevision to meteo_veille;
 
 -- Le pire écart dangereux sur les 60 dernières nuits froides (minimum
 -- extérieur mesuré à 5 °C ou moins) de chaque emplacement ; 0 si le réel n'a

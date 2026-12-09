@@ -384,6 +384,21 @@ export async function recordMarginProposal(
   return inserted.length > 0;
 }
 
+/**
+ * Retire la proposition en attente d'un emplacement que le pire écart ne
+ * justifie plus — une proposition de la règle d'avant 0018 comprise : sans
+ * cela, elle resterait à appliquer, avec un texte qui ne la décrit pas.
+ */
+export async function withdrawMarginProposal(
+  sql: Sql,
+  emplacement: MarginLocation,
+): Promise<void> {
+  await sql`
+    delete from meteo.marges_prevision
+    where appliquee_le is null and emplacement = ${emplacement}
+  `;
+}
+
 /** Les nuits du bilan de la semaine, `from` et `to` compris. */
 export async function weekNights(
   sql: Sql,
