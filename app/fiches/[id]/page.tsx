@@ -39,11 +39,12 @@ import {
   consommablesDeFiche,
   echeancesDeFiche,
   NATURE_LABELS,
+  occurrenceACocher,
   shortDate,
 } from "@/lib/data/views";
 import { toISO } from "@/lib/domain/plain-date";
 import { annuler, cocher } from "../../_actions/echeances";
-import { remplacer } from "../../_actions/entretien";
+import { intervenir, remplacer } from "../../_actions/entretien";
 
 export const metadata: Metadata = { title: "Fiche" };
 
@@ -96,6 +97,7 @@ export default async function Page({
   const jour = { iso: toISO(today), court: shortDate(today) };
   const actions = { cocher, annuler, remplacer };
   const echeances = echeancesDeFiche(rows, fiche.id, today);
+  const consommablesDuCarnet = consommables.filter(c => c.ficheId === fiche.id);
   const plante = fiche.nature === "plante";
   const sectionPlante = plantation(fiche.attributs);
   // Ceux d'une plante ont leur propre section, modifiable (§ 12.4).
@@ -202,6 +204,38 @@ export default async function Page({
           entrees={carnet.entrees}
           actions={actions}
           jour={jour}
+          intervention={{
+            ficheId: fiche.id,
+            // Un compteur au plan, un relevé, ou une entrée du carnet notée
+            // au compteur. Sans aucun des trois, la fiche n'a pas encore de
+            // compteur connu (la nature de la fiche le dira, #52).
+            auCompteur:
+              consommablesDuCarnet.some(
+                c => c.dureeKm !== null || c.releves.length > 0,
+              ) || carnet.entrees.some(e => e.compteur !== null),
+            consommables: consommablesDuCarnet.map(c => ({
+              id: c.id,
+              intitule: c.intitule,
+            })),
+            // Seules celles qui ont une occurrence à cocher, avec elle :
+            // l'enregistrement refuse si elle a changé entre-temps.
+            echeances: rows
+              .filter(r => carnet.echeances.includes(r.id))
+              .flatMap(r => {
+                const occurrence = occurrenceACocher(r, today);
+
+                return occurrence === null
+                  ? []
+                  : [
+                      {
+                        id: r.id,
+                        titre: r.titre,
+                        occurrence: toISO(occurrence),
+                      },
+                    ];
+              }),
+            noter: intervenir,
+          }}
         />
       )}
 

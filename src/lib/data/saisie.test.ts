@@ -4,12 +4,15 @@ import {
   CATEGORIES_DE_DEPART,
   categorieConnue,
   categoriesProposees,
+  champsIntervention,
   echeanceSaisie,
   emplacementConnu,
   emplacementsProposes,
   erreursDesRappels,
   ficheSaisie,
   garantieSaisie,
+  interventionSaisie,
+  interventionValide,
   lire,
   marqueConnue,
   marquesConnues,
@@ -867,5 +870,134 @@ describe("erreurs des rappels pendant la saisie", () => {
       "rappels.0": "Choisis au moins un canal : e-mail ou notification.",
     });
     expect(erreursDesRappels(formulaire, aujourdhui)).toEqual({});
+  });
+});
+
+describe("intervention du carnet (§ 5.3)", () => {
+  const FICHE = "6f1c2c9e-5a5b-4e3e-9d3c-2b1f0a9e8d7c";
+  const VIDANGE = "0b8a4c1e-2f3d-4a5b-8c6d-7e8f9a0b1c2d";
+  const base = {
+    ficheId: FICHE,
+    le: "2026-03-03",
+    compteur: "45000",
+    cout: "",
+    consommables: [VIDANGE],
+    echeances: [],
+    libres: [],
+  };
+
+  it("lit le compteur et le coût, facultatifs, à la française", () => {
+    expect(lire(interventionSaisie, base)).toEqual({
+      ok: true,
+      valeur: { ...base, compteur: 45_000, cout: null },
+    });
+    expect(
+      lire(interventionSaisie, { ...base, compteur: "", cout: "1 089,906" }),
+    ).toMatchObject({ ok: true, valeur: { compteur: null, cout: 1089.91 } });
+  });
+
+  it("nettoie les lignes libres et en refuse une vide", () => {
+    expect(
+      lire(interventionSaisie, {
+        ...base,
+        consommables: [],
+        libres: ["  Plaquettes AR "],
+      }),
+    ).toMatchObject({ ok: true, valeur: { libres: ["Plaquettes AR"] } });
+    expect(lire(interventionSaisie, { ...base, libres: ["  "] })).toMatchObject(
+      { ok: false },
+    );
+  });
+
+  it("refuse une intervention sans aucune ligne, ou un coût négatif", () => {
+    expect(
+      lire(interventionSaisie, { ...base, consommables: [] }),
+    ).toMatchObject({
+      ok: false,
+      erreurs: { lignes: "Coche ou ajoute au moins une ligne." },
+    });
+    expect(lire(interventionSaisie, { ...base, cout: "-5" })).toMatchObject({
+      ok: false,
+      erreurs: { cout: "Un montant positif est attendu." },
+    });
+    expect(
+      lire(interventionSaisie, { ...base, cout: "beaucoup" }),
+    ).toMatchObject({ ok: false, erreurs: { cout: expect.any(String) } });
+  });
+
+  it("⚠️ refuse une date dans le futur", () => {
+    const lue = lire(interventionSaisie, base);
+
+    expect(
+      lue.ok && interventionValide(lue.valeur, fromISO("2026-03-02")),
+    ).toBe("La date ne peut pas être dans le futur.");
+    expect(
+      lue.ok && interventionValide(lue.valeur, fromISO("2026-03-03")),
+    ).toBeNull();
+  });
+
+  it("⚠️ ne coche une échéance qu'à la date du jour", () => {
+    const lue = lire(interventionSaisie, {
+      ...base,
+      echeances: [{ id: FICHE, occurrence: "2026-03-03" }],
+    });
+
+    // Le 03/03 saisi le 10/03 : l'occurrence en cours serait validée à tort.
+    expect(
+      lue.ok && interventionValide(lue.valeur, fromISO("2026-03-10")),
+    ).toBe("Une échéance ne se coche ici qu'à la date du jour.");
+    expect(
+      lue.ok && interventionValide(lue.valeur, fromISO("2026-03-03")),
+    ).toBeNull();
+
+    // Sans échéance, une date passée reste possible.
+    const sansEcheance = lire(interventionSaisie, base);
+
+    expect(
+      sansEcheance.ok &&
+        interventionValide(sansEcheance.valeur, fromISO("2026-03-10")),
+    ).toBeNull();
+  });
+
+  describe("champsIntervention", () => {
+    const formulaire = {
+      ficheId: FICHE,
+      le: "2026-03-03",
+      aujourdhui: "2026-03-03",
+      compteur: "",
+      cout: "",
+      consommables: [],
+      proposees: [
+        { id: "e1", occurrence: "2026-03-01" },
+        { id: "e2", occurrence: "2026-04-01" },
+      ],
+      cochees: ["e2"],
+      libres: ["Plaquettes AR"],
+      libre: "",
+    };
+
+    it("envoie les échéances cochées avec l'occurrence affichée", () => {
+      expect(champsIntervention(formulaire).echeances).toEqual([
+        { id: "e2", occurrence: "2026-04-01" },
+      ]);
+    });
+
+    it("n'envoie aucune échéance à une autre date que le jour", () => {
+      expect(
+        champsIntervention({ ...formulaire, le: "2026-03-02" }).echeances,
+      ).toEqual([]);
+    });
+
+    it("compte une ligne tapée sans « Ajouter », une seule fois", () => {
+      expect(
+        champsIntervention({ ...formulaire, libre: "  Lavage " }).libres,
+      ).toEqual(["Plaquettes AR", "Lavage"]);
+      expect(
+        champsIntervention({ ...formulaire, libre: "Plaquettes AR" }).libres,
+      ).toEqual(["Plaquettes AR"]);
+      expect(champsIntervention({ ...formulaire, libre: " " }).libres).toEqual([
+        "Plaquettes AR",
+      ]);
+    });
   });
 });
