@@ -111,9 +111,12 @@ function intervention(i: Ligne, t: Instantane["tables"]): string[] {
     ...de(t.remplacements, "intervention_id", i.id).map(
       r => `  - remplacé : ${intitule(t.consommables, r.consommable_id)}`,
     ),
-    ...de(t.completions, "intervention_id", i.id).map(
-      c => `  - fait : ${titre(c.echeance_id)}`,
-    ),
+    // Une complétion annulée ou corrigée depuis n'est plus faite.
+    ...de(t.completions, "intervention_id", i.id)
+      .filter(
+        c => c.annulee !== true && !t.completions.some(v => v.corrige === c.id),
+      )
+      .map(c => `  - fait : ${titre(c.echeance_id)}`),
     ...de(t.lignes_libres, "intervention_id", i.id).map(
       l => `  - ${texte(l.libelle)}`,
     ),

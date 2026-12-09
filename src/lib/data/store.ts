@@ -918,15 +918,26 @@ export async function lirePieceJointe(
  * (l'historique survit à l'échéance), du plus récent au plus ancien.
  */
 export async function lireCarnet(tx: Tx, ficheId: string): Promise<Carnet> {
-  // Une échéance dérivée (expiration, fin de garantie) ou le rappel d'un
-  // anniversaire n'est pas de l'entretien : ni carnet, ni case à cocher.
+  // Une échéance dérivée (expiration, fin de garantie, y compris celles
+  // d'avant le 27/10/2026, sans source) ou le rappel d'un anniversaire n'est
+  // pas de l'entretien : ni carnet, ni case à cocher, ni ligne d'historique.
+  const entretienSeul = tx`
+    not coalesce(e.recurrence ? 'source', false)
+    and not (e.recurrence->>'kind' = 'derived'
+      and e.titre like 'Fin de garantie — %')
+    and not exists (
+      select from app.anniversaires a where a.echeance_id = e.id)`;
+  // Une intervention se lit par tout membre qui voit la fiche : elle ne
+  // regroupe pas une échéance cachée à l'un d'eux — privée ou masquée, sauf
+  // si la fiche l'est déjà de la même façon.
   const echeances = await tx<{ id: string; archivee: boolean }[]>`
     select e.id::text, e.archivee_le is not null as archivee
     from app.echeances e
-    where e.fiche_id = ${ficheId}
-      and not coalesce(e.recurrence ? 'source', false)
-      and not exists (
-        select from app.anniversaires a where a.echeance_id = e.id)`;
+    join app.fiches f on f.id = e.fiche_id
+    where e.fiche_id = ${ficheId} and ${entretienSeul}
+      and (not e.prive or f.prive)
+      and (e.masque_pour is null
+        or e.masque_pour is not distinct from f.masque_pour)`;
   const [{ entretien }] = (await tx`
     select exists (select from app.consommables where fiche_id = ${ficheId})
       or exists (select from app.interventions where fiche_id = ${ficheId})
@@ -948,7 +959,7 @@ export async function lireCarnet(tx: Tx, ficheId: string): Promise<Carnet> {
     from app.completions c
     join app.echeances e on e.id = c.echeance_id
     left join app.interventions i on i.id = c.intervention_id
-    where e.fiche_id = ${ficheId}
+    where e.fiche_id = ${ficheId} and ${entretienSeul}
       and not c.annulee
       and not exists (select from app.completions v where v.corrige = c.id)
     union all

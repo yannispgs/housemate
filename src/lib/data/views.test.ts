@@ -4,6 +4,7 @@ import {
   consommablesDeFiche,
   debutRecherche,
   type EcheanceRow,
+  echeancesACocher,
   echeancesDeFiche,
   homeDeadlines,
   iconFor,
@@ -416,6 +417,71 @@ describe("occurrenceACocher — le bouton « Fait »", () => {
     expect(
       occurrenceACocher(
         echeance({ completions: [{ occurrence: TODAY, faiteLe: TODAY }] }),
+        TODAY,
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("echeancesACocher — une intervention", () => {
+  const rows = [echeance({ id: "e1" }), echeance({ id: "e2" })];
+  const entretien = ["e1"];
+
+  it("coche chaque échéance à l'occurrence montrée", () => {
+    expect(
+      echeancesACocher(
+        rows,
+        entretien,
+        [{ id: "e1", occurrence: "2026-10-13" }],
+        TODAY,
+      ),
+    ).toEqual([{ id: "e1", occurrence: TODAY }]);
+    expect(echeancesACocher(rows, entretien, [], TODAY)).toEqual([]);
+  });
+
+  it("⚠️ refuse tout si une occurrence montrée n'est plus la bonne", () => {
+    // Cochée ailleurs entre-temps : la suivante ne se coche pas en silence.
+    expect(
+      echeancesACocher(
+        rows,
+        entretien,
+        [{ id: "e1", occurrence: "2026-10-06" }],
+        TODAY,
+      ),
+    ).toBeNull();
+    expect(
+      echeancesACocher(
+        [
+          echeance({
+            id: "e1",
+            completions: [{ occurrence: TODAY, faiteLe: TODAY }],
+          }),
+        ],
+        entretien,
+        [{ id: "e1", occurrence: "2026-10-13" }],
+        TODAY,
+      ),
+    ).toBeNull();
+  });
+
+  it("⚠️ refuse une échéance hors de l'entretien de la fiche, ou inconnue", () => {
+    // Dérivée, d'anniversaire, privée ou d'une autre fiche : pas dans la liste.
+    expect(
+      echeancesACocher(
+        rows,
+        entretien,
+        [
+          { id: "e1", occurrence: "2026-10-13" },
+          { id: "e2", occurrence: "2026-10-13" },
+        ],
+        TODAY,
+      ),
+    ).toBeNull();
+    expect(
+      echeancesACocher(
+        rows,
+        ["e3"],
+        [{ id: "e3", occurrence: "2026-10-13" }],
         TODAY,
       ),
     ).toBeNull();

@@ -413,6 +413,34 @@ export function occurrenceACocher(
     : s.occurrence.due;
 }
 
+/**
+ * Les échéances qu'une intervention coche, chacune à l'occurrence que le
+ * formulaire montrait (§ 5.3). `null` si l'une ne peut plus l'être : elle
+ * n'est pas de l'entretien de la fiche (`entretien`), ou son occurrence a
+ * changé — cochée ailleurs entre-temps. Mieux vaut ne rien enregistrer que
+ * cocher la suivante, qui décalerait toute la série.
+ */
+export function echeancesACocher(
+  rows: readonly EcheanceRow[],
+  entretien: readonly string[],
+  envoyees: readonly { id: string; occurrence: string }[],
+  today: PlainDate,
+): { id: string; occurrence: PlainDate }[] | null {
+  const retenues = envoyees.flatMap(({ id, occurrence: vue }) => {
+    const row = rows.find(r => r.id === id);
+    const occurrence =
+      row === undefined || !entretien.includes(id)
+        ? null
+        : occurrenceACocher(row, today);
+
+    return occurrence === null || toISO(occurrence) !== vue
+      ? []
+      : [{ id, occurrence }];
+  });
+
+  return retenues.length < envoyees.length ? null : retenues;
+}
+
 /* ------------------------------------------------------------------------ */
 /* Consommables du plan d'entretien (§ 5.3)                                 */
 /* ------------------------------------------------------------------------ */

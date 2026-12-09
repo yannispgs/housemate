@@ -1055,6 +1055,50 @@ describe("plan d'entretien (§ 5.3)", () => {
     ).rejects.toThrow(/check constraint/);
   });
 
+  it("⚠️ ne met au carnet ni une échéance cachée à un membre, ni une vieille fin de garantie", async () => {
+    const ficheId = await voiture(moi);
+    const [, garantie] = await commeMembre(sql(), moi.compte, async tx => {
+      const rows = await tx`
+          insert into app.echeances
+            (titre, recurrence, tenue, fiche_id, prive, masque_pour)
+          values
+            ('Surprise', ${tx.json({ kind: "once", on: "2026-10-20" })},
+              'souple', ${ficheId}, true, null),
+            -- Créée avant le 27/10/2026 : dérivée, mais sans source.
+            ('Fin de garantie — La voiture', ${tx.json({
+              kind: "derived",
+              sourceDate: "2025-03-12",
+              offset: { count: 2, unit: "year" },
+            })}, 'souple', ${ficheId}, false, null),
+            ('Cadeau', ${tx.json({ kind: "once", on: "2026-10-20" })},
+              'souple', ${ficheId}, false, ${conjoint.id})
+          returning id::text`;
+
+      return rows.map(r => r.id as string);
+    });
+
+    expect(
+      await commeMembre(sql(), moi.compte, tx => lireCarnet(tx, ficheId)),
+    ).toEqual({ entretien: false, echeances: [], entrees: [] });
+
+    // Faite : sa complétion ne rejoint pas l'historique non plus.
+    await commeMembre(sql(), moi.compte, tx =>
+      completer(
+        tx,
+        garantie as string,
+        fromISO("2026-10-13"),
+        fromISO("2026-10-13"),
+      ),
+    );
+
+    expect(
+      await commeMembre(sql(), moi.compte, tx => lireCarnet(tx, ficheId)),
+    ).toEqual({ entretien: false, echeances: [], entrees: [] });
+    expect(
+      await commeMembre(sql(), conjoint.compte, tx => lireCarnet(tx, ficheId)),
+    ).toEqual({ entretien: false, echeances: [], entrees: [] });
+  });
+
   it("tient le carnet : remplacements et échéances faites, du plus récent au plus ancien", async () => {
     const ficheId = await voiture(moi);
     const vide = await commeMembre(sql(), moi.compte, tx =>

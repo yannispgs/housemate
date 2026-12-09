@@ -17,8 +17,8 @@ import {
   remplacerConsommable,
 } from "@/lib/data/store";
 import { aujourdhuiAParis } from "@/lib/data/today";
-import { occurrenceACocher } from "@/lib/data/views";
-import { fromISO, type PlainDate, toISO } from "@/lib/domain/plain-date";
+import { echeancesACocher } from "@/lib/data/views";
+import { fromISO } from "@/lib/domain/plain-date";
 
 /**
  * « Fait » sur un consommable, une fois la date et le compteur confirmés
@@ -78,24 +78,15 @@ export async function intervenir(
   const { valeur } = saisie;
 
   const erreur = await enMonNom(async tx => {
-    const rows = await listerEcheances(tx);
     const { echeances: entretien } = await lireCarnet(tx, valeur.ficheId);
-    const echeances = valeur.echeances.flatMap(({ id, occurrence: vue }) => {
-      const row = rows.find(r => r.id === id);
-      const occurrence: PlainDate | null =
-        row === undefined || !entretien.includes(id)
-          ? null
-          : occurrenceACocher(row, today);
+    const echeances = echeancesACocher(
+      await listerEcheances(tx),
+      entretien,
+      valeur.echeances,
+      today,
+    );
 
-      return occurrence === null || toISO(occurrence) !== vue
-        ? []
-        : [{ id, occurrence }];
-    });
-
-    // Cochée par quelqu'un d'autre entre-temps, l'occurrence montrée n'est
-    // plus celle à cocher : ne rien enregistrer, plutôt que de cocher la
-    // suivante ou d'omettre une ligne.
-    if (echeances.length < valeur.echeances.length) {
+    if (echeances === null) {
       return "Une échéance cochée vient d'être faite. Recharge la page.";
     }
 
