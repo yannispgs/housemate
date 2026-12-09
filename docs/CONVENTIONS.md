@@ -303,8 +303,12 @@ separate so the fast one never needs a database:
   `vitest.integration.config.ts` (`tests/integration/**/*.test.ts`, serial). These
   assert the real security model: **RLS denies the `anon` role on every table**
   (OWASP **A01**), authenticated CRUD works, and two invariants of our own:
-  **fiches are never deletable, only archived** (no DELETE policy → a delete
-  affects zero rows and the row survives — _not_ an error, SPEC §4.5), and
+  **a fiche with data is never deletable, only archived** — only an empty
+  one can be deleted (migration 0020): every foreign key to `app.fiches` is
+  `NO ACTION`, so deleting a fiche that anything hangs from fails (23503)
+  and the row survives, even when that data is hidden from the caller
+  (SPEC §4.5). Keep any new key to `app.fiches` `NO ACTION`. Échéances are
+  never deletable at all (no DELETE policy → zero rows, _not_ an error). And
   **completions are append-only** — correcting one adds a version, it never
   overwrites (SPEC §3.3), which is also what makes offline sync trivial (§13).
 
@@ -435,6 +439,10 @@ server's.
   CI/CD, configuration). PR titles in English, descriptions end with a « Plan
   de test ». The **full e2e suite** now runs on every PR and gates merges
   (§11).
+- _2026-12-07_ — ⚠️ **An empty fiche can be deleted** (§11, owner decision):
+  one button on the fiche — « Supprimer » when nothing hangs from it,
+  « Archiver » otherwise. The foreign keys, not the app, decide what
+  « empty » means.
 - _2026-12-08_ — ⚠️ **The owner reviews CI/CD only** (§8): `CODEOWNERS`
   drops migrations, rights, auth and data access; Claude merges them once
   checked. Destructive migrations, production data deletion, secrets and the

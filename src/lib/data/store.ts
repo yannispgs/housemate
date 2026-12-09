@@ -122,6 +122,15 @@ export async function listerFiches(tx: Tx): Promise<FicheRow[]> {
     order by titre`) as unknown as FicheRow[];
 }
 
+/** Les fiches archivées : hors de la vue courante, encore consultables (§ 4.5). */
+export async function listerFichesArchivees(tx: Tx): Promise<FicheRow[]> {
+  return (await tx`
+    select id::text, nature, titre, categorie, attributs
+    from app.fiches
+    where archivee_le is not null
+    order by titre`) as unknown as FicheRow[];
+}
+
 interface EcheanceSql {
   id: string;
   titre: string;
@@ -201,7 +210,10 @@ export async function listerEcheances(tx: Tx): Promise<EcheanceRow[]> {
         where x.echeance_id = e.id) as notifier
     from app.echeances e
     left join app.fiches f on f.id = e.fiche_id
-    where e.archivee_le is null`) as unknown as EcheanceSql[];
+    -- Les échéances d'une fiche archivée s'arrêtent avec elle (§ 4.5), et
+    -- reprennent si on la restaure — même pour qui ne voit pas la fiche.
+    where e.archivee_le is null
+      and (e.fiche_id is null or not app.fiche_archivee(e.fiche_id))`) as unknown as EcheanceSql[];
 
   return rows.map(row => ({
     id: row.id,
@@ -406,6 +418,13 @@ export interface FicheDetail {
   readonly titre: string;
   readonly categorie: string | null;
   readonly attributs: readonly Attribut[];
+  /** Instant ISO de l'archivage, ou `null` pour une fiche active. */
+  readonly archiveeLe: string | null;
+  /**
+   * Rien ne s'y rattache, pas même une donnée qui m'est masquée (migration
+   * 0020) : elle se supprime ; sinon, elle s'archive.
+   */
+  readonly vide: boolean;
   readonly echeances: readonly {
     readonly id: string;
     readonly titre: string;
@@ -432,6 +451,60 @@ export async function renommerFiche(
     update app.fiches set titre = ${titre} where id = ${id} returning id`;
 
   return rows.length === 1;
+}
+
+/**
+ * Archiver une fiche visible (§ 4.5) : elle quitte la vue courante et ses
+ * échéances s'arrêtent. Rend `false` si elle est introuvable ou déjà
+ * archivée.
+ */
+export async function archiverFiche(tx: Tx, id: string): Promise<boolean> {
+  const rows = await tx`
+    update app.fiches set archivee_le = now()
+    where id = ${id} and archivee_le is null
+    returning id`;
+
+  return rows.length === 1;
+}
+
+/**
+ * Restaurer une fiche archivée : elle revient, ses échéances reprennent.
+ * Rend `false` si elle est introuvable ou n'est pas archivée.
+ */
+export async function restaurerFiche(tx: Tx, id: string): Promise<boolean> {
+  const rows = await tx`
+    update app.fiches set archivee_le = null
+    where id = ${id} and archivee_le is not null
+    returning id`;
+
+  return rows.length === 1;
+}
+
+/** Ce qu'est devenue une fiche qu'on a voulu supprimer. */
+export type Suppression = "supprimee" | "introuvable" | "a-des-donnees";
+
+/**
+ * Supprimer une fiche vide (décision du foyer, 07/12/2026). Une donnée qui
+ * s'y rattache, même invisible pour moi, fait refuser la base (clé
+ * étrangère, migration 0020) : la fiche survit, et la transaction aussi
+ * grâce au point de sauvegarde.
+ */
+export async function supprimerFiche(tx: Tx, id: string): Promise<Suppression> {
+  try {
+    const rows = await tx.savepoint(
+      sp => sp`delete from app.fiches where id = ${id} returning id`,
+    );
+
+    return rows.length === 1 ? "supprimee" : "introuvable";
+  } catch (error_) {
+    /* c8 ignore start -- défensif : seule la clé étrangère refuse ici. */
+    if ((error_ as { code?: string }).code !== "23503") {
+      throw error_;
+    }
+    /* c8 ignore stop */
+
+    return "a-des-donnees";
+  }
 }
 
 /**
@@ -861,8 +934,11 @@ export async function lireFiche(
   id: string,
 ): Promise<FicheDetail | null> {
   const [fiche] = await tx`
-    select id::text, nature, titre, categorie, attributs
-    from app.fiches where id = ${id}`;
+    select f.id::text, f.nature, f.titre, f.categorie, f.attributs,
+      f.archivee_le,
+      app.fiche_vide(f.id)
+        as vide
+    from app.fiches f where f.id = ${id}`;
 
   if (fiche === undefined) {
     return null;
@@ -884,6 +960,8 @@ export async function lireFiche(
     titre: fiche.titre,
     categorie: fiche.categorie,
     attributs: fiche.attributs,
+    archiveeLe: fiche.archivee_le?.toISOString() ?? null,
+    vide: fiche.vide,
     echeances: echeances.map(e => ({ id: e.id, titre: e.titre })),
     pieces: pieces.map(p => ({
       id: p.id,

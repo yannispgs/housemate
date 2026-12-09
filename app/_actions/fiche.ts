@@ -13,6 +13,7 @@ import {
 } from "@/lib/data/saisie";
 import { enMonNom } from "@/lib/data/server";
 import {
+  archiverFiche,
   deriver,
   listerEmplacements,
   listerMarques,
@@ -20,6 +21,8 @@ import {
   modifierPlante,
   natureDeFiche,
   renommerFiche,
+  restaurerFiche,
+  supprimerFiche,
 } from "@/lib/data/store";
 
 const INTROUVABLE = "Fiche introuvable.";
@@ -112,6 +115,61 @@ export async function situer(
 
   if (!fait) {
     return INTROUVABLE;
+  }
+
+  rafraichir(id.data);
+
+  return null;
+}
+
+/**
+ * Archiver une fiche qui a des données (§ 4.5) : elle quitte la vue
+ * courante, ses échéances s'arrêtent, rien n'est effacé.
+ */
+export async function archiver(ficheId: string): Promise<string | null> {
+  const id = z.uuid().safeParse(ficheId);
+
+  if (!id.success || !(await enMonNom(tx => archiverFiche(tx, id.data)))) {
+    return INTROUVABLE;
+  }
+
+  rafraichir(id.data);
+
+  return null;
+}
+
+/** Remettre une fiche archivée dans la vue courante. */
+export async function restaurer(ficheId: string): Promise<string | null> {
+  const id = z.uuid().safeParse(ficheId);
+
+  if (!id.success || !(await enMonNom(tx => restaurerFiche(tx, id.data)))) {
+    return INTROUVABLE;
+  }
+
+  rafraichir(id.data);
+
+  return null;
+}
+
+/**
+ * Supprimer une fiche vide (décision du foyer, 07/12/2026). Une fiche qui a
+ * des données ne se supprime pas : on propose de l'archiver.
+ */
+export async function supprimer(ficheId: string): Promise<string | null> {
+  const id = z.uuid().safeParse(ficheId);
+
+  if (!id.success) {
+    return INTROUVABLE;
+  }
+
+  const issue = await enMonNom(tx => supprimerFiche(tx, id.data));
+
+  if (issue === "introuvable") {
+    return INTROUVABLE;
+  }
+
+  if (issue === "a-des-donnees") {
+    return "Cette fiche a des données : elle ne peut plus être supprimée, archive-la.";
   }
 
   rafraichir(id.data);

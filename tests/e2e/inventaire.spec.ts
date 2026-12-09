@@ -34,4 +34,25 @@ test.describe("inventaire", () => {
     ).toBeVisible();
     await expect(page.getByRole("button", { name: "Plantes" })).toHaveCount(0);
   });
+
+  test("cache les fiches archivées, que le menu « Actives » montre à part", async ({
+    page,
+  }) => {
+    await page.goto("/inventaire");
+    const archivee = page.getByText("Tondeuse thermique", { exact: true });
+    const voiture = page.getByText("Voiture", { exact: true });
+
+    await expect(voiture).toBeVisible();
+    await expect(archivee).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Actives", exact: true }).click();
+    await page.getByRole("menuitemradio", { name: "Archivées (1)" }).click();
+    await expect(archivee).toBeVisible();
+    await expect(voiture).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Archivées", exact: true }).click();
+    await page.getByRole("menuitemradio", { name: "Actives" }).click();
+    await expect(voiture).toBeVisible();
+    await expect(archivee).toHaveCount(0);
+  });
 });
