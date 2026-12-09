@@ -737,6 +737,76 @@ describe("supprimer ou archiver une fiche (§ 4.5)", () => {
       [],
     );
   });
+  it("⚠️ arrête les échéances d'une fiche archivée, même pour qui ne la voit pas", async () => {
+    const id = await commeMembre(sql(), moi.compte, async tx => {
+      const [row] = await tx`
+        insert into app.fiches (nature, titre, prive)
+        values ('lieu', 'Mon atelier', true) returning id::text`;
+
+      return row?.id as string;
+    });
+    await echeanceDe(moi, { titre: "Huiler l'établi", fiche: id });
+    const titres = async (m: Membre) =>
+      (await commeMembre(sql(), m.compte, listerEcheances)).map(e => e.titre);
+
+    expect(await titres(conjoint)).toContain("Huiler l'établi");
+
+    await commeMembre(sql(), moi.compte, tx => archiverFiche(tx, id));
+
+    expect(await titres(conjoint)).not.toContain("Huiler l'établi");
+    // Rien n'est dit de l'archivage d'une fiche d'un autre foyer.
+    expect(
+      await commeMembre(
+        sql(),
+        voisin.compte,
+        tx => tx`select app.fiche_archivee(${id}) as archivee`,
+      ),
+    ).toEqual([{ archivee: false }]);
+  });
+
+  it("compte une intervention, et le choix d'anniversaire d'un autre membre, comme des données", async () => {
+    const atelier = await nouvelle(moi, "L'atelier");
+    await commeMembre(sql(), moi.compte, tx =>
+      noterIntervention(tx, {
+        ficheId: atelier,
+        le: fromISO("2026-03-03"),
+        compteur: null,
+        cout: null,
+        consommables: [],
+        echeances: [],
+        libres: ["Lavage"],
+      }),
+    );
+    const mamie = await commeMembre(sql(), moi.compte, async tx => {
+      const id = await creerFiche(tx, {
+        nature: "personne",
+        titre: "Mamie",
+        categorie: null,
+        attributs: [
+          {
+            libelle: "Date de naissance",
+            type: "jour",
+            valeur: { jour: 12, mois: 3, annee: 1958 },
+          },
+        ],
+      });
+      await deriver(tx, id);
+
+      return id;
+    });
+    await commeMembre(sql(), conjoint.compte, tx =>
+      choisirAnniversaire(tx, mamie, "cadeau"),
+    );
+
+    for (const id of [atelier, mamie]) {
+      expect(
+        await commeMembre(sql(), moi.compte, tx => lireFiche(tx, id)),
+      ).toMatchObject({ vide: false });
+      expect(
+        await commeMembre(sql(), moi.compte, tx => supprimerFiche(tx, id)),
+      ).toBe("a-des-donnees");
+    }
+  });
 });
 
 describe("pièces jointes", () => {

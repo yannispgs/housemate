@@ -139,7 +139,9 @@ export default async function Page({
         />
       )}
 
-      {fiche.nature === "personne" && (
+      {/* Archivée, ses rappels sont arrêtés : en régler un ne servirait à
+          rien, et le laisserait croire. */}
+      {fiche.nature === "personne" && fiche.archiveeLe === null && (
         <AnniversaireFiche
           ficheId={fiche.id}
           niveau={anniversaire}

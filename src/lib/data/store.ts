@@ -211,8 +211,9 @@ export async function listerEcheances(tx: Tx): Promise<EcheanceRow[]> {
     from app.echeances e
     left join app.fiches f on f.id = e.fiche_id
     -- Les échéances d'une fiche archivée s'arrêtent avec elle (§ 4.5), et
-    -- reprennent si on la restaure.
-    where e.archivee_le is null and f.archivee_le is null`) as unknown as EcheanceSql[];
+    -- reprennent si on la restaure — même pour qui ne voit pas la fiche.
+    where e.archivee_le is null
+      and (e.fiche_id is null or not app.fiche_archivee(e.fiche_id))`) as unknown as EcheanceSql[];
 
   return rows.map(row => ({
     id: row.id,

@@ -66,3 +66,21 @@ create function app.fiche_vide(fiche uuid) returns boolean
 
 revoke execute on function app.fiche_vide(uuid) from public;
 grant execute on function app.fiche_vide(uuid) to authenticated;
+
+-- Une fiche archivée arrête ses échéances (§ 4.5) pour tout le foyer, y
+-- compris pour un membre qui ne la voit pas (privée, masquée) mais voit
+-- l'une de ses échéances : lue sous la RLS, la fiche lui paraîtrait absente,
+-- donc pas archivée. Cette fonction lit l'archivage sans la RLS, mais ne
+-- rend qu'un booléen, et seulement pour une fiche du foyer.
+create function app.fiche_archivee(fiche uuid) returns boolean
+  language sql stable security definer set search_path = ''
+  as $$
+    select exists (
+      select from app.fiches f
+      where f.id = fiche
+        and f.foyer_id = app.foyer_courant()
+        and f.archivee_le is not null)
+  $$;
+
+revoke execute on function app.fiche_archivee(uuid) from public;
+grant execute on function app.fiche_archivee(uuid) to authenticated;
