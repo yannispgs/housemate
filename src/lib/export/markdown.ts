@@ -92,6 +92,34 @@ function consommable(c: Ligne, remplacements: readonly Ligne[]): string[] {
   ];
 }
 
+/** Une intervention du carnet : ce qui a été fait ce jour-là, et son coût. */
+function intervention(i: Ligne, t: Instantane["tables"]): string[] {
+  const entete = [
+    texte(i.fait_le),
+    ...(i.compteur === null || i.compteur === undefined
+      ? []
+      : [`${texte(i.compteur)} au compteur`]),
+    ...(i.cout === null || i.cout === undefined ? [] : [`${texte(i.cout)} €`]),
+  ].join(" · ");
+  const intitule = (lignes: readonly Ligne[], id: Json | undefined) =>
+    texte(lignes.find(l => l.id === id)?.intitule);
+  const titre = (id: Json | undefined) =>
+    texte(t.echeances.find(e => e.id === id)?.titre);
+
+  return [
+    `- ${entete}`,
+    ...de(t.remplacements, "intervention_id", i.id).map(
+      r => `  - remplacé : ${intitule(t.consommables, r.consommable_id)}`,
+    ),
+    ...de(t.completions, "intervention_id", i.id).map(
+      c => `  - fait : ${titre(c.echeance_id)}`,
+    ),
+    ...de(t.lignes_libres, "intervention_id", i.id).map(
+      l => `  - ${texte(l.libelle)}`,
+    ),
+  ];
+}
+
 function section(titre: string, lignes: readonly string[]): string[] {
   return lignes.length === 0 ? [] : ["", titre, "", ...lignes];
 }
@@ -124,6 +152,13 @@ function fiche(f: Ligne, t: Instantane["tables"]): string[] {
       de(t.consommables, "fiche_id", f.id).flatMap(c =>
         consommable(c, t.remplacements),
       ),
+    ),
+    ...section(
+      "### Interventions",
+      de(t.interventions, "fiche_id", f.id)
+        .slice()
+        .sort((a, b) => texte(a.fait_le).localeCompare(texte(b.fait_le)))
+        .flatMap(i => intervention(i, t)),
     ),
     ...section(
       "### Relevés",

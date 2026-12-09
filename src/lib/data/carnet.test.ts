@@ -78,9 +78,17 @@ describe("interventionsDuCarnet", () => {
         compteur: 45_000,
         cout: 320,
         lignes: [
-          { genre: "remplacement", libelle: "Vidange" },
-          { genre: "echeance", libelle: "Révision" },
-          { genre: "libre", libelle: "Plaquettes AR" },
+          {
+            genre: "remplacement",
+            libelle: "Vidange",
+            cle: "remplacement Vidange",
+          },
+          { genre: "echeance", libelle: "Révision", cle: "echeance Révision" },
+          {
+            genre: "libre",
+            libelle: "Plaquettes AR",
+            cle: "libre Plaquettes AR",
+          },
         ],
       },
       {
@@ -88,15 +96,40 @@ describe("interventionsDuCarnet", () => {
         le: "2026-03-03",
         compteur: null,
         cout: null,
-        lignes: [{ genre: "remplacement", libelle: "Essuie-glaces" }],
+        lignes: [
+          {
+            genre: "remplacement",
+            libelle: "Essuie-glaces",
+            cle: "remplacement Essuie-glaces",
+          },
+        ],
       },
       {
         cle: "seule-4",
         le: "2025-05-01",
         compteur: null,
         cout: null,
-        lignes: [{ genre: "remplacement", libelle: "Pneus" }],
+        lignes: [
+          {
+            genre: "remplacement",
+            libelle: "Pneus",
+            cle: "remplacement Pneus",
+          },
+        ],
       },
+    ]);
+  });
+
+  it("distingue deux lignes de même intitulé dans une intervention", () => {
+    const garage = { le: "2026-03-03", intervention: "i1" };
+    const [seule] = interventionsDuCarnet([
+      entree({ ...garage, libelle: "Ampoule" }),
+      entree({ ...garage, libelle: "Ampoule" }),
+    ]);
+
+    expect(seule?.lignes.map(l => l.cle)).toEqual([
+      "remplacement Ampoule",
+      "remplacement Ampoule 2",
     ]);
   });
 });

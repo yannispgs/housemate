@@ -1092,11 +1092,12 @@ describe("plan d'entretien (§ 5.3)", () => {
     // Archivée : son historique reste au carnet.
     await owner`update app.echeances set archivee_le = now() where id = ${revision}`;
 
-    expect(vide).toEqual({ entretien: false, entrees: [] });
+    expect(vide).toEqual({ entretien: false, echeances: [], entrees: [] });
     expect(
       await commeMembre(sql(), conjoint.compte, tx => lireCarnet(tx, ficheId)),
     ).toEqual({
       entretien: true,
+      echeances: [ct],
       entrees: [
         {
           genre: "remplacement",
@@ -1129,7 +1130,7 @@ describe("plan d'entretien (§ 5.3)", () => {
     });
     expect(
       await commeMembre(sql(), voisin.compte, tx => lireCarnet(tx, ficheId)),
-    ).toEqual({ entretien: false, entrees: [] });
+    ).toEqual({ entretien: false, echeances: [], entrees: [] });
   });
 
   it("⚠️ note une intervention d'un coup : remplacements, échéance, lignes libres, relevé", async () => {
@@ -1187,7 +1188,7 @@ describe("plan d'entretien (§ 5.3)", () => {
     // Un autre foyer n'en voit rien.
     expect(
       await commeMembre(sql(), voisin.compte, tx => lireCarnet(tx, ficheId)),
-    ).toEqual({ entretien: false, entrees: [] });
+    ).toEqual({ entretien: false, echeances: [], entrees: [] });
   });
 
   it("une intervention sans compteur ni coût ne note aucun relevé", async () => {
@@ -1622,6 +1623,10 @@ describe("infos de base (§ 4.1)", () => {
         importance: "important",
       }),
     ]);
+    // Un renouvellement n'est pas de l'entretien : pas de carnet.
+    expect(
+      await commeMembre(sql(), moi.compte, tx => lireCarnet(tx, passeport)),
+    ).toEqual({ entretien: false, echeances: [], entrees: [] });
   });
 
   it("n'ajoute pas de renouvellement à un document qui en a un saisi à la main", async () => {
@@ -1726,6 +1731,12 @@ describe("anniversaires, par membre (§ 4.1)", () => {
     await commeMembre(sql(), moi.compte, async tx => {
       expect(await choisirAnniversaire(tx, mamie, "cadeau")).toBe("fait");
       expect(await lireAnniversaire(tx, mamie)).toBe("cadeau");
+      // Un rappel d'anniversaire n'est pas de l'entretien : pas de carnet.
+      expect(await lireCarnet(tx, mamie)).toEqual({
+        entretien: false,
+        echeances: [],
+        entrees: [],
+      });
     });
     await commeMembre(sql(), conjoint.compte, async tx => {
       expect(await lireAnniversaire(tx, mamie)).toBeNull();

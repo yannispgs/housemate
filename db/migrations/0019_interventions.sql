@@ -7,9 +7,6 @@
 -- avec un coût pour le tout. Les remplacements et complétions gardent leur
 -- table : ils y gagnent seulement le lien vers leur intervention, et tout ce
 -- qui les lit déjà (échéances, résumés, graphique) n'a rien à changer.
---
--- Numérotée 0019 : 0014 à 0018 sont prises par des PR ouvertes. Le runner
--- applique les fichiers non appliqués dans l'ordre, un trou ne gêne pas.
 
 create table app.interventions (
   id uuid primary key default gen_random_uuid(),

@@ -4,6 +4,7 @@ import {
   CATEGORIES_DE_DEPART,
   categorieConnue,
   categoriesProposees,
+  champsIntervention,
   echeanceSaisie,
   emplacementConnu,
   emplacementsProposes,
@@ -936,7 +937,10 @@ describe("intervention du carnet (§ 5.3)", () => {
   });
 
   it("⚠️ ne coche une échéance qu'à la date du jour", () => {
-    const lue = lire(interventionSaisie, { ...base, echeances: [FICHE] });
+    const lue = lire(interventionSaisie, {
+      ...base,
+      echeances: [{ id: FICHE, occurrence: "2026-03-03" }],
+    });
 
     // Le 03/03 saisi le 10/03 : l'occurrence en cours serait validée à tort.
     expect(
@@ -953,5 +957,47 @@ describe("intervention du carnet (§ 5.3)", () => {
       sansEcheance.ok &&
         interventionValide(sansEcheance.valeur, fromISO("2026-03-10")),
     ).toBeNull();
+  });
+
+  describe("champsIntervention", () => {
+    const formulaire = {
+      ficheId: FICHE,
+      le: "2026-03-03",
+      aujourdhui: "2026-03-03",
+      compteur: "",
+      cout: "",
+      consommables: [],
+      proposees: [
+        { id: "e1", occurrence: "2026-03-01" },
+        { id: "e2", occurrence: "2026-04-01" },
+      ],
+      cochees: ["e2"],
+      libres: ["Plaquettes AR"],
+      libre: "",
+    };
+
+    it("envoie les échéances cochées avec l'occurrence affichée", () => {
+      expect(champsIntervention(formulaire).echeances).toEqual([
+        { id: "e2", occurrence: "2026-04-01" },
+      ]);
+    });
+
+    it("n'envoie aucune échéance à une autre date que le jour", () => {
+      expect(
+        champsIntervention({ ...formulaire, le: "2026-03-02" }).echeances,
+      ).toEqual([]);
+    });
+
+    it("compte une ligne tapée sans « Ajouter », une seule fois", () => {
+      expect(
+        champsIntervention({ ...formulaire, libre: "  Lavage " }).libres,
+      ).toEqual(["Plaquettes AR", "Lavage"]);
+      expect(
+        champsIntervention({ ...formulaire, libre: "Plaquettes AR" }).libres,
+      ).toEqual(["Plaquettes AR"]);
+      expect(champsIntervention({ ...formulaire, libre: " " }).libres).toEqual([
+        "Plaquettes AR",
+      ]);
+    });
   });
 });

@@ -918,9 +918,19 @@ export async function lirePieceJointe(
  * (l'historique survit à l'échéance), du plus récent au plus ancien.
  */
 export async function lireCarnet(tx: Tx, ficheId: string): Promise<Carnet> {
+  // Une échéance dérivée (expiration, fin de garantie) ou le rappel d'un
+  // anniversaire n'est pas de l'entretien : ni carnet, ni case à cocher.
+  const echeances = await tx<{ id: string; archivee: boolean }[]>`
+    select e.id::text, e.archivee_le is not null as archivee
+    from app.echeances e
+    where e.fiche_id = ${ficheId}
+      and not coalesce(e.recurrence ? 'source', false)
+      and not exists (
+        select from app.anniversaires a where a.echeance_id = e.id)`;
   const [{ entretien }] = (await tx`
     select exists (select from app.consommables where fiche_id = ${ficheId})
-      or exists (select from app.echeances where fiche_id = ${ficheId})
+      or exists (select from app.interventions where fiche_id = ${ficheId})
+      or ${echeances.length > 0}
       as entretien`) as unknown as [{ entretien: boolean }];
   // Une ligne d'une intervention prend sa date et son compteur : c'est ce
   // qui les regroupe, au carnet comme sur le graphique.
@@ -950,7 +960,11 @@ export async function lireCarnet(tx: Tx, ficheId: string): Promise<Carnet> {
     order by le desc, compteur desc nulls last, intervention nulls last,
       genre desc, libelle`;
 
-  return { entretien, entrees: entrees.map(entree => ({ ...entree })) };
+  return {
+    entretien,
+    echeances: echeances.filter(e => !e.archivee).map(e => e.id),
+    entrees: entrees.map(entree => ({ ...entree })),
+  };
 }
 
 /** Une intervention à enregistrer (§ 5.3, carnet d'entretien). */

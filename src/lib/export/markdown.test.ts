@@ -70,6 +70,7 @@ describe("enMarkdown", () => {
             echeance_id: "e1",
             faite_le: "2024-02-27",
             occurrence: "2024-03-01",
+            intervention_id: "i1",
             annulee: false,
             note: "OK sans contre-visite",
           },
@@ -98,6 +99,7 @@ describe("enMarkdown", () => {
             consommable_id: "k1",
             fait_le: "2026-01-10",
             compteur: 61000,
+            intervention_id: "i2",
           },
           {
             id: "r1",
@@ -105,6 +107,25 @@ describe("enMarkdown", () => {
             fait_le: "2025-01-12",
             compteur: null,
           },
+        ],
+        interventions: [
+          {
+            id: "i2",
+            fiche_id: "f1",
+            fait_le: "2026-01-10",
+            compteur: 61000,
+            cout: 320.5,
+          },
+          {
+            id: "i1",
+            fiche_id: "f1",
+            fait_le: "2024-02-27",
+            compteur: null,
+            cout: null,
+          },
+        ],
+        lignes_libres: [
+          { id: "l1", intervention_id: "i2", libelle: "Plaquettes AR" },
         ],
         releves: [
           {
@@ -130,7 +151,7 @@ describe("enMarkdown", () => {
       [
         "# Export HouseMate du 2026-10-22",
         "",
-        "Format housemate-export 2. La référence est `export.json` ; ce fichier n'en est qu'une lecture.",
+        "Format housemate-export 3. La référence est `export.json` ; ce fichier n'en est qu'une lecture.",
         "",
         "## Voiture",
         "",
@@ -161,6 +182,14 @@ describe("enMarkdown", () => {
         "  - remplacé le 2025-01-12",
         "  - remplacé le 2026-01-10 à 61000",
         "- **Essuie-glaces** — tous les 6 month",
+        "",
+        "### Interventions",
+        "",
+        "- 2024-02-27",
+        "  - fait : Contrôle technique",
+        "- 2026-01-10 · 61000 au compteur · 320.5 €",
+        "  - remplacé : Vidange",
+        "  - Plaquettes AR",
         "",
         "### Relevés",
         "",

@@ -769,7 +769,13 @@ export const interventionSaisie = z
         .nullable(),
     ),
     consommables: z.array(z.uuid({ error: "Consommable inconnu." })),
-    echeances: z.array(z.uuid({ error: "Échéance inconnue." })),
+    // Chacune avec l'occurrence que le formulaire montrait.
+    echeances: z.array(
+      z.object({
+        id: z.uuid({ error: "Échéance inconnue." }),
+        occurrence: dateIso,
+      }),
+    ),
     libres: z.array(
       z
         .string()
@@ -790,11 +796,57 @@ export interface ChampsIntervention {
   readonly compteur: string;
   readonly cout: string;
   readonly consommables: readonly string[];
-  readonly echeances: readonly string[];
+  readonly echeances: readonly { id: string; occurrence: string }[];
   readonly libres: readonly string[];
 }
 
 export type InterventionSaisie = z.infer<typeof interventionSaisie>;
+
+/** L'état du formulaire « Noter une intervention », tel qu'à l'envoi. */
+export interface FormulaireIntervention {
+  readonly ficheId: string;
+  readonly le: string;
+  /** Le jour à Paris quand le formulaire s'est ouvert, AAAA-MM-JJ. */
+  readonly aujourdhui: string;
+  readonly compteur: string;
+  readonly cout: string;
+  readonly consommables: readonly string[];
+  /** Les échéances proposées, avec l'occurrence affichée. */
+  readonly proposees: readonly { id: string; occurrence: string }[];
+  readonly cochees: readonly string[];
+  readonly libres: readonly string[];
+  /** La ligne libre en cours de saisie, pas encore ajoutée. */
+  readonly libre: string;
+}
+
+/**
+ * Ce que le formulaire envoie. Une échéance ne part qu'à la date du jour
+ * (`interventionValide`), avec l'occurrence affichée ; une ligne tapée sans
+ * « Ajouter » compte aussi, une fois.
+ */
+export function champsIntervention(
+  f: FormulaireIntervention,
+): ChampsIntervention {
+  const ligne = f.libre.trim();
+
+  return {
+    ficheId: f.ficheId,
+    le: f.le,
+    compteur: f.compteur,
+    cout: f.cout,
+    consommables: f.consommables,
+    echeances:
+      f.le === f.aujourdhui
+        ? f.proposees
+            .filter(e => f.cochees.includes(e.id))
+            .map(e => ({ id: e.id, occurrence: e.occurrence }))
+        : [],
+    libres:
+      ligne === "" || f.libres.includes(ligne)
+        ? f.libres
+        : [...f.libres, ligne],
+  };
+}
 
 /**
  * Ce qui ne va pas dans une intervention, au regard du jour ; `null` si elle

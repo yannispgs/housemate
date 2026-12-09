@@ -217,14 +217,23 @@ export default async function Page({
               id: c.id,
               intitule: c.intitule,
             })),
-            // Seules celles qui ont une occurrence à cocher.
+            // Seules celles qui ont une occurrence à cocher, avec elle :
+            // l'enregistrement refuse si elle a changé entre-temps.
             echeances: rows
-              .filter(
-                r =>
-                  r.ficheId === fiche.id &&
-                  occurrenceACocher(r, today) !== null,
-              )
-              .map(r => ({ id: r.id, titre: r.titre })),
+              .filter(r => carnet.echeances.includes(r.id))
+              .flatMap(r => {
+                const occurrence = occurrenceACocher(r, today);
+
+                return occurrence === null
+                  ? []
+                  : [
+                      {
+                        id: r.id,
+                        titre: r.titre,
+                        occurrence: toISO(occurrence),
+                      },
+                    ];
+              }),
             noter: intervenir,
           }}
         />

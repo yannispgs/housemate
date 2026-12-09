@@ -115,10 +115,7 @@ function Historique({
                 {enteteEntree(intervention)}
               </span>
               {intervention.lignes.map(ligne => (
-                <span
-                  key={`${ligne.genre} ${ligne.libelle}`}
-                  className="text-[15px] text-ink"
-                >
+                <span key={ligne.cle} className="text-[15px] text-ink">
                   {ligne.libelle}
                 </span>
               ))}
@@ -178,7 +175,7 @@ export function CarnetEntretien({
         </ul>
       )}
       {rendu}
-      <NoterIntervention options={intervention} aujourdhui={jour.iso} />
+      <NoterIntervention options={intervention} />
       {interventions.length > 0 && <Historique interventions={interventions} />}
     </Panel>
   );

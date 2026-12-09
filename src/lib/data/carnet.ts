@@ -21,8 +21,13 @@ export interface EntreeCarnet {
 }
 
 export interface Carnet {
-  /** Vrai si la fiche a un entretien : un plan, ou des échéances liées. */
+  /**
+   * Vrai si la fiche a un entretien : un plan, des échéances d'entretien
+   * liées, ou déjà une intervention.
+   */
   readonly entretien: boolean;
+  /** Ses échéances d'entretien en cours : celles qu'une intervention coche. */
+  readonly echeances: readonly string[];
   readonly entrees: readonly EntreeCarnet[];
 }
 
@@ -76,7 +81,13 @@ export interface InterventionCarnet {
   readonly le: string;
   readonly compteur: number | null;
   readonly cout: number | null;
-  readonly lignes: readonly Pick<EntreeCarnet, "genre" | "libelle">[];
+  readonly lignes: readonly LigneIntervention[];
+}
+
+export interface LigneIntervention
+  extends Pick<EntreeCarnet, "genre" | "libelle"> {
+  /** Unique dans son intervention, même si deux lignes s'intitulent pareil. */
+  readonly cle: string;
 }
 
 /**
@@ -91,6 +102,10 @@ export function interventionsDuCarnet(
   entrees.forEach((entree, index) => {
     const cle = entree.intervention ?? `seule-${index}`;
     const groupe = groupes.get(cle);
+    const base = `${entree.genre} ${entree.libelle}`;
+    const memes = (groupe?.lignes ?? []).filter(
+      l => `${l.genre} ${l.libelle}` === base,
+    ).length;
 
     groupes.set(cle, {
       cle,
@@ -99,7 +114,11 @@ export function interventionsDuCarnet(
       cout: entree.cout,
       lignes: [
         ...(groupe?.lignes ?? []),
-        { genre: entree.genre, libelle: entree.libelle },
+        {
+          genre: entree.genre,
+          libelle: entree.libelle,
+          cle: memes === 0 ? base : `${base} ${memes + 1}`,
+        },
       ],
     });
   });

@@ -6,7 +6,7 @@ import {
   lireTables,
   noterPassage,
 } from "@/lib/export/export-store";
-import { TABLES } from "@/lib/export/instantane";
+import { HORS_EXPORT, TABLES } from "@/lib/export/instantane";
 import { DIRECT_URL } from "./env";
 
 /**
@@ -46,6 +46,18 @@ describe("lireTables", () => {
       foyer_id: foyer?.id,
     });
     expect(typeof lue?.cree_le).toBe("string");
+  });
+});
+
+describe("TABLES", () => {
+  it("couvre chaque table du foyer, ou l'écarte exprès", async () => {
+    const tables = await owner<{ nom: string }[]>`
+      select table_name as nom from information_schema.tables
+      where table_schema = 'app' and table_type = 'BASE TABLE'`;
+
+    expect(tables.map(t => t.nom).sort()).toEqual(
+      [...TABLES, ...HORS_EXPORT].sort(),
+    );
   });
 });
 

@@ -10,7 +10,9 @@
  * ⚠️ Provisoire : pas encore dessiné dans Claude Design (a-dessiner.md).
  */
 import { useState } from "react";
-import type { ChampsIntervention } from "@/lib/data/saisie";
+import { type ChampsIntervention, champsIntervention } from "@/lib/data/saisie";
+import { aujourdhuiAParis } from "@/lib/data/today";
+import { toISO } from "@/lib/domain/plain-date";
 import { BOUTON, BOUTON_SECONDAIRE, CHAMP, Champ } from "./forms/Champ";
 import { Modale } from "./Modale";
 
@@ -20,8 +22,12 @@ export interface OptionsIntervention {
   /** La fiche a un compteur : le kilométrage est demandé. */
   readonly auCompteur: boolean;
   readonly consommables: readonly { id: string; intitule: string }[];
-  /** Les échéances liées qui ont une occurrence à cocher. */
-  readonly echeances: readonly { id: string; titre: string }[];
+  /** Les échéances liées qui ont une occurrence à cocher (AAAA-MM-JJ). */
+  readonly echeances: readonly {
+    id: string;
+    titre: string;
+    occurrence: string;
+  }[];
   readonly noter: (champs: ChampsIntervention) => Promise<string | null>;
 }
 
@@ -62,13 +68,15 @@ function basculerDans(liste: readonly string[], id: string): readonly string[] {
 
 function Formulaire({
   options,
-  aujourdhui,
   fermer,
 }: Readonly<{
   options: OptionsIntervention;
-  aujourdhui: string;
   fermer: () => void;
 }>) {
+  // Le jour à l'ouverture, pas celui du rendu de la page : une PWA restée
+  // ouverte la nuit garderait la veille. Le formulaire ne s'affiche qu'au
+  // clic, côté client : pas d'écart d'hydratation.
+  const [aujourdhui] = useState(() => toISO(aujourdhuiAParis()));
   const [le, setLe] = useState(aujourdhui);
   const [compteur, setCompteur] = useState("");
   const [cout, setCout] = useState("");
@@ -95,19 +103,20 @@ function Formulaire({
     setEnvoi(true);
     setErreur(null);
     options
-      .noter({
-        ficheId: options.ficheId,
-        le,
-        compteur,
-        cout,
-        consommables,
-        echeances: echeancesOuvertes ? echeances : [],
-        // Une ligne tapée sans « Ajouter » compte aussi.
-        libres:
-          libre.trim() === "" || libres.includes(libre.trim())
-            ? libres
-            : [...libres, libre.trim()],
-      })
+      .noter(
+        champsIntervention({
+          ficheId: options.ficheId,
+          le,
+          aujourdhui,
+          compteur,
+          cout,
+          consommables,
+          proposees: options.echeances,
+          cochees: echeances,
+          libres,
+          libre,
+        }),
+      )
       .then(message => {
         if (message === null) {
           fermer();
@@ -187,6 +196,7 @@ function Formulaire({
             <button
               type="button"
               onClick={() => setLibres(libres.filter(l => l !== ligne))}
+              aria-label={`Retirer : ${ligne}`}
               className="min-h-11 cursor-pointer border-0 bg-transparent p-0 text-[13.5px] text-ink underline"
             >
               Retirer
@@ -264,11 +274,8 @@ function Formulaire({
 
 export function NoterIntervention({
   options,
-  aujourdhui,
 }: Readonly<{
   options: OptionsIntervention;
-  /** AAAA-MM-JJ, à Paris. */
-  aujourdhui: string;
 }>) {
   const [ouvert, setOuvert] = useState(false);
 
@@ -288,13 +295,7 @@ export function NoterIntervention({
           onClose={() => setOuvert(false)}
           className="w-[min(100%-32px,460px)]"
         >
-          {fermer => (
-            <Formulaire
-              options={options}
-              aujourdhui={aujourdhui}
-              fermer={fermer}
-            />
-          )}
+          {fermer => <Formulaire options={options} fermer={fermer} />}
         </Modale>
       )}
     </>
