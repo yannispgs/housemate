@@ -45,6 +45,7 @@ import {
   noterIntervention,
   noterReleve,
   noterRemplacement,
+  reclasserFiche,
   reglerAnniversaires,
   reglerEntretien,
   remplacerConsommable,
@@ -1812,6 +1813,57 @@ describe("infos de base (§ 4.1)", () => {
     expect((await echeancesDeFiche(tele)).map(e => e.archivee)).toEqual([true]);
   });
 
+  it("arrête la garantie quand la fiche change de type, sans effacer ses infos", async () => {
+    const tele = await commeMembre(sql(), moi.compte, async tx => {
+      const id = await creerFiche(tx, {
+        nature: "equipement",
+        titre: "Télé",
+        categorie: null,
+        attributs: achat("2025-03-12", 2),
+      });
+      await deriver(tx, id);
+
+      return id;
+    });
+
+    // Le conjoint en fait un véhicule, rangé au garage.
+    await commeMembre(sql(), conjoint.compte, async tx => {
+      expect(await reclasserFiche(tx, tele, "vehicule", "Garage")).toBe(true);
+      await deriver(tx, tele);
+    });
+
+    expect((await echeancesDeFiche(tele)).map(e => e.archivee)).toEqual([true]);
+    expect(
+      await commeMembre(sql(), moi.compte, tx => lireFiche(tx, tele)),
+    ).toEqual(
+      expect.objectContaining({
+        nature: "vehicule",
+        categorie: "Garage",
+        attributs: achat("2025-03-12", 2),
+      }),
+    );
+
+    // Redevenue un équipement, elle reprend une garantie, neuve.
+    await commeMembre(sql(), moi.compte, async tx => {
+      await reclasserFiche(tx, tele, "equipement", null);
+      await deriver(tx, tele);
+    });
+
+    expect((await echeancesDeFiche(tele)).map(e => e.archivee)).toEqual([
+      true,
+      false,
+    ]);
+
+    // Un voisin n'y touche pas.
+    await commeMembre(sql(), voisin.compte, async tx => {
+      expect(await reclasserFiche(tx, tele, "lieu", null)).toBe(false);
+    });
+
+    expect(
+      await commeMembre(sql(), moi.compte, tx => natureDeFiche(tx, tele)),
+    ).toBe("equipement");
+  });
+
   it("reconnaît une fin de garantie créée avant qu'elle nomme sa source", async () => {
     const balance = await commeMembre(sql(), moi.compte, async tx => {
       const id = await creerFiche(tx, {
@@ -2086,6 +2138,34 @@ describe("anniversaires, par membre (§ 4.1)", () => {
 
     expect(await rappels(sansDate)).toEqual([]);
     expect(await rappels(mamie)).toEqual([]);
+  });
+
+  it("arrête les rappels quand la fiche n'est plus une personne, et les reprend", async () => {
+    const mamie = await personne(nee(12, 3));
+
+    for (const m of [moi, conjoint]) {
+      await commeMembre(sql(), m.compte, tx =>
+        choisirAnniversaire(tx, mamie, m === moi ? "cadeau" : "simple"),
+      );
+    }
+
+    await commeMembre(sql(), moi.compte, async tx => {
+      await reclasserFiche(tx, mamie, "animal", null);
+      await deriver(tx, mamie);
+    });
+
+    expect(await titresVus(moi)).toEqual([]);
+    expect(await titresVus(conjoint)).toEqual([]);
+    // Rien n'est effacé : le choix de chacun reste.
+    expect((await rappels(mamie)).map(r => r.archivee)).toEqual([false, false]);
+
+    await commeMembre(sql(), conjoint.compte, async tx => {
+      await reclasserFiche(tx, mamie, "personne", null);
+      await deriver(tx, mamie);
+    });
+
+    expect(await titresVus(moi)).toEqual(["Cadeau — anniversaire de Mamie"]);
+    expect(await titresVus(conjoint)).toEqual(["Anniversaire de Mamie"]);
   });
 
   it("déplace les rappels de tous quand la date ou le nom changent", async () => {

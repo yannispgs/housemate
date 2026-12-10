@@ -342,6 +342,12 @@ export const ficheSaisie = z
 /** Renommer une fiche (§ 4.2, décision du 25/10/2026). */
 export const titreSaisie = z.object({ titre });
 
+/** Changer le type et la catégorie d'une fiche (décision du 09/12/2026). */
+export const reclassementSaisie = z.object({
+  nature: z.enum(NATURES, { error: "Type inconnu." }),
+  categorie: texteFacultatif,
+});
+
 export type FicheSaisie = z.infer<typeof ficheSaisie>;
 
 export interface NouvelleFiche {

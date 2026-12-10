@@ -4,22 +4,27 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { avecMarqueConnue, lireInfos } from "@/lib/data/infos";
 import {
+  categorieConnue,
+  categoriesProposees,
   emplacementConnu,
   emplacementsProposes,
   lire,
   marquesConnues,
   planteSaisie,
+  reclassementSaisie,
   titreSaisie,
 } from "@/lib/data/saisie";
 import { enMonNom } from "@/lib/data/server";
 import {
   archiverFiche,
   deriver,
+  listerCategories,
   listerEmplacements,
   listerMarques,
   modifierInfos,
   modifierPlante,
   natureDeFiche,
+  reclasserFiche,
   renommerFiche,
   restaurerFiche,
   supprimerFiche,
@@ -74,6 +79,53 @@ export async function renommer(
 }
 
 /** Les champs de la section « Plantation », tels que saisis. */
+/**
+ * Changer le type et la catégorie d'une fiche (décision du 09/12/2026) : ce
+ * qui découlait de l'ancien type s'arrête, sans rien effacer. Rend `null` si
+ * c'est enregistré, sinon ce qui ne va pas.
+ */
+export async function reclasser(
+  ficheId: string,
+  champs: Readonly<{ nature: string; categorie: string }>,
+): Promise<string | null> {
+  const id = z.uuid().safeParse(ficheId);
+  const saisie = lire(reclassementSaisie, champs);
+
+  if (!id.success) {
+    return INTROUVABLE;
+  }
+
+  if (!saisie.ok) {
+    return Object.values(saisie.erreurs)[0] ?? "Saisie invalide.";
+  }
+
+  const { nature, categorie } = saisie.valeur;
+  const fait = await enMonNom(async tx => {
+    // « cuisine » rejoint « Cuisine », comme à la création (§ 5.4).
+    const connue = categorieConnue(
+      categorie,
+      categoriesProposees(await listerCategories(tx)),
+    );
+    const reclassee = await reclasserFiche(tx, id.data, nature, connue);
+
+    // La garantie d'un équipement, le renouvellement d'un document : ils
+    // s'arrêtent ou reviennent avec le type.
+    if (reclassee) {
+      await deriver(tx, id.data);
+    }
+
+    return reclassee;
+  });
+
+  if (!fait) {
+    return INTROUVABLE;
+  }
+
+  rafraichir(id.data);
+
+  return null;
+}
+
 export interface ChampsPlantation {
   readonly potOuTerre: string;
   readonly emplacement: string;

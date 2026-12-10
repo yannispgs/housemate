@@ -213,7 +213,12 @@ export async function listerEcheances(tx: Tx): Promise<EcheanceRow[]> {
     -- Les échéances d'une fiche archivée s'arrêtent avec elle (§ 4.5), et
     -- reprennent si on la restaure — même pour qui ne voit pas la fiche.
     where e.archivee_le is null
-      and (e.fiche_id is null or not app.fiche_archivee(e.fiche_id))`) as unknown as EcheanceSql[];
+      and (e.fiche_id is null or not app.fiche_archivee(e.fiche_id))
+      -- Les rappels d'anniversaire s'arrêtent quand la fiche n'est plus une
+      -- personne (décision du 09/12/2026), et reprennent si elle le redevient.
+      -- Une fiche que je ne vois pas n'en décide pas : le rappel reste.
+      and (f.id is null or f.nature = 'personne' or not exists (
+        select from app.anniversaires a where a.echeance_id = e.id))`) as unknown as EcheanceSql[];
 
   return rows.map(row => ({
     id: row.id,
@@ -449,6 +454,24 @@ export async function renommerFiche(
 ): Promise<boolean> {
   const rows = await tx`
     update app.fiches set titre = ${titre} where id = ${id} returning id`;
+
+  return rows.length === 1;
+}
+
+/**
+ * Changer le type et la catégorie d'une fiche (décision du 09/12/2026). Rend
+ * `false` si elle est introuvable. Ses échéances dérivées suivent : à
+ * appeler `deriver` ensuite.
+ */
+export async function reclasserFiche(
+  tx: Tx,
+  id: string,
+  nature: Nature,
+  categorie: string | null,
+): Promise<boolean> {
+  const rows = await tx`
+    update app.fiches set nature = ${nature}, categorie = ${categorie}
+    where id = ${id} returning id`;
 
   return rows.length === 1;
 }
