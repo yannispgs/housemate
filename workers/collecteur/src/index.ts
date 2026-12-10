@@ -29,7 +29,6 @@ import {
   parisHour,
   shouldEvaluateFrost,
   shouldFetchTemperatureForecasts,
-  shouldReadSensors,
   shouldReviewNight,
   shouldSendFrostMessage,
   shouldSendWeeklyFrostReview,
@@ -215,11 +214,9 @@ export default {
     const now = new Date(controller.scheduledTime);
     const hour = parisHour(now);
     const sql = neon(env.DATABASE_URL) as unknown as Sql;
-    const tasks: Promise<void>[] = [];
-
-    if (shouldReadSensors(hour)) {
-      tasks.push(collectReadings(env, sql));
-    }
+    // Les capteurs, à chaque heure : la nuit pour le gel (SPEC § 12.7), le
+    // jour pour caler la veille chaleur (décision du 10/12/2026).
+    const tasks: Promise<void>[] = [collectReadings(env, sql)];
 
     if (shouldFetchTemperatureForecasts(hour)) {
       tasks.push(collectTemperatureForecasts(env, sql));

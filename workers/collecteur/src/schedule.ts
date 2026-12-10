@@ -27,15 +27,6 @@ export function parisHour(instant: Date): number {
   return Number(hour?.value);
 }
 
-/**
- * Relever les capteurs de 20 h à 9 h (SPEC § 12.7) : le relevé du soir qui
- * décide de l'alerte, puis les minima de la nuit. Le jour, rien à apprendre
- * pour le gel — et chaque relevé réveille la base.
- */
-export function shouldReadSensors(hour: number): boolean {
-  return hour >= 20 || hour <= 9;
-}
-
 /** Les températures prévues se figent à 20 h, avec le relevé du gel. */
 export function shouldFetchTemperatureForecasts(hour: number): boolean {
   return hour === 20;

@@ -4,7 +4,6 @@ import {
   parisHour,
   shouldEvaluateFrost,
   shouldFetchTemperatureForecasts,
-  shouldReadSensors,
   shouldReviewNight,
   shouldSendFrostMessage,
   shouldSendWeeklyFrostReview,
@@ -28,16 +27,6 @@ describe("parisHour", () => {
 
   it("écrit minuit 0, pas 24", () => {
     expect(parisHour(new Date("2026-12-14T23:00:00Z"))).toBe(0);
-  });
-});
-
-describe("shouldReadSensors", () => {
-  it("relève de 20 h à 9 h inclus", () => {
-    const hours = Array.from({ length: 24 }, (_, hour) => hour).filter(
-      shouldReadSensors,
-    );
-
-    expect(hours).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 20, 21, 22, 23]);
   });
 });
 
