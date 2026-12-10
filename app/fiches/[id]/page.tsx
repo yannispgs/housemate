@@ -124,6 +124,8 @@ export default async function Page({
       subtitle={
         <TypeFiche
           ficheId={fiche.id}
+          // Archivée, ce qui découle de son type est déjà arrêté.
+          modifiable={fiche.archiveeLe === null}
           nature={fiche.nature}
           categorie={fiche.categorie}
           details={plante ? labelsPlante(sectionPlante) : []}
@@ -137,6 +139,7 @@ export default async function Page({
                   n,
                   fiche.titre,
                   fiche.attributs,
+                  fiche.echeances.map(e => e.titre),
                 ),
               ]),
             ) as Record<Nature, string[]>

@@ -460,7 +460,7 @@ export async function renommerFiche(
 
 /**
  * Changer le type et la catégorie d'une fiche (décision du 09/12/2026). Rend
- * `false` si elle est introuvable. Ses échéances dérivées suivent : à
+ * `false` si elle est introuvable ou archivée. Ses échéances dérivées suivent : à
  * appeler `deriver` ensuite.
  */
 export async function reclasserFiche(
@@ -471,7 +471,7 @@ export async function reclasserFiche(
 ): Promise<boolean> {
   const rows = await tx`
     update app.fiches set nature = ${nature}, categorie = ${categorie}
-    where id = ${id} returning id`;
+    where id = ${id} and archivee_le is null returning id`;
 
   return rows.length === 1;
 }
@@ -711,7 +711,8 @@ export async function modifierInfos(
 /**
  * Les échéances dérivées d'une fiche (§ 5.2), remises d'accord avec ses
  * attributs et son titre : déplacées si leur source a changé, créées si elle
- * vient d'être remplie, archivées si elle a été vidée. Leurs réglages propres
+ * vient d'être remplie (ou ramenées, si elles l'ont déjà été), archivées
+ * si elle a été vidée. Leurs réglages propres
  * (préavis, importance) ne bougent pas.
  */
 export async function deriver(tx: Tx, ficheId: string): Promise<void> {
@@ -725,13 +726,20 @@ export async function deriver(tx: Tx, ficheId: string): Promise<void> {
   }
 
   // Une fin de garantie créée avant le 27/10/2026 ne nomme pas sa source :
-  // c'est la date d'achat, et son titre la reconnaît.
-  const existantes = await tx<{ id: string; source: string }[]>`
-    select id::text, coalesce(recurrence->>'source', ${LIBELLE_DATE_ACHAT}) as source
+  // c'est la date d'achat, et son titre la reconnaît. Les archivées en sont :
+  // une source remplie de nouveau, ou la fiche qui reprend son type
+  // (décision du 09/12/2026), ramène la dernière avec ses complétions et ses
+  // réglages, plutôt qu'une neuve. Seule cette fonction les archive.
+  const existantes = await tx<
+    { id: string; source: string; archivee: boolean }[]
+  >`
+    select id::text, coalesce(recurrence->>'source', ${LIBELLE_DATE_ACHAT}) as source,
+      archivee_le is not null as archivee
     from app.echeances
-    where fiche_id = ${ficheId} and archivee_le is null
+    where fiche_id = ${ficheId}
       and (recurrence ? 'source' or (
-        recurrence->>'kind' = 'derived' and titre like 'Fin de garantie — %'))`;
+        recurrence->>'kind' = 'derived' and titre like 'Fin de garantie — %'))
+    order by archivee_le desc nulls first`;
   // Un renouvellement saisi à la main (« Passeport à renouveler ») garde la
   // main : sa date est souvent choisie avant l'expiration, on n'en ajoute pas
   // un second.
@@ -760,7 +768,8 @@ export async function deriver(tx: Tx, ficheId: string): Promise<void> {
         : tx`
             update app.echeances set
               titre = ${echeance.titre},
-              recurrence = ${tx.json(echeance.recurrence as postgres.JSONValue)}
+              recurrence = ${tx.json(echeance.recurrence as postgres.JSONValue)},
+              archivee_le = null
             where id = ${existante.id}`;
     }),
   );
@@ -770,7 +779,9 @@ export async function deriver(tx: Tx, ficheId: string): Promise<void> {
   }
 
   const gardees = new Set(voulues.map(v => v.source));
-  const videes = existantes.filter(e => !gardees.has(e.source)).map(e => e.id);
+  const videes = existantes
+    .filter(e => !e.archivee && !gardees.has(e.source))
+    .map(e => e.id);
 
   await tx`
     update app.echeances set archivee_le = now()

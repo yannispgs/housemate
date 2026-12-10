@@ -7,7 +7,12 @@
  * dans Claude Design.
  */
 import { useRouter } from "next/navigation";
-import { type FormEvent, useState, useTransition } from "react";
+import {
+  type FormEvent,
+  type TransitionStartFunction,
+  useState,
+  useTransition,
+} from "react";
 import { createPortal } from "react-dom";
 import type { Nature } from "@/lib/data/views";
 import { NATURE_LABELS, NATURES } from "@/lib/data/views";
@@ -24,6 +29,7 @@ function Formulaire({
   categorie,
   categories,
   consequences,
+  envoi: [enCours, demarrer],
   fermer,
 }: Readonly<{
   ficheId: string;
@@ -31,17 +37,19 @@ function Formulaire({
   categorie: string | null;
   categories: readonly string[];
   consequences: Readonly<Record<Nature, readonly string[]>>;
+  /** Tenu par la modale, qui ne se referme pas pendant l'envoi. */
+  envoi: readonly [boolean, TransitionStartFunction];
   fermer: () => void;
 }>) {
   const [choix, setChoix] = useState<Nature>(nature);
   const [erreur, setErreur] = useState<string | null>(null);
-  const [enCours, demarrer] = useTransition();
   const router = useRouter();
   const annonce = consequences[choix];
 
   const enregistrer = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const donnees = new FormData(event.currentTarget);
+    const saisie = new FormData(event.currentTarget).get("categorie");
+    const choisie = typeof saisie === "string" ? saisie : "";
 
     demarrer(async () => {
       let probleme: string | null;
@@ -49,7 +57,7 @@ function Formulaire({
       try {
         probleme = await reclasser(ficheId, {
           nature: choix,
-          categorie: String(donnees.get("categorie") ?? ""),
+          categorie: choisie,
         });
       } catch {
         probleme = "Pas de réseau, ou le serveur ne répond pas. Réessaie.";
@@ -124,6 +132,7 @@ function Formulaire({
 
 export function TypeFiche({
   ficheId,
+  modifiable,
   nature,
   categorie,
   details,
@@ -131,6 +140,7 @@ export function TypeFiche({
   consequences,
 }: Readonly<{
   ficheId: string;
+  modifiable: boolean;
   nature: Nature;
   categorie: string | null;
   /** Ce qui suit dans le sous-titre : les labels d'une plante. */
@@ -140,9 +150,14 @@ export function TypeFiche({
   consequences: Readonly<Record<Nature, readonly string[]>>;
 }>) {
   const [ouvert, setOuvert] = useState(false);
+  const envoi = useTransition();
   const texte = [NATURE_LABELS[nature], categorie, ...details]
     .filter(Boolean)
     .join(" · ");
+
+  if (!modifiable) {
+    return texte;
+  }
 
   return (
     <span className="inline-flex items-center gap-1">
@@ -161,6 +176,7 @@ export function TypeFiche({
           <Modale
             titre="Type et catégorie"
             fermerEnDehors={false}
+            retenue={envoi[0]}
             onClose={() => setOuvert(false)}
             className="w-[min(100%-32px,460px)]"
           >
@@ -171,6 +187,7 @@ export function TypeFiche({
                 categorie={categorie}
                 categories={categories}
                 consequences={consequences}
+                envoi={envoi}
                 fermer={fermer}
               />
             )}

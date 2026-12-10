@@ -1826,6 +1826,8 @@ describe("infos de base (§ 4.1)", () => {
       return id;
     });
 
+    await owner`update app.echeances set preavis_jours = 60 where fiche_id = ${tele}`;
+
     // Le conjoint en fait un véhicule, rangé au garage.
     await commeMembre(sql(), conjoint.compte, async tx => {
       expect(await reclasserFiche(tx, tele, "vehicule", "Garage")).toBe(true);
@@ -1843,16 +1845,23 @@ describe("infos de base (§ 4.1)", () => {
       }),
     );
 
-    // Redevenue un équipement, elle reprend une garantie, neuve.
+    // Redevenue un équipement, elle reprend sa garantie, avec son préavis
+    // réglé à la main : pas une neuve.
     await commeMembre(sql(), moi.compte, async tx => {
       await reclasserFiche(tx, tele, "equipement", null);
       await deriver(tx, tele);
     });
 
-    expect((await echeancesDeFiche(tele)).map(e => e.archivee)).toEqual([
-      true,
-      false,
+    expect(await echeancesDeFiche(tele)).toEqual([
+      expect.objectContaining({ preavis_jours: 60, archivee: false }),
     ]);
+
+    // Archivée, la fiche garde son type.
+    await owner`update app.fiches set archivee_le = now() where id = ${tele}`;
+    await commeMembre(sql(), moi.compte, async tx => {
+      expect(await reclasserFiche(tx, tele, "lieu", null)).toBe(false);
+    });
+    await owner`update app.fiches set archivee_le = null where id = ${tele}`;
 
     // Un voisin n'y touche pas.
     await commeMembre(sql(), voisin.compte, async tx => {

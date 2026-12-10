@@ -78,7 +78,6 @@ export async function renommer(
   return null;
 }
 
-/** Les champs de la section « Plantation », tels que saisis. */
 /**
  * Changer le type et la catégorie d'une fiche (décision du 09/12/2026) : ce
  * qui découlait de l'ancien type s'arrête, sans rien effacer. Rend `null` si
@@ -126,6 +125,7 @@ export async function reclasser(
   return null;
 }
 
+/** Les champs de la section « Plantation », tels que saisis. */
 export interface ChampsPlantation {
   readonly potOuTerre: string;
   readonly emplacement: string;

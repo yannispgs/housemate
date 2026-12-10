@@ -14,6 +14,7 @@ import { type ReactNode, useEffect, useRef } from "react";
 export function Modale({
   titre,
   fermerEnDehors,
+  retenue = false,
   onClose,
   className = "",
   children,
@@ -21,6 +22,11 @@ export function Modale({
   /** Le nom de la modale pour les lecteurs d'écran. */
   titre: string;
   fermerEnDehors: boolean;
+  /**
+   * Pendant un envoi : Échap ne la referme pas, sans quoi l'erreur éventuelle
+   * n'aurait plus où s'afficher.
+   */
+  retenue?: boolean;
   /** Appelé une fois la modale refermée, quelle que soit la façon. */
   onClose: () => void;
   className?: string;
@@ -71,6 +77,11 @@ export function Modale({
       aria-label={titre}
       tabIndex={-1}
       onClose={onClose}
+      onCancel={event => {
+        if (retenue) {
+          event.preventDefault();
+        }
+      }}
       className={`m-auto border-0 bg-transparent p-0 outline-none backdrop:bg-black/40 ${className}`}
     >
       {children(() => ref.current?.close())}
