@@ -11,7 +11,8 @@ import { renommer } from "../../../app/_actions/fiche";
 import { CHAMP } from "../forms/Champ";
 import { CheckIcon, PencilIcon } from "../icons";
 
-const ICONE =
+/** Un bouton-icône de la fiche, de 44 px pour le doigt. */
+export const ICONE =
   "inline-flex size-11 flex-none cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-ink-muted hover:bg-grid hover:text-ink disabled:opacity-60";
 
 export function TitreFiche({

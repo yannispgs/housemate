@@ -10,6 +10,7 @@ import { FinDeFiche } from "@/components/fiche/FinDeFiche";
 import { InfosFiche } from "@/components/fiche/InfosFiche";
 import { PlantationFiche } from "@/components/fiche/PlantationFiche";
 import { TitreFiche } from "@/components/fiche/TitreFiche";
+import { TypeFiche } from "@/components/fiche/TypeFiche";
 import { GraphiqueKilometrage } from "@/components/GraphiqueKilometrage";
 import { Panel, Screen, SectionLabel } from "@/components/Screen";
 import { demoEnabled } from "@/demo/mode";
@@ -22,7 +23,12 @@ import {
   labelsPlante,
   plantation,
 } from "@/lib/data/plantes";
-import { emplacementsProposes, marquesConnues } from "@/lib/data/saisie";
+import { consequencesDuReclassement } from "@/lib/data/reclassement";
+import {
+  categoriesProposees,
+  emplacementsProposes,
+  marquesConnues,
+} from "@/lib/data/saisie";
 import { enMonNom } from "@/lib/data/server";
 import {
   lireAnniversaire,
@@ -30,6 +36,7 @@ import {
   lireFiche,
   lirePlanEntretien,
   lireReglagesAnniversaires,
+  listerCategories,
   listerConsommables,
   listerEcheances,
   listerEmplacements,
@@ -39,7 +46,8 @@ import { aujourdhuiAParis } from "@/lib/data/today";
 import {
   consommablesDeFiche,
   echeancesDeFiche,
-  NATURE_LABELS,
+  NATURES,
+  type Nature,
   occurrenceACocher,
   shortDate,
 } from "@/lib/data/views";
@@ -76,6 +84,7 @@ export default async function Page({
     plan,
     rows,
     consommables,
+    categories,
   ] = await enMonNom(tx =>
     Promise.all([
       lireFiche(tx, id.data),
@@ -87,6 +96,7 @@ export default async function Page({
       lirePlanEntretien(tx, id.data),
       listerEcheances(tx),
       listerConsommables(tx),
+      listerCategories(tx),
     ]),
   );
 
@@ -111,13 +121,31 @@ export default async function Page({
   return (
     <Screen
       title={<TitreFiche ficheId={fiche.id} titre={fiche.titre} />}
-      subtitle={[
-        NATURE_LABELS[fiche.nature],
-        fiche.categorie,
-        ...(plante ? labelsPlante(sectionPlante) : []),
-      ]
-        .filter(Boolean)
-        .join(" · ")}
+      subtitle={
+        <TypeFiche
+          ficheId={fiche.id}
+          // Archivée, ce qui découle de son type est déjà arrêté.
+          modifiable={fiche.archiveeLe === null}
+          nature={fiche.nature}
+          categorie={fiche.categorie}
+          details={plante ? labelsPlante(sectionPlante) : []}
+          categories={categoriesProposees(categories)}
+          consequences={
+            Object.fromEntries(
+              NATURES.map(n => [
+                n,
+                consequencesDuReclassement(
+                  fiche.nature,
+                  n,
+                  fiche.titre,
+                  fiche.attributs,
+                  fiche.echeances.map(e => e.titre),
+                ),
+              ]),
+            ) as Record<Nature, string[]>
+          }
+        />
+      }
     >
       {plante && (
         <PlantationFiche

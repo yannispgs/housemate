@@ -542,6 +542,20 @@ describe("les droits de la veille", () => {
     ).rejects.toThrow(/permission denied/);
   });
 
+  it("ne suit plus une plante devenue autre chose, et la reprend", async () => {
+    const citronnier = await plante("Le citronnier", "Véranda", 0);
+    const suivies = () =>
+      asWatch(sql => sql`select titre from meteo.plantes_suivies`);
+
+    await owner`update app.fiches set nature = 'equipement' where id = ${citronnier}`;
+
+    expect(await suivies()).toEqual([]);
+
+    await owner`update app.fiches set nature = 'plante' where id = ${citronnier}`;
+
+    expect(await suivies()).toEqual([{ titre: "Le citronnier" }]);
+  });
+
   it("ne peut pas déclarer une nuit chauffée : c'est au foyer de le dire", async () => {
     await coldEvening();
     await asWatch(sql => evaluateEvening(sql, NIGHT, EVENING));
