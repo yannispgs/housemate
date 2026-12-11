@@ -283,8 +283,8 @@ const potOuTerre = z
 
 /**
  * Un seuil de température en °C, au dixième : facultatif, vide = non
- * renseigné. La virgule et le vrai signe moins sont acceptés. Jusqu'à 60 °C :
- * une véranda en plein soleil y monte.
+ * renseigné. La virgule et le vrai signe moins sont acceptés. De −45 à
+ * 60 °C, les bornes de la frise : une véranda en plein soleil monte à 60 °C.
  */
 const seuil = z.preprocess(
   v =>
@@ -293,7 +293,7 @@ const seuil = z.preprocess(
       : (v ?? null),
   z.coerce
     .number({ error: "Une température est attendue." })
-    .min(-50, "−50 °C au moins.")
+    .min(-45, "−45 °C au moins.")
     .max(60, "60 °C au plus.")
     .transform(v => Math.round(v * 10) / 10)
     .nullable(),

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   auDemiDegre,
+  bornes,
   completer,
   coteDe,
   demiDegreSuivant,
@@ -9,6 +10,7 @@ import {
   estMort,
   finPremier,
   graduations,
+  manquant,
   PLAFOND,
   PLANCHER,
   placer,
@@ -213,20 +215,35 @@ describe("zones", () => {
 
 describe("completer, renseigner, retirer", () => {
   it("propose le seuil qui manque à quelques degrés de l'autre", () => {
-    expect(completer({ ...VIDE, degatsFroid: -3, mortChaleur: 45 })).toEqual({
-      mortFroid: -7,
-      degatsFroid: -3,
+    const moitie = { ...VIDE, degatsFroid: -3, mortChaleur: 45 };
+
+    expect(completer(moitie, "froid")).toEqual({ ...moitie, mortFroid: -7 });
+    expect(completer(moitie, "chaleur")).toEqual({
+      ...moitie,
       degatsChaleur: 40,
-      mortChaleur: 45,
     });
-    expect(completer({ ...VIDE, mortFroid: -8, degatsChaleur: 38 })).toEqual({
-      mortFroid: -8,
+    expect(completer({ ...VIDE, mortFroid: -8 }, "froid")).toMatchObject({
       degatsFroid: -4,
-      degatsChaleur: 38,
+    });
+    expect(completer({ ...VIDE, degatsChaleur: 38 }, "chaleur")).toMatchObject({
       mortChaleur: 43,
     });
-    expect(completer(VIDE)).toEqual(VIDE);
-    expect(completer(CITRONNIER)).toEqual(CITRONNIER);
+    expect(completer(VIDE, "froid")).toEqual(VIDE);
+    expect(completer(VIDE, "chaleur")).toEqual(VIDE);
+    expect(completer(CITRONNIER, "froid")).toEqual(CITRONNIER);
+  });
+
+  it("nomme le seuil qui manque à un côté à moitié renseigné", () => {
+    const moitie = { ...VIDE, degatsFroid: -3, mortChaleur: 45 };
+
+    expect(manquant(moitie, "froid")).toBe("mortFroid");
+    expect(manquant(moitie, "chaleur")).toBe("degatsChaleur");
+    expect(manquant({ ...VIDE, mortFroid: -8 }, "froid")).toBe("degatsFroid");
+    expect(manquant({ ...VIDE, degatsChaleur: 38 }, "chaleur")).toBe(
+      "mortChaleur",
+    );
+    expect(manquant(VIDE, "froid")).toBeNull();
+    expect(manquant(CITRONNIER, "chaleur")).toBeNull();
   });
 
   it("renseigne un côté avec des valeurs de départ, du bon côté de l'autre", () => {
@@ -257,6 +274,21 @@ describe("completer, renseigner, retirer", () => {
     expect(renseigne(CHALEUR_SEULE, "chaleur")).toBe(true);
     expect(renseigne({ ...VIDE, mortFroid: -5 }, "froid")).toBe(true);
     expect(renseigne({ ...VIDE, mortChaleur: 45 }, "chaleur")).toBe(true);
+  });
+});
+
+describe("bornes", () => {
+  it("tient une barre entre ses voisines et dans son tronçon", () => {
+    const e = echelleDe(CITRONNIER);
+
+    expect(bornes(CITRONNIER, "degatsFroid", e)).toEqual({
+      bas: -6.5,
+      haut: premier(e).a,
+    });
+    expect(bornes(CITRONNIER, "mortFroid", e)).toEqual({
+      bas: premier(e).de,
+      haut: -3.5,
+    });
   });
 });
 
@@ -331,6 +363,13 @@ describe("plusProche", () => {
 
   it("rien sans aucun seuil", () => {
     expect(plusProche(VIDE, e, 50)).toBeNull();
+  });
+
+  it("rien si le doigt est loin de toute barre", () => {
+    const pres = position(e, -3);
+
+    expect(plusProche(CITRONNIER, e, pres + 2, 3)).toBe("degatsFroid");
+    expect(plusProche(CITRONNIER, e, 50, 3)).toBeNull();
   });
 });
 

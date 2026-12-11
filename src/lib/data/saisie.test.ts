@@ -109,9 +109,9 @@ describe("fiche vierge", () => {
       ok: false,
       erreurs: { seuilDegats: "Une température est attendue." },
     });
-    expect(lire(planteSaisie, { seuilDegats: "-60" })).toMatchObject({
+    expect(lire(planteSaisie, { seuilDegats: "-45.5" })).toMatchObject({
       ok: false,
-      erreurs: { seuilDegats: "−50 °C au moins." },
+      erreurs: { seuilDegats: "−45 °C au moins." },
     });
     expect(lire(planteSaisie, { seuilMortChaleur: "61" })).toMatchObject({
       ok: false,

@@ -19,10 +19,12 @@ import {
 import { celsius } from "@/lib/data/fiche-vue";
 import {
   auDemiDegre,
+  bornes,
   CLES,
   type Cle,
   COUPURE,
   type Cote,
+  completer,
   demiDegreSuivant,
   dernier,
   type Echelle,
@@ -30,6 +32,7 @@ import {
   estMort,
   finPremier,
   graduations,
+  manquant,
   PLAFOND,
   PLANCHER,
   placer,
@@ -58,6 +61,49 @@ const NOMS: Record<Cle, string> = {
 };
 
 const NOMS_COTES: Record<Cote, string> = { froid: "gel", chaleur: "chaleur" };
+
+/** Pour « Ajouter le seuil de … » : le seuil qui manque, nommé en clair. */
+const AJOUTS: Record<Cle, string> = {
+  mortFroid: "de mort au gel",
+  degatsFroid: "de dégâts au gel",
+  degatsChaleur: "de dégâts à la chaleur",
+  mortChaleur: "de mort à la chaleur",
+};
+
+/** Un doigt n'attrape une barre qu'à moins de 22 px (une cible de 44 px). */
+const RAYON_PX = 22;
+
+const LIEN =
+  "-my-1 h-11 cursor-pointer border-0 bg-transparent p-0 text-[13px] text-ink-secondary underline";
+
+/** Toute l'étendue permise, pour le clavier, qui ne pousse pas l'échelle. */
+const ETENDUE: Echelle = [{ de: PLANCHER, a: PLAFOND }];
+
+/** Les touches d'un curseur : la nouvelle valeur, ou `null` si ignorée. */
+function touche(
+  key: string,
+  valeur: number,
+  { bas, haut }: { bas: number; haut: number },
+): number | null {
+  switch (key) {
+    case "ArrowRight":
+    case "ArrowUp":
+      return demiDegreSuivant(valeur, 1);
+    case "ArrowLeft":
+    case "ArrowDown":
+      return demiDegreSuivant(valeur, -1);
+    case "PageUp":
+      return valeur + 5;
+    case "PageDown":
+      return valeur - 5;
+    case "Home":
+      return bas;
+    case "End":
+      return haut;
+    default:
+      return null;
+  }
+}
 
 const DEGRADE_FROID =
   "linear-gradient(to right, var(--ink-critical), var(--ink-warning))";
@@ -135,9 +181,12 @@ export function FriseSeuils({
     return r ? ((clientX - r.left) / r.width) * 100 : 0;
   };
 
+  // Le doigt posé n'attrape que la barre sous lui, sans la déplacer : la
+  // barre ne suit qu'au premier mouvement. Ailleurs, la page défile.
   const attraper = (event: PointerEvent<HTMLDivElement>) => {
-    const p = pourcent(event.clientX);
-    const proche = plusProche(seuils, e, p);
+    const largeur = piste.current?.getBoundingClientRect().width ?? 0;
+    const rayon = largeur > 0 ? (RAYON_PX / largeur) * 100 : 0;
+    const proche = plusProche(seuils, e, pourcent(event.clientX), rayon);
 
     if (!onChange || proche === null) {
       return;
@@ -146,7 +195,6 @@ export function FriseSeuils({
     event.currentTarget.setPointerCapture(event.pointerId);
     setTenue(proche);
     setFigee(e);
-    onChange(placer(seuils, proche, auDemiDegre(temperatureA(e, p)), e));
   };
 
   const glisser = (event: PointerEvent<HTMLDivElement>) => {
@@ -155,7 +203,7 @@ export function FriseSeuils({
     }
 
     const p = pourcent(event.clientX);
-    let sens: -1 | 0 | 1 = 0;
+    let sens: Poussee = 0;
 
     if (p <= 1 && tenue === "mortFroid") {
       sens = -1;
@@ -177,26 +225,19 @@ export function FriseSeuils({
 
   const clavier = (cle: Cle, event: KeyboardEvent<HTMLDivElement>) => {
     const valeur = seuils[cle];
-    let sens: -1 | 0 | 1 = 0;
 
-    if (event.key === "ArrowRight" || event.key === "ArrowUp") {
-      sens = 1;
+    if (!onChange || valeur === null) {
+      return;
     }
 
-    if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
-      sens = -1;
-    }
+    const cible = touche(event.key, valeur, bornes(seuils, cle, ETENDUE));
 
-    if (!onChange || valeur === null || sens === 0) {
+    if (cible === null) {
       return;
     }
 
     event.preventDefault();
-    onChange(
-      placer(seuils, cle, demiDegreSuivant(valeur, sens), [
-        { de: PLANCHER, a: PLAFOND },
-      ]),
-    );
+    onChange(placer(seuils, cle, cible, ETENDUE));
   };
 
   return (
@@ -204,7 +245,7 @@ export function FriseSeuils({
       <p className="sr-only">{enMots(seuils)}</p>
       <div
         ref={piste}
-        className={`relative h-[74px] ${onChange ? "cursor-ew-resize touch-none" : ""}`}
+        className={`relative h-[74px] ${onChange ? "touch-pan-y" : ""}`}
         onPointerDown={attraper}
         onPointerMove={glisser}
         onPointerUp={lacher}
@@ -299,8 +340,8 @@ export function FriseSeuils({
                 role: "slider",
                 tabIndex: 0,
                 "aria-label": NOMS[cle],
-                "aria-valuemin": PLANCHER,
-                "aria-valuemax": PLAFOND,
+                "aria-valuemin": bornes(seuils, cle, ETENDUE).bas,
+                "aria-valuemax": bornes(seuils, cle, ETENDUE).haut,
                 "aria-valuenow": v,
                 "aria-valuetext": celsius(v),
                 onKeyDown: (event: KeyboardEvent<HTMLDivElement>) =>
@@ -330,6 +371,22 @@ export function FriseSeuils({
       </div>
       {onChange && (
         <span className="flex flex-wrap gap-x-4">
+          {(["froid", "chaleur"] as const).map(cote => {
+            const cle = manquant(seuils, cote);
+
+            return (
+              cle !== null && (
+                <button
+                  key={cle}
+                  type="button"
+                  onClick={() => onChange(completer(seuils, cote))}
+                  className={LIEN}
+                >
+                  Ajouter le seuil {AJOUTS[cle]}
+                </button>
+              )
+            );
+          })}
           {(["froid", "chaleur"] as const)
             .filter(cote => renseigne(seuils, cote))
             .map(cote => (
@@ -337,16 +394,16 @@ export function FriseSeuils({
                 key={cote}
                 type="button"
                 onClick={() => onChange(retirer(seuils, cote))}
-                className="-my-1 h-11 cursor-pointer border-0 bg-transparent p-0 text-[13px] text-ink-secondary underline"
+                className={LIEN}
               >
                 Retirer les seuils de {NOMS_COTES[cote]}
               </button>
             ))}
         </span>
       )}
-      {onChange && !renseigne(seuils, "froid") && (
+      {onChange && seuils.degatsFroid === null && (
         <span className="text-[12.5px] text-ink-secondary">
-          Sans seuils de gel, la veille gel ne la suit pas.
+          Sans seuil de dégâts au gel, la veille gel ne la suit pas.
         </span>
       )}
     </div>

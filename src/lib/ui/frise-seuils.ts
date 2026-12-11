@@ -18,6 +18,7 @@ export interface Seuils {
   readonly mortChaleur: number | null;
 }
 
+/** Le nom d'un des quatre seuils. */
 export type Cle = keyof Seuils;
 
 /** De gauche à droite sur la frise. */
@@ -28,12 +29,14 @@ export const CLES: readonly Cle[] = [
   "mortChaleur",
 ];
 
+/** Un côté de la frise : le gel à gauche, la chaleur à droite. */
 export type Cote = "froid" | "chaleur";
 
 /** Le demi-degré : le pas d'une barre au doigt comme au clavier. */
 export const PAS = 0.5;
-/** Bornes physiques : la frise ne va jamais au-delà. */
+/** Borne basse : la frise ne descend jamais plus bas (et la saisie non plus). */
 export const PLANCHER = -45;
+/** Borne haute : la frise ne monte jamais plus haut (et la saisie non plus). */
 export const PLAFOND = 60;
 /** Marge autour des seuils extrêmes. */
 const MARGE = 4;
@@ -65,9 +68,11 @@ export const premier = (e: Echelle): Troncon => e[0];
 /** Le tronçon de la chaleur : le dernier (le même si la frise est entière). */
 export const dernier = (e: Echelle): Troncon => e[1] ?? e[0];
 
+/** Un seuil de mort, au froid ou à la chaleur. */
 export const estMort = (cle: Cle) =>
   cle === "mortFroid" || cle === "mortChaleur";
 
+/** Le côté de la frise où vit un seuil. */
 export const coteDe = (cle: Cle): Cote =>
   cle === "mortFroid" || cle === "degatsFroid" ? "froid" : "chaleur";
 
@@ -215,6 +220,7 @@ export type Sorte =
   | "degats-chaleur"
   | "inconnu";
 
+/** Un morceau de frise, de `de` à `a` °C, et ce qu'il dit. */
 export interface Zone {
   readonly de: number;
   readonly a: number;
@@ -263,23 +269,50 @@ export function zones(s: Seuils, e: Echelle): Zone[] {
 }
 
 /**
- * Pour l'édition : un côté renseigné a ses deux seuils. Celui qui manque est
- * proposé à quelques degrés de l'autre, et se voit sur la frise.
+ * « Ajouter » le seuil qui manque à un côté à moitié renseigné : proposé à
+ * quelques degrés de l'autre. Jamais fait sans geste de l'utilisateur, car
+ * la veille gel lit ce qui est enregistré.
  */
-export function completer(s: Seuils): Seuils {
-  const mortFroid =
-    s.mortFroid ??
-    (s.degatsFroid === null ? null : s.degatsFroid - ECART.froid);
-  const degatsFroid =
-    s.degatsFroid ?? (s.mortFroid === null ? null : s.mortFroid + ECART.froid);
-  const mortChaleur =
-    s.mortChaleur ??
-    (s.degatsChaleur === null ? null : s.degatsChaleur + ECART.chaleur);
-  const degatsChaleur =
-    s.degatsChaleur ??
-    (s.mortChaleur === null ? null : s.mortChaleur - ECART.chaleur);
+export function completer(s: Seuils, cote: Cote): Seuils {
+  if (cote === "froid") {
+    return {
+      ...s,
+      mortFroid:
+        s.mortFroid ??
+        (s.degatsFroid === null ? null : s.degatsFroid - ECART.froid),
+      degatsFroid:
+        s.degatsFroid ??
+        (s.mortFroid === null ? null : s.mortFroid + ECART.froid),
+    };
+  }
 
-  return { mortFroid, degatsFroid, degatsChaleur, mortChaleur };
+  return {
+    ...s,
+    mortChaleur:
+      s.mortChaleur ??
+      (s.degatsChaleur === null ? null : s.degatsChaleur + ECART.chaleur),
+    degatsChaleur:
+      s.degatsChaleur ??
+      (s.mortChaleur === null ? null : s.mortChaleur - ECART.chaleur),
+  };
+}
+
+/** Le seuil qui manque à un côté à moitié renseigné, sinon `null`. */
+export function manquant(s: Seuils, cote: Cote): Cle | null {
+  const [mort, degats]: [Cle, Cle] =
+    cote === "froid"
+      ? ["mortFroid", "degatsFroid"]
+      : ["mortChaleur", "degatsChaleur"];
+
+  if (s[mort] === null && s[degats] !== null) {
+    return mort;
+  }
+
+  if (s[degats] === null && s[mort] !== null) {
+    return degats;
+  }
+
+  return null;
 }
 
 /** « Renseigner » un côté : des valeurs de départ, du bon côté de l'autre. */
@@ -317,17 +350,32 @@ export function retirer(s: Seuils, cote: Cote): Seuils {
 }
 
 /**
- * Place une barre en gardant l'ordre mort < dégâts < dégâts < mort, à un
- * demi-degré au moins de ses voisines, et dans son tronçon.
+ * Les bornes d'une barre : à un demi-degré au moins de ses voisines
+ * présentes, dans son tronçon.
  */
-export function placer(s: Seuils, cle: Cle, v: number, e: Echelle): Seuils {
+export function bornes(
+  s: Seuils,
+  cle: Cle,
+  e: Echelle,
+): { bas: number; haut: number } {
   const i = CLES.indexOf(cle);
   const troncon = coteDe(cle) === "froid" ? premier(e) : dernier(e);
   const voisines = CLES.map(k => s[k]);
   const avant = voisines.slice(0, i).filter((x): x is number => x !== null);
   const apres = voisines.slice(i + 1).filter((x): x is number => x !== null);
-  const bas = Math.max(troncon.de, ...avant.map(x => x + PAS));
-  const haut = Math.min(troncon.a, ...apres.map(x => x - PAS));
+
+  return {
+    bas: Math.max(troncon.de, ...avant.map(x => x + PAS)),
+    haut: Math.min(troncon.a, ...apres.map(x => x - PAS)),
+  };
+}
+
+/**
+ * Place une barre en gardant l'ordre mort < dégâts < dégâts < mort, dans
+ * ses bornes.
+ */
+export function placer(s: Seuils, cle: Cle, v: number, e: Echelle): Seuils {
+  const { bas, haut } = bornes(s, cle, e);
 
   return { ...s, [cle]: Math.min(haut, Math.max(bas, v)) };
 }
@@ -360,15 +408,24 @@ export function pousser(e: Echelle, sens: -1 | 1): Echelle {
     : [gel, { ...chaud, a: Math.min(PLAFOND, chaud.a + 1) }];
 }
 
-/** La barre la plus proche d'une position, parmi les seuils présents. */
-export function plusProche(s: Seuils, e: Echelle, x: number): Cle | null {
+/**
+ * La barre la plus proche d'une position, parmi les seuils présents, si
+ * elle est à moins de `rayon` (en % de la frise) : un doigt posé loin de
+ * toute barre n'attrape rien.
+ */
+export function plusProche(
+  s: Seuils,
+  e: Echelle,
+  x: number,
+  rayon = Number.POSITIVE_INFINITY,
+): Cle | null {
   let meilleure: Cle | null = null;
-  let ecart = Number.POSITIVE_INFINITY;
+  let ecart = rayon;
 
   for (const cle of CLES) {
     const v = s[cle];
 
-    if (v !== null && Math.abs(position(e, v) - x) < ecart) {
+    if (v !== null && Math.abs(position(e, v) - x) <= ecart) {
       meilleure = cle;
       ecart = Math.abs(position(e, v) - x);
     }

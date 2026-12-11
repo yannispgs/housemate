@@ -10,7 +10,7 @@
  */
 import { useState } from "react";
 import { type Plantation, POT_OU_TERRE } from "@/lib/data/plantes";
-import { completer, seuilsDe } from "@/lib/ui/frise-seuils";
+import { seuilsDe } from "@/lib/ui/frise-seuils";
 import {
   ChampsCachesSeuils,
   FriseSeuils,
@@ -39,7 +39,7 @@ export function ChampsPlante({
   erreurs?: Readonly<Record<string, string>>;
 }>) {
   const [choix, setChoix] = useState(plantation.emplacement ?? "");
-  const [seuils, setSeuils] = useState(() => completer(seuilsDe(plantation)));
+  const [seuils, setSeuils] = useState(() => seuilsDe(plantation));
   const erreurSeuils =
     erreurs.seuilDegats ??
     erreurs.seuilMort ??
