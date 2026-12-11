@@ -47,6 +47,9 @@ import {
 } from "@/lib/ui/frise-seuils";
 import { SectionLabel } from "../Screen";
 
+/** Sens dans lequel la barre de mort pousse l'échelle (0 : elle ne pousse pas). */
+type Poussee = -1 | 0 | 1;
+
 const NOMS: Record<Cle, string> = {
   mortFroid: "Mort au froid",
   degatsFroid: "Dégâts au froid",
@@ -105,7 +108,7 @@ export function FriseSeuils({
   // Pendant un glissement, l'échelle ne bouge pas sous le doigt : elle ne
   // s'agrandit que si on pousse la barre contre le bord.
   const [figee, setFigee] = useState<Echelle | null>(null);
-  const [poussee, setPoussee] = useState<-1 | 0 | 1>(0);
+  const [poussee, setPoussee] = useState<Poussee>(0);
   const e = figee ?? echelleDe(seuils);
   const x = (t: number) => position(e, t);
   const fin = finPremier(e);
@@ -264,6 +267,8 @@ export function FriseSeuils({
           const gauche = cote === "froid" ? 0 : fin + COUPURE;
           const droite = cote === "froid" ? fin : 100;
           const Balise = onChange ? "button" : "span";
+          const nom = cote === "froid" ? "le gel" : "la chaleur";
+          const texte = onChange ? `Renseigner ${nom}` : "Non renseigné";
 
           return (
             <Balise
@@ -276,9 +281,7 @@ export function FriseSeuils({
               className={`absolute top-[36px] flex h-11 items-center justify-center text-[12.5px] ${onChange ? "cursor-pointer border-0 bg-transparent p-0 font-semibold text-ink underline" : "text-ink-muted"}`}
               style={{ left: `${gauche}%`, width: `${droite - gauche}%` }}
             >
-              {onChange
-                ? `Renseigner ${cote === "froid" ? "le gel" : "la chaleur"}`
-                : "Non renseigné"}
+              {texte}
             </Balise>
           );
         })}
@@ -389,18 +392,18 @@ export function TitreTemperatures() {
         >
           <li className="flex items-center gap-1.5">
             <span className="h-3 w-5 rounded-sm bg-ink-good" />
-            Supporte
+            <span>Supporte</span>
           </li>
           <li className="flex items-center gap-1.5">
             <span
               className="h-3 w-5 rounded-sm"
               style={{ background: DEGRADE_CHALEUR }}
             />
-            Dégâts
+            <span>Dégâts</span>
           </li>
           <li className="flex items-center gap-1.5">
             <span className="hachures-mort h-3 w-5 rounded-sm" />
-            Mort
+            <span>Mort</span>
           </li>
         </ul>
       )}
