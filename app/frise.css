@@ -17,3 +17,14 @@
      (--ink-critical, --ink-serious, --ink-warning, --ink-good), parce
      qu'elles changent entre clair et sombre. */
 }
+
+/* La mort, sur la frise des températures d'une plante : des rayures, pour
+   qu'elle ne tienne pas à la seule couleur. */
+.hachures-mort {
+  background-color: var(--ink-critical);
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgb(255 255 255 / 0.7) 0 2px,
+    transparent 2px 7px
+  );
+}

@@ -131,11 +131,13 @@ export interface ChampsPlantation {
   readonly emplacement: string;
   readonly seuilDegats: string;
   readonly seuilMort: string;
+  readonly seuilDegatsChaleur: string;
+  readonly seuilMortChaleur: string;
 }
 
 /**
- * En pot ou en terre, l'emplacement et les seuils de gel d'une plante
- * (§ 12.2, § 12.4). Un emplacement qui ne diffère d'un connu que par la casse
+ * En pot ou en terre, l'emplacement et les seuils de gel et de chaleur d'une
+ * plante (§ 12.2, § 12.4). Un emplacement qui ne diffère d'un connu que par la casse
  * est ramené à celui-ci.
  */
 export async function situer(
@@ -158,6 +160,8 @@ export async function situer(
       pot: saisie.valeur.potOuTerre,
       seuilDegats: saisie.valeur.seuilDegats,
       seuilMort: saisie.valeur.seuilMort,
+      seuilDegatsChaleur: saisie.valeur.seuilDegatsChaleur,
+      seuilMortChaleur: saisie.valeur.seuilMortChaleur,
       emplacement: emplacementConnu(
         saisie.valeur.emplacement,
         emplacementsProposes(await listerEmplacements(tx)),

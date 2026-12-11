@@ -77,6 +77,8 @@ describe("avecAttribut", () => {
     emplacement: null,
     seuilDegats: null,
     seuilMort: null,
+    seuilDegatsChaleur: null,
+    seuilMortChaleur: null,
   };
 
   it("donne les attributs d'une plante nouvelle", () => {
@@ -86,12 +88,16 @@ describe("avecAttribut", () => {
         emplacement: "Véranda",
         seuilDegats: 0,
         seuilMort: -5,
+        seuilDegatsChaleur: 38,
+        seuilMortChaleur: 45,
       }),
     ).toEqual([
       texte("Pot ou terre", "En pot"),
       texte("Emplacement", "Véranda"),
       { libelle: "Seuil de dégâts", type: "temperature", valeur: 0 },
       { libelle: "Seuil de mort", type: "temperature", valeur: -5 },
+      { libelle: "Seuil de dégâts (chaleur)", type: "temperature", valeur: 38 },
+      { libelle: "Seuil de mort (chaleur)", type: "temperature", valeur: 45 },
     ]);
     expect(attributsPlante(VIERGE)).toEqual([]);
   });
@@ -114,12 +120,15 @@ describe("avecAttribut", () => {
         texte("Emplacement", "Extérieur"),
         { libelle: "Seuil de dégâts", type: "temperature", valeur: -5 },
         texte("Seuil de mort", "-10"),
+        { libelle: "Seuil de mort (chaleur)", type: "temperature", valeur: 44 },
       ]),
     ).toEqual({
       pot: null,
       emplacement: "Extérieur",
       seuilDegats: -5,
       seuilMort: null,
+      seuilDegatsChaleur: null,
+      seuilMortChaleur: 44,
     });
   });
 });

@@ -46,6 +46,8 @@
   --color-ink-good: var(--ink-good);
   --color-critical-tint: var(--critical-tint);
   --color-on-critical: var(--on-critical);
+  --color-seuil-degats: var(--seuil-degats);
+  --color-seuil-mort: var(--seuil-mort);
 }
 
 :root {
@@ -72,6 +74,10 @@
   --ink-warning: #fab219;
   --ink-good: #0ca30c;
   --critical-tint: color-mix(in srgb, #d03b3b 14%, var(--page));
+  /* Le texte des seuils de la frise des températures : --ink-serious et
+     --ink-critical, foncés pour tenir 4,5:1 sur la surface (5,1 et 5,1). */
+  --seuil-degats: #a14608;
+  --seuil-mort: #b42e2e;
 }
 
 /*
@@ -112,6 +118,8 @@
     --ink-warning: #f3c655;
     --ink-good: #5fcf7a;
     --critical-tint: color-mix(in srgb, #f07a7a 22%, #2a2b2e);
+    --seuil-degats: #f2a07c; /* 4,85:1 sur la surface */
+    --seuil-mort: #f59a9a; /* 4,79:1 */
   }
 }
 
@@ -144,6 +152,8 @@
   --ink-warning: #f3c655;
   --ink-good: #5fcf7a;
   --critical-tint: color-mix(in srgb, #f07a7a 22%, #2a2b2e);
+  --seuil-degats: #f2a07c; /* 4,85:1 sur la surface */
+  --seuil-mort: #f59a9a; /* 4,79:1 */
 }
 
 /*

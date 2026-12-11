@@ -1,27 +1,26 @@
 "use client";
 
 /**
- * En pot ou en terre, l'emplacement et les seuils de gel d'une plante, sur sa
- * fiche (SPEC § 12.2, § 12.4) : lus d'un coup d'œil, modifiables avec le même
- * crayon que le titre. Sans seuil de dégâts, la veille gel ne la suit pas.
+ * En pot ou en terre, l'emplacement et les températures tolérées d'une
+ * plante, sur sa fiche (SPEC § 12.2, § 12.4) : lus d'un coup d'œil sur la
+ * frise, modifiables avec le même crayon que le titre. Sans seuil de dégâts
+ * au gel, la veille gel ne la suit pas.
  * ⚠️ Provisoire : pas encore dessiné dans Claude Design.
  */
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { celsius } from "@/lib/data/fiche-vue";
 import type { Plantation } from "@/lib/data/plantes";
+import { seuilsDe } from "@/lib/ui/frise-seuils";
 import { situer } from "../../../app/_actions/fiche";
 import { BOUTON, BOUTON_SECONDAIRE } from "../forms/Champ";
 import { ChampsPlante } from "../forms/ChampsPlante";
 import { PencilIcon } from "../icons";
 import { Panel, SectionLabel } from "../Screen";
+import { FriseSeuils, TitreTemperatures } from "./FriseSeuils";
 
 /** Un champ texte du formulaire ; vide s'il manque (ou n'est pas du texte). */
 const texte = (valeur: FormDataEntryValue | null) =>
   typeof valeur === "string" ? valeur : "";
-
-const enCelsius = (valeur: number | null) =>
-  valeur === null ? null : celsius(valeur);
 
 export function PlantationFiche({
   ficheId,
@@ -65,6 +64,8 @@ export function PlantationFiche({
                 emplacement: texte(champs.get("emplacement")),
                 seuilDegats: texte(champs.get("seuilDegats")),
                 seuilMort: texte(champs.get("seuilMort")),
+                seuilDegatsChaleur: texte(champs.get("seuilDegatsChaleur")),
+                seuilMortChaleur: texte(champs.get("seuilMortChaleur")),
               });
 
               if (probleme === null) {
@@ -98,25 +99,29 @@ export function PlantationFiche({
           </span>
         </form>
       ) : (
-        <dl className="m-0 flex flex-col gap-2.5">
-          {(
-            [
-              ["Pot ou terre", plantation.pot],
-              ["Emplacement", plantation.emplacement],
-              ["Seuil de dégâts", enCelsius(plantation.seuilDegats)],
-              ["Seuil de mort", enCelsius(plantation.seuilMort)],
-            ] as const
-          ).map(([libelle, valeur]) => (
-            <div key={libelle} className="flex flex-col gap-0.5">
-              <dt className="text-[12.5px] text-ink-secondary">{libelle}</dt>
-              <dd
-                className={`m-0 text-[15px] ${valeur === null ? "text-ink-muted" : "text-ink"}`}
-              >
-                {valeur ?? "Non renseigné"}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <>
+          <dl className="m-0 flex flex-col gap-2.5">
+            {(
+              [
+                ["Pot ou terre", plantation.pot],
+                ["Emplacement", plantation.emplacement],
+              ] as const
+            ).map(([libelle, valeur]) => (
+              <div key={libelle} className="flex flex-col gap-0.5">
+                <dt className="text-[12.5px] text-ink-secondary">{libelle}</dt>
+                <dd
+                  className={`m-0 text-[15px] ${valeur === null ? "text-ink-muted" : "text-ink"}`}
+                >
+                  {valeur ?? "Non renseigné"}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <div className="flex flex-col gap-2">
+            <TitreTemperatures />
+            <FriseSeuils seuils={seuilsDe(plantation)} />
+          </div>
+        </>
       )}
     </Panel>
   );
