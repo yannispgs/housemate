@@ -142,11 +142,17 @@ describe("fiche vierge", () => {
         seuilMort: "0",
       }),
     ).toMatchObject(erreurs);
+    expect(
+      lire(planteSaisie, { seuilDegats: "-5", seuilMort: "-5" }),
+    ).toMatchObject(erreurs);
   });
 
   it("refuse, à la chaleur, une mort sous les dégâts", () => {
     expect(
       lire(planteSaisie, { seuilDegatsChaleur: "45", seuilMortChaleur: "40" }),
+    ).toMatchObject({ ok: false });
+    expect(
+      lire(planteSaisie, { seuilDegatsChaleur: "45", seuilMortChaleur: "45" }),
     ).toMatchObject({
       ok: false,
       erreurs: {

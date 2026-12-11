@@ -155,6 +155,9 @@ export function FriseSeuils({
   // s'agrandit que si on pousse la barre contre le bord.
   const [figee, setFigee] = useState<Echelle | null>(null);
   const [poussee, setPoussee] = useState<Poussee>(0);
+  // L'écart entre le doigt et la barre au moment de la saisir : la barre
+  // suit le doigt sans sauter dessous.
+  const [decalage, setDecalage] = useState(0);
   const e = figee ?? echelleDe(seuils);
   const x = (t: number) => position(e, t);
   const fin = finPremier(e);
@@ -186,14 +189,17 @@ export function FriseSeuils({
   const attraper = (event: PointerEvent<HTMLDivElement>) => {
     const largeur = piste.current?.getBoundingClientRect().width ?? 0;
     const rayon = largeur > 0 ? (RAYON_PX / largeur) * 100 : 0;
-    const proche = plusProche(seuils, e, pourcent(event.clientX), rayon);
+    const p = pourcent(event.clientX);
+    const proche = plusProche(seuils, e, p, rayon);
+    const valeur = proche === null ? null : seuils[proche];
 
-    if (!onChange || proche === null) {
+    if (!onChange || proche === null || valeur === null) {
       return;
     }
 
     event.currentTarget.setPointerCapture(event.pointerId);
     setTenue(proche);
+    setDecalage(position(e, valeur) - p);
     setFigee(e);
   };
 
@@ -202,7 +208,7 @@ export function FriseSeuils({
       return;
     }
 
-    const p = pourcent(event.clientX);
+    const p = pourcent(event.clientX) + decalage;
     let sens: Poussee = 0;
 
     if (p <= 1 && tenue === "mortFroid") {

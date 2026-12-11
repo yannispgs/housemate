@@ -321,8 +321,10 @@ function seuilsCoherents(
   },
   ctx: z.RefinementCtx,
 ): void {
+  // Strict, comme sur la frise : deux seuils égaux ne disent rien de plus
+  // qu'un seul.
   const avant = (a: number | null, b: number | null) =>
-    a !== null && b !== null && a > b;
+    a !== null && b !== null && a >= b;
 
   if (avant(s.seuilMort, s.seuilDegats)) {
     ctx.addIssue({
