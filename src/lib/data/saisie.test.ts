@@ -66,6 +66,8 @@ describe("fiche vierge", () => {
         emplacement: null,
         seuilDegats: null,
         seuilMort: null,
+        seuilDegatsChaleur: null,
+        seuilMortChaleur: null,
       },
     });
   });
@@ -111,9 +113,15 @@ describe("fiche vierge", () => {
       ok: false,
       erreurs: { seuilDegats: "−50 °C au moins." },
     });
-    expect(lire(planteSaisie, { seuilMort: "51" })).toMatchObject({
+    expect(lire(planteSaisie, { seuilMortChaleur: "61" })).toMatchObject({
       ok: false,
-      erreurs: { seuilMort: "50 °C au plus." },
+      erreurs: { seuilMortChaleur: "60 °C au plus." },
+    });
+    expect(
+      lire(planteSaisie, { seuilDegatsChaleur: "38", seuilMortChaleur: "45" }),
+    ).toMatchObject({
+      ok: true,
+      valeur: { seuilDegatsChaleur: 38, seuilMortChaleur: 45 },
     });
   });
 
@@ -134,6 +142,39 @@ describe("fiche vierge", () => {
         seuilMort: "0",
       }),
     ).toMatchObject(erreurs);
+  });
+
+  it("refuse, à la chaleur, une mort sous les dégâts", () => {
+    expect(
+      lire(planteSaisie, { seuilDegatsChaleur: "45", seuilMortChaleur: "40" }),
+    ).toMatchObject({
+      ok: false,
+      erreurs: {
+        seuilMortChaleur:
+          "À la chaleur, le seuil de mort est au-dessus de celui des dégâts.",
+      },
+    });
+  });
+
+  it("refuse un gel qui ne reste pas sous la chaleur", () => {
+    const erreurs = {
+      ok: false,
+      erreurs: {
+        seuilDegatsChaleur:
+          "Les seuils de chaleur sont au-dessus de ceux du gel.",
+      },
+    };
+
+    expect(
+      lire(planteSaisie, { seuilDegats: "10", seuilDegatsChaleur: "10" }),
+    ).toMatchObject(erreurs);
+    // Un côté réduit à son seuil de mort compte aussi.
+    expect(
+      lire(planteSaisie, { seuilMort: "20", seuilMortChaleur: "15" }),
+    ).toMatchObject(erreurs);
+    expect(
+      lire(planteSaisie, { seuilDegats: "0", seuilMortChaleur: "40" }),
+    ).toMatchObject({ ok: true });
   });
 
   it("renomme : même règle que le nom à la création", () => {

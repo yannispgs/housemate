@@ -1,15 +1,21 @@
 "use client";
 
 /**
- * En pot ou en terre, l'emplacement et les seuils de gel d'une plante (SPEC
- * § 12.2, § 12.4) : à la création comme sur la fiche. L'emplacement se
+ * En pot ou en terre, l'emplacement et les températures tolérées d'une plante
+ * (SPEC § 12.2, § 12.4) : à la création comme sur la fiche. L'emplacement se
  * choisit dans la liste du foyer, ou se saisit (« Autre pièce… ») : la liste
- * s'enrichit à l'usage. Les seuils se saisissent à la main, sans suggestion
- * d'après l'espèce (décision du 25/10/2026).
+ * s'enrichit à l'usage. Les seuils se règlent sur la frise (décision du
+ * 11/12/2026), sans suggestion d'après l'espèce (décision du 25/10/2026).
  * ⚠️ Provisoire : pas encore dessiné dans Claude Design.
  */
 import { useState } from "react";
 import { type Plantation, POT_OU_TERRE } from "@/lib/data/plantes";
+import { completer, seuilsDe } from "@/lib/ui/frise-seuils";
+import {
+  ChampsCachesSeuils,
+  FriseSeuils,
+  TitreTemperatures,
+} from "../fiche/FriseSeuils";
 import { CHAMP, Champ, LISTE } from "./Champ";
 
 const AUTRE = "__autre__";
@@ -19,37 +25,9 @@ const VIERGE: Plantation = {
   emplacement: null,
   seuilDegats: null,
   seuilMort: null,
+  seuilDegatsChaleur: null,
+  seuilMortChaleur: null,
 };
-
-/** Un seuil de gel en °C ; le clavier numérique du téléphone a le signe moins. */
-function ChampSeuil({
-  nom,
-  libelle,
-  aide,
-  valeur,
-  erreur,
-}: Readonly<{
-  nom: string;
-  libelle: string;
-  aide: string;
-  valeur: number | null;
-  erreur?: string;
-}>) {
-  return (
-    <Champ libelle={libelle} aide={aide} erreur={erreur}>
-      <input
-        name={nom}
-        type="number"
-        step="0.1"
-        min={-50}
-        max={50}
-        defaultValue={valeur ?? ""}
-        placeholder="°C"
-        className={CHAMP}
-      />
-    </Champ>
-  );
-}
 
 export function ChampsPlante({
   emplacements,
@@ -61,6 +39,12 @@ export function ChampsPlante({
   erreurs?: Readonly<Record<string, string>>;
 }>) {
   const [choix, setChoix] = useState(plantation.emplacement ?? "");
+  const [seuils, setSeuils] = useState(() => completer(seuilsDe(plantation)));
+  const erreurSeuils =
+    erreurs.seuilDegats ??
+    erreurs.seuilMort ??
+    erreurs.seuilDegatsChaleur ??
+    erreurs.seuilMortChaleur;
   const autre = choix === AUTRE;
   // Un emplacement d'une autre plante supprimée n'est plus proposé : il
   // reste choisi tant qu'on ne le change pas.
@@ -113,20 +97,16 @@ export function ChampsPlante({
           />
         )}
       </Champ>
-      <ChampSeuil
-        nom="seuilDegats"
-        libelle="Seuil de dégâts (°C)"
-        aide="Sous cette température, la plante souffre : la veille gel prévient la veille au soir. Vide, elle ne la suit pas."
-        valeur={plantation.seuilDegats}
-        erreur={erreurs.seuilDegats}
-      />
-      <ChampSeuil
-        nom="seuilMort"
-        libelle="Seuil de mort (°C)"
-        aide="Sous cette température, la plante risque d'y rester."
-        valeur={plantation.seuilMort}
-        erreur={erreurs.seuilMort}
-      />
+      <div className="flex flex-col gap-2">
+        <TitreTemperatures />
+        <FriseSeuils seuils={seuils} onChange={setSeuils} />
+        <ChampsCachesSeuils seuils={seuils} />
+        {erreurSeuils && (
+          <span role="alert" className="text-[13px] text-ink-critical">
+            {erreurSeuils}
+          </span>
+        )}
+      </div>
     </>
   );
 }

@@ -282,8 +282,9 @@ const potOuTerre = z
   .transform((v): PotOuTerre | null => v || null);
 
 /**
- * Un seuil de gel en °C, au dixième : facultatif, vide = non renseigné. La
- * virgule et le vrai signe moins sont acceptés.
+ * Un seuil de température en °C, au dixième : facultatif, vide = non
+ * renseigné. La virgule et le vrai signe moins sont acceptés. Jusqu'à 60 °C :
+ * une véranda en plein soleil y monte.
  */
 const seuil = z.preprocess(
   v =>
@@ -293,7 +294,7 @@ const seuil = z.preprocess(
   z.coerce
     .number({ error: "Une température est attendue." })
     .min(-50, "−50 °C au moins.")
-    .max(50, "50 °C au plus.")
+    .max(60, "60 °C au plus.")
     .transform(v => Math.round(v * 10) / 10)
     .nullable(),
 );
@@ -303,22 +304,52 @@ const champsPlante = {
   emplacement: texteFacultatif,
   seuilDegats: seuil,
   seuilMort: seuil,
+  seuilDegatsChaleur: seuil,
+  seuilMortChaleur: seuil,
 };
 
-/** La mort ne vient pas avant les dégâts. */
+/**
+ * Mort, dégâts, dégâts, mort, de bas en haut : au froid, la mort vient sous
+ * les dégâts ; à la chaleur, au-dessus ; et le gel reste sous la chaleur.
+ */
 function seuilsCoherents(
-  s: { seuilDegats: number | null; seuilMort: number | null },
+  s: {
+    seuilDegats: number | null;
+    seuilMort: number | null;
+    seuilDegatsChaleur: number | null;
+    seuilMortChaleur: number | null;
+  },
   ctx: z.RefinementCtx,
 ): void {
-  if (
-    s.seuilDegats !== null &&
-    s.seuilMort !== null &&
-    s.seuilMort > s.seuilDegats
-  ) {
+  const avant = (a: number | null, b: number | null) =>
+    a !== null && b !== null && a > b;
+
+  if (avant(s.seuilMort, s.seuilDegats)) {
     ctx.addIssue({
       code: "custom",
       message: "Le seuil de mort est sous celui des dégâts.",
       path: ["seuilMort"],
+    });
+  }
+
+  if (avant(s.seuilDegatsChaleur, s.seuilMortChaleur)) {
+    ctx.addIssue({
+      code: "custom",
+      message:
+        "À la chaleur, le seuil de mort est au-dessus de celui des dégâts.",
+      path: ["seuilMortChaleur"],
+    });
+  }
+
+  // Le haut du gel, le bas de la chaleur : l'un sous l'autre.
+  const froid = s.seuilDegats ?? s.seuilMort;
+  const chaleur = s.seuilDegatsChaleur ?? s.seuilMortChaleur;
+
+  if (froid !== null && chaleur !== null && froid >= chaleur) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Les seuils de chaleur sont au-dessus de ceux du gel.",
+      path: ["seuilDegatsChaleur"],
     });
   }
 }

@@ -123,13 +123,23 @@ export function jeuFictif(today: PlainDate): JeuFictif {
     releves: [],
   });
   // En pot ou en terre, l'emplacement (§ 12.4) et les seuils de gel (§ 12.2) :
-  // de quoi essayer le filtre et la veille gel.
+  // de quoi essayer le filtre et la veille gel. Ceux de chaleur, sur une
+  // seule : la frise montre aussi un côté non renseigné.
   const plante = (
     pot: PotOuTerre,
     emplacement: string,
     seuilDegats: number,
     seuilMort: number,
-  ) => attributsPlante({ pot, emplacement, seuilDegats, seuilMort });
+    chaleur?: { readonly degats: number; readonly mort: number },
+  ) =>
+    attributsPlante({
+      pot,
+      emplacement,
+      seuilDegats,
+      seuilMort,
+      seuilDegatsChaleur: chaleur?.degats ?? null,
+      seuilMortChaleur: chaleur?.mort ?? null,
+    });
   const texte = (libelle: string, valeur: string): Attribut => ({
     libelle,
     type: "texte",
@@ -247,7 +257,7 @@ export function jeuFictif(today: PlainDate): JeuFictif {
             preavisJours: 10,
           }),
         ],
-        plante("En pot", "Véranda", 0, -5),
+        plante("En pot", "Véranda", 0, -5, { degats: 38, mort: 45 }),
       ),
       fiche(
         "plante",

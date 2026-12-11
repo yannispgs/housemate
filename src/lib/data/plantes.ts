@@ -2,7 +2,7 @@
  * Une plante en pot ou en terre, et son emplacement (SPEC § 12.4, décisions
  * du 25/10/2026) : deux attributs de la fiche, montrés en label et servant
  * de filtre dans l'inventaire. Et ses seuils de gel (§ 12.2), qui décident
- * de la veille du soir. Logique pure.
+ * de la veille du soir, et de chaleur (décision du 10/12/2026). Logique pure.
  */
 import type { Attribut } from "@/lib/data/saisie";
 
@@ -10,6 +10,8 @@ export const LIBELLE_POT = "Pot ou terre";
 export const LIBELLE_EMPLACEMENT = "Emplacement";
 export const LIBELLE_SEUIL_DEGATS = "Seuil de dégâts";
 export const LIBELLE_SEUIL_MORT = "Seuil de mort";
+export const LIBELLE_SEUIL_DEGATS_CHALEUR = "Seuil de dégâts (chaleur)";
+export const LIBELLE_SEUIL_MORT_CHALEUR = "Seuil de mort (chaleur)";
 
 /** Les libellés que la section « Plantation » de la fiche tient elle-même. */
 export const LIBELLES_PLANTATION: readonly string[] = [
@@ -17,6 +19,8 @@ export const LIBELLES_PLANTATION: readonly string[] = [
   LIBELLE_EMPLACEMENT,
   LIBELLE_SEUIL_DEGATS,
   LIBELLE_SEUIL_MORT,
+  LIBELLE_SEUIL_DEGATS_CHALEUR,
+  LIBELLE_SEUIL_MORT_CHALEUR,
 ];
 
 export const POT_OU_TERRE = ["En pot", "En terre"] as const;
@@ -51,12 +55,14 @@ export function situationPlante(
 }
 
 /**
- * Les seuils de gel d'une plante (§ 12.2) : dégâts, qui déclenche l'alerte ;
- * mort, qui en dit la gravité.
+ * Les seuils d'une plante. Au gel (§ 12.2) : dégâts, qui déclenche l'alerte ;
+ * mort, qui en dit la gravité. À la chaleur, les mêmes, vers le haut.
  */
 export interface SeuilsPlante {
   readonly seuilDegats: number | null;
   readonly seuilMort: number | null;
+  readonly seuilDegatsChaleur: number | null;
+  readonly seuilMortChaleur: number | null;
 }
 
 /** Tout ce que la section « Plantation » d'une fiche dit de la plante. */
@@ -75,6 +81,8 @@ export function seuilsPlante(attributs: readonly Attribut[]): SeuilsPlante {
   return {
     seuilDegats: temperature(attributs, LIBELLE_SEUIL_DEGATS),
     seuilMort: temperature(attributs, LIBELLE_SEUIL_MORT),
+    seuilDegatsChaleur: temperature(attributs, LIBELLE_SEUIL_DEGATS_CHALEUR),
+    seuilMortChaleur: temperature(attributs, LIBELLE_SEUIL_MORT_CHALEUR),
   };
 }
 
@@ -150,10 +158,16 @@ export function avecPlantation(
     plante.emplacement,
   );
 
-  return avecTemperature(
-    avecTemperature(situes, LIBELLE_SEUIL_DEGATS, plante.seuilDegats),
-    LIBELLE_SEUIL_MORT,
-    plante.seuilMort,
+  const seuils: readonly [string, number | null][] = [
+    [LIBELLE_SEUIL_DEGATS, plante.seuilDegats],
+    [LIBELLE_SEUIL_MORT, plante.seuilMort],
+    [LIBELLE_SEUIL_DEGATS_CHALEUR, plante.seuilDegatsChaleur],
+    [LIBELLE_SEUIL_MORT_CHALEUR, plante.seuilMortChaleur],
+  ];
+
+  return seuils.reduce<Attribut[]>(
+    (acc, [libelle, valeur]) => avecTemperature(acc, libelle, valeur),
+    situes,
   );
 }
 

@@ -128,6 +128,8 @@ const VIERGE = {
   emplacement: null,
   seuilDegats: null,
   seuilMort: null,
+  seuilDegatsChaleur: null,
+  seuilMortChaleur: null,
 } as const;
 
 describe("lecture au nom d'un membre", () => {
@@ -462,6 +464,8 @@ describe("ajouts", () => {
           emplacement: "Salon",
           seuilDegats: -2.5,
           seuilMort: null,
+          seuilDegatsChaleur: null,
+          seuilMortChaleur: null,
         }),
       ).toBe(true);
       // Ce n'est pas une plante : rien ne change.

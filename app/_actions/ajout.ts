@@ -117,8 +117,15 @@ export async function ajouterFiche(
     return { etape: "saisie", erreurs: infos.erreurs };
   }
 
-  const { potOuTerre, emplacement, seuilDegats, seuilMort, ...fiche } =
-    saisie.valeur;
+  const {
+    potOuTerre,
+    emplacement,
+    seuilDegats,
+    seuilMort,
+    seuilDegatsChaleur,
+    seuilMortChaleur,
+    ...fiche
+  } = saisie.valeur;
   const ficheId = await enMonNom(async tx => {
     const id = await creerFiche(tx, {
       ...fiche,
@@ -134,6 +141,8 @@ export async function ajouterFiche(
               pot: potOuTerre,
               seuilDegats,
               seuilMort,
+              seuilDegatsChaleur,
+              seuilMortChaleur,
               emplacement: emplacementConnu(
                 emplacement,
                 emplacementsProposes(await listerEmplacements(tx)),

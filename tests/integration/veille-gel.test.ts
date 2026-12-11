@@ -74,6 +74,8 @@ async function plante(
     emplacement,
     seuilDegats,
     seuilMort,
+    seuilDegatsChaleur: null,
+    seuilMortChaleur: null,
   });
   const [row] = await owner`
     insert into app.fiches (foyer_id, nature, titre, attributs, prive, cree_par)
@@ -634,6 +636,8 @@ describe("la carte de l'accueil", () => {
       emplacement: "Extérieur",
       seuilDegats: 5,
       seuilMort: null,
+      seuilDegatsChaleur: null,
+      seuilMortChaleur: null,
     });
     await owner`
       insert into app.fiches (foyer_id, nature, titre, attributs, prive, cree_par)
