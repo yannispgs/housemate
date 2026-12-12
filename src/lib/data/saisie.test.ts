@@ -510,6 +510,56 @@ describe("échéance", () => {
     });
   });
 
+  it("⚠️ tous les N, la première fois après un autre délai (§ 3.4c)", () => {
+    const r = echeance({
+      motif: "interval",
+      nombre: "2",
+      unite: "year",
+      date: "2022-03-14",
+      premierSaut: "on",
+      premierNombre: "4",
+      premierUnite: "year",
+    });
+
+    // La date reste l'ancre : c'est le premier saut qui diffère.
+    expect(r.ok && nouvelleEcheance(r.valeur).recurrence).toEqual({
+      kind: "interval",
+      anchor: "2022-03-14",
+      every: { count: 2, unit: "year" },
+      firstAfter: { count: 4, unit: "year" },
+    });
+  });
+
+  it("ignore le premier saut hors « régulièrement »", () => {
+    const r = echeance({
+      premierSaut: "on",
+      premierNombre: "4",
+      premierUnite: "year",
+    });
+
+    expect(r.ok && nouvelleEcheance(r.valeur).recurrence).toEqual({
+      kind: "once",
+      on: "2026-11-01",
+    });
+  });
+
+  it("exige le délai de la première fois quand il est demandé", () => {
+    expect(
+      echeance({
+        motif: "interval",
+        nombre: "2",
+        unite: "year",
+        premierSaut: "on",
+        premierNombre: "",
+      }),
+    ).toEqual({
+      ok: false,
+      erreurs: {
+        premierNombre: "Indique après combien vient la première fois.",
+      },
+    });
+  });
+
   it("chaque année, au jour et au mois de la date", () => {
     const r = echeance({ motif: "annual", date: "2027-03-15" });
 
