@@ -13,6 +13,13 @@ const quatre: readonly ScheduledRecurrence[] = [
     anchor: fromISO("2026-09-01"),
     every: { count: 2, unit: "week" },
   },
+  // Le contrôle technique : 4 ans, puis tous les 2 ans (§ 3.4c).
+  {
+    kind: "interval",
+    anchor: fromISO("2022-03-14"),
+    every: { count: 2, unit: "year" },
+    firstAfter: { count: 4, unit: "year" },
+  },
   { kind: "annual", month: 3, day: 12 },
   { kind: "sinceCompletion", after: { count: 3, unit: "month" } },
   {

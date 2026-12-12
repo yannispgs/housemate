@@ -485,6 +485,18 @@ export const echeanceSaisie = z.preprocess(
         .transform(v => v || null),
       nombre: entier(1, 1000).optional(),
       unite: unite.optional(),
+      // « Régulièrement » : la première fois après un autre délai (§ 3.4c).
+      // La date est alors celle d'où l'on compte, pas la première fois.
+      premierSaut: z
+        .literal("on")
+        .optional()
+        .transform(v => v === "on"),
+      // Laissé vide, le champ arrive en "" : absent, pas 0.
+      premierNombre: z.preprocess(
+        v => (v === "" ? undefined : v),
+        entier(1, 1000).optional(),
+      ),
+      premierUnite: unite.optional(),
       // « Une seule fois » et « chaque année » : un jour précis, ou un mois,
       // ou une saison. Le mois et la saison font de toute la période le temps
       // de le faire.
@@ -550,6 +562,18 @@ export const echeanceSaisie = z.preprocess(
           code: "custom",
           path: ["nombre"],
           message: "Indique tous les combien.",
+        });
+      }
+
+      if (
+        s.motif === "interval" &&
+        s.premierSaut &&
+        (s.premierNombre === undefined || s.premierUnite === undefined)
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["premierNombre"],
+          message: "Indique après combien vient la première fois.",
         });
       }
     }),
@@ -674,8 +698,20 @@ function recurrenceDe(s: EcheanceSaisie): ScheduledRecurrence {
     case "once":
       return { kind: "once", on: date };
     case "interval":
-      // La première occurrence tombe à la date choisie, puis tous les N.
-      return { kind: "interval", anchor: date, every };
+      // La première occurrence tombe à la date choisie, puis tous les N ;
+      // avec un premier saut, à la date choisie plus ce saut.
+      return s.premierSaut
+        ? {
+            kind: "interval",
+            anchor: date,
+            every,
+            // `superRefine` garantit les deux avec le premier saut.
+            firstAfter: {
+              count: s.premierNombre,
+              unit: s.premierUnite,
+            } as Duration,
+          }
+        : { kind: "interval", anchor: date, every };
     case "annual":
       return { kind: "annual", month: date.month as Month, day: date.day };
     case "sinceCompletion":
