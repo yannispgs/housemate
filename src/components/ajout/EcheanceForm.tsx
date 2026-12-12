@@ -198,7 +198,7 @@ export function EcheanceForm({
             onChange={event => setPremierSaut(event.target.checked)}
             className="size-5 flex-none accent-[var(--brand-strong)]"
           />
-          La première fois après un autre délai
+          <span>La première fois après un autre délai</span>
         </label>
       )}
       {avecPremierSaut && (
