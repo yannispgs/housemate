@@ -7,8 +7,9 @@
  */
 import { useState } from "react";
 import { EcheanceForm } from "./EcheanceForm";
-import { EntretienForm } from "./EntretienForm";
+import { EntretienForm, type FicheEntretenue } from "./EntretienForm";
 
+/** Ce qu'on ajoute : un rappel, ou un entretien à suivre. */
 export type Sorte = "rappel" | "entretien";
 
 const LIBELLES: Readonly<Record<Sorte, string>> = {
@@ -16,6 +17,7 @@ const LIBELLES: Readonly<Record<Sorte, string>> = {
   entretien: "Entretien",
 };
 
+/** Le choix Rappel / Entretien, puis le formulaire qui va avec. */
 export function SorteEcheance({
   sorte: depart,
   fiches,
@@ -27,7 +29,7 @@ export function SorteEcheance({
   sorte: Sorte;
   fiches: readonly { readonly id: string; readonly titre: string }[];
   /** Les véhicules et équipements : ceux qui ont un carnet d'entretien. */
-  entretenues: readonly { readonly id: string; readonly titre: string }[];
+  entretenues: readonly FicheEntretenue[];
   /** La fiche choisie d'avance, depuis son carnet. */
   ficheId?: string;
   aujourdhui: string;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   achatValide,
+  avecEntretien,
   CATEGORIES_DE_DEPART,
   categorieConnue,
   categoriesProposees,
@@ -10,6 +11,7 @@ import {
   emplacementConnu,
   emplacementsProposes,
   entretienSaisie,
+  entretienValide,
   erreursDesRappels,
   ficheSaisie,
   garantieSaisie,
@@ -846,6 +848,27 @@ describe("un entretien à suivre (§ 5.3, 12/12/2026)", () => {
         tenue: "Tenue inconnue.",
       },
     });
+  });
+
+  it("⚠️ refuse un dernier remplacement daté du futur, accepte aujourd'hui", () => {
+    const saisie = lire(entretienSaisie, VIDANGE);
+    const inconnu = lire(entretienSaisie, { ...VIDANGE, le: "", compteur: "" });
+
+    expect(
+      saisie.ok && entretienValide(saisie.valeur, fromISO("2026-03-12")),
+    ).toBe(true);
+    expect(
+      saisie.ok && entretienValide(saisie.valeur, fromISO("2026-03-11")),
+    ).toBe(false);
+    expect(
+      inconnu.ok && entretienValide(inconnu.valeur, fromISO("2026-01-01")),
+    ).toBe(true);
+  });
+
+  it("n'en propose qu'aux véhicules et équipements", () => {
+    expect(
+      ["vehicule", "equipement", "plante", "lieu", "animal"].map(avecEntretien),
+    ).toEqual([true, true, false, false, false]);
   });
 });
 

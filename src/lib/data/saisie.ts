@@ -851,6 +851,16 @@ export function dureeDeVie(s: EntretienSaisie): {
   };
 }
 
+/** Les natures qui ont un carnet d'entretien (§ 5.3) : on peut y en ajouter. */
+export function avecEntretien(nature: string): boolean {
+  return nature === "vehicule" || nature === "equipement";
+}
+
+/** Le dernier remplacement d'un entretien, s'il est connu, n'est pas futur. */
+export function entretienValide(s: EntretienSaisie, today: PlainDate): boolean {
+  return s.le === null || compare(fromISO(s.le), today) <= 0;
+}
+
 /**
  * Une intervention du carnet (§ 5.3) : une date, le compteur et le coût
  * facultatifs, et au moins une ligne — un consommable remplacé, une échéance

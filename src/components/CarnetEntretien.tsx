@@ -135,7 +135,10 @@ export function CarnetEntretien({
   actions,
   jour,
   intervention,
+  ajout,
 }: Readonly<{
+  /** Un véhicule ou un équipement vivant : on peut y ajouter un entretien. */
+  ajout: boolean;
   consommables: readonly LigneConsommable[];
   entrees: readonly EntreeCarnet[];
   actions: ActionsFiche;
@@ -178,12 +181,14 @@ export function CarnetEntretien({
         </ul>
       )}
       {rendu}
-      <Link
-        href={`/ajouter?type=echeance&sorte=entretien&fiche=${intervention.ficheId}`}
-        className={`flex items-center justify-center no-underline ${consommables.length === 0 ? BOUTON : BOUTON_SECONDAIRE}`}
-      >
-        Ajouter un entretien
-      </Link>
+      {ajout && (
+        <Link
+          href={`/ajouter?type=echeance&sorte=entretien&fiche=${intervention.ficheId}`}
+          className={`flex items-center justify-center no-underline ${consommables.length === 0 ? BOUTON : BOUTON_SECONDAIRE}`}
+        >
+          Ajouter un entretien
+        </Link>
+      )}
       <NoterIntervention options={intervention} />
       {interventions.length > 0 && <Historique interventions={interventions} />}
     </Panel>

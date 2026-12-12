@@ -25,6 +25,7 @@ import {
 } from "@/lib/data/plantes";
 import { consequencesDuReclassement } from "@/lib/data/reclassement";
 import {
+  avecEntretien,
   categoriesProposees,
   emplacementsProposes,
   marquesConnues,
@@ -117,6 +118,8 @@ export default async function Page({
     : fiche.attributs;
   // Les infos de base de sa nature, modifiables (§ 4.1).
   const avecInfos = INFOS[fiche.nature].length > 0;
+  // Un véhicule ou un équipement vivant : on y ajoute des entretiens.
+  const entretenue = fiche.archiveeLe === null && avecEntretien(fiche.nature);
 
   return (
     <Screen
@@ -231,10 +234,9 @@ export default async function Page({
 
       {/* Un véhicule ou un équipement a toujours son carnet, même vide :
           c'est de là qu'on ajoute son premier entretien (12/12/2026). */}
-      {(carnet.entretien ||
-        (fiche.archiveeLe === null &&
-          (fiche.nature === "vehicule" || fiche.nature === "equipement"))) && (
+      {(carnet.entretien || entretenue) && (
         <CarnetEntretien
+          ajout={entretenue}
           consommables={consommablesDeFiche(consommables, fiche.id, today)}
           entrees={carnet.entrees}
           actions={actions}

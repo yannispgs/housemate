@@ -7,6 +7,7 @@ import { SorteEcheance } from "@/components/ajout/SorteEcheance";
 import { Panel, Screen } from "@/components/Screen";
 import { demoEnabled } from "@/demo/mode";
 import {
+  avecEntretien,
   categoriesProposees,
   emplacementsProposes,
   marquesConnues,
@@ -104,8 +105,12 @@ export default async function Page({
   const fiches = lues.map(f => ({ id: f.id, titre: f.titre }));
   // Ceux qui ont un carnet d'entretien (§ 5.3).
   const entretenues = lues
-    .filter(f => f.nature === "vehicule" || f.nature === "equipement")
-    .map(f => ({ id: f.id, titre: f.titre }));
+    .filter(f => avecEntretien(f.nature))
+    .map(f => ({
+      id: f.id,
+      titre: f.titre,
+      vehicule: f.nature === "vehicule",
+    }));
   const categories = categoriesProposees(employees);
   const marques = marquesConnues(saisies);
 
