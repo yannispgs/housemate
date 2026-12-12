@@ -39,6 +39,8 @@ const EUROS = new Intl.NumberFormat("fr-FR", {
   currency: "EUR",
 });
 
+const ENTIER = new Intl.NumberFormat("fr-FR");
+
 const UNITES = {
   month: ["mois", "mois"],
   year: ["an", "ans"],
@@ -76,6 +78,8 @@ export function valeurAffichee(
 
       return `${LONG.format(date)} · ${ans} an${ans > 1 ? "s" : ""}`;
     }
+    case "nombre":
+      return `${ENTIER.format(attribut.valeur)} ${attribut.unite}`;
     case "montant":
       return EUROS.format(attribut.valeur);
     case "duree": {

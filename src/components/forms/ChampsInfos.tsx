@@ -87,7 +87,7 @@ function Saisie({
   erreurs: Readonly<Record<string, string>>;
   marques: readonly string[];
 }>) {
-  const { cle, libelle, type } = champ;
+  const { cle, libelle, type, aide } = champ;
 
   if (cle === "marque") {
     return (
@@ -136,8 +136,44 @@ function Saisie({
     );
   }
 
+  if (champ.type === "choix") {
+    return (
+      <Champ libelle={libelle} aide={aide} erreur={erreurs[cle]}>
+        <select name={cle} defaultValue={valeurs[cle] ?? ""} className={LISTE}>
+          <option value="">—</option>
+          {champ.options.map(o => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
+        </select>
+      </Champ>
+    );
+  }
+
+  if (champ.type === "nombre") {
+    return (
+      <Champ libelle={libelle} aide={aide} erreur={erreurs[cle]}>
+        <span className="flex items-center gap-2.5">
+          <input
+            name={cle}
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={champ.max}
+            defaultValue={valeurs[cle]}
+            className={`${NOMBRE} w-28`}
+          />
+          <span className="flex-none text-[15px] text-ink-secondary">
+            {champ.unite}
+          </span>
+        </span>
+      </Champ>
+    );
+  }
+
   return (
-    <Champ libelle={libelle} erreur={erreurs[cle]}>
+    <Champ libelle={libelle} aide={aide} erreur={erreurs[cle]}>
       {type === "montant" ? (
         <span className="flex items-center gap-2.5">
           <input

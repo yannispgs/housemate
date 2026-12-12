@@ -122,6 +122,76 @@ describe("lireInfos", () => {
   });
 });
 
+describe("la carte grise (12/12/2026)", () => {
+  it("suit les cases du certificat, la date B renommée", () => {
+    expect(INFOS.vehicule.map(c => c.libelle)).toEqual([
+      "Immatriculation",
+      "1re immatriculation",
+      "Date du certificat",
+      "Énergie",
+      "Puissance fiscale",
+      "Puissance",
+      "N° d'identification (VIN)",
+    ]);
+  });
+
+  it("lit les puissances avec leur unité, l'énergie comme un texte", () => {
+    expect(
+      lireInfos("vehicule", {
+        energie: "Essence",
+        puissanceFiscale: "5",
+        puissance: "100",
+        vin: " ",
+      }),
+    ).toEqual({
+      ok: true,
+      valeur: [
+        { libelle: "Énergie", type: "texte", valeur: "Essence" },
+        {
+          libelle: "Puissance fiscale",
+          type: "nombre",
+          valeur: 5,
+          unite: "CV",
+        },
+        { libelle: "Puissance", type: "nombre", valeur: 100, unite: "ch" },
+      ],
+    });
+  });
+
+  it("refuse une énergie inconnue et une puissance hors bornes", () => {
+    expect(
+      lireInfos("vehicule", {
+        energie: "Vapeur",
+        puissanceFiscale: "0",
+        puissance: "73,5",
+      }),
+    ).toMatchObject({
+      ok: false,
+      erreurs: {
+        energie: "Valeur inconnue.",
+        puissanceFiscale: "Un nombre entier entre 1 et 999.",
+        puissance: "Un nombre entier entre 1 et 2000.",
+      },
+    });
+  });
+
+  it("retrouve et pré-remplit l'énergie et les puissances", () => {
+    const attributs: Attribut[] = [
+      { libelle: "Puissance", type: "nombre", valeur: 100, unite: "ch" },
+      { libelle: "Énergie", type: "texte", valeur: "Diesel" },
+    ];
+
+    expect(infosDe(attributs, "vehicule")).toEqual([
+      attributs[1],
+      attributs[0],
+    ]);
+    expect(valeursInfos(attributs, "vehicule")).toEqual({
+      energie: "Diesel",
+      puissance: "100",
+    });
+  });
+});
+
 describe("sur la fiche", () => {
   const autres: Attribut[] = [
     { libelle: "Couleur", type: "texte", valeur: "Noire" },

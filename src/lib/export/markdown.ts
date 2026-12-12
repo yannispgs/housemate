@@ -35,6 +35,10 @@ function attributs(valeur: Json | undefined): string[] {
       return `- ${texte(a.libelle)} : ${celsius(v)}`;
     }
 
+    if (a.type === "nombre") {
+      return `- ${texte(a.libelle)} : ${texte(v)} ${texte(a.unite)}`;
+    }
+
     const duree =
       v !== null && typeof v === "object" && !Array.isArray(v)
         ? `${texte((v as Ligne).count)} ${texte((v as Ligne).unit)}`

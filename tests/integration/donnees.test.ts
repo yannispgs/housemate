@@ -1606,7 +1606,13 @@ describe("remplissage d'une preview", () => {
           lireFiche(tx, id("La voiture")),
         )
       )?.attributs.map(a => a.libelle),
-    ).toEqual(["Immatriculation", "Mise en circulation"]);
+    ).toEqual([
+      "Immatriculation",
+      "1re immatriculation",
+      "Énergie",
+      "Puissance fiscale",
+      "Puissance",
+    ]);
   });
 });
 
