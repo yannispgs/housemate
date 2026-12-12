@@ -491,7 +491,11 @@ export const echeanceSaisie = z.preprocess(
         .literal("on")
         .optional()
         .transform(v => v === "on"),
-      premierNombre: entier(1, 1000).optional(),
+      // Laissé vide, le champ arrive en "" : absent, pas 0.
+      premierNombre: z.preprocess(
+        v => (v === "" ? undefined : v),
+        entier(1, 1000).optional(),
+      ),
       premierUnite: unite.optional(),
       // « Une seule fois » et « chaque année » : un jour précis, ou un mois,
       // ou une saison. Le mois et la saison font de toute la période le temps

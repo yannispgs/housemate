@@ -550,6 +550,7 @@ describe("échéance", () => {
         nombre: "2",
         unite: "year",
         premierSaut: "on",
+        premierNombre: "",
       }),
     ).toEqual({
       ok: false,

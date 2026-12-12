@@ -38,6 +38,14 @@ const MOTIFS: readonly (readonly [Motif, string])[] = [
   ["sinceCompletion", "Un certain temps après la dernière fois"],
 ];
 
+/** Les unités d'un délai, pour « Tous les » et « Première fois après ». */
+const UNITES = [
+  ["day", "jours"],
+  ["week", "semaines"],
+  ["month", "mois"],
+  ["year", "ans"],
+] as const;
+
 const DATE_LIBELLE: Readonly<Record<Motif, string>> = {
   once: "Date",
   interval: "Première fois",
@@ -181,10 +189,11 @@ export function EcheanceForm({
               className={`${LISTE} flex-1`}
               aria-label="Unité"
             >
-              <option value="day">jours</option>
-              <option value="week">semaines</option>
-              <option value="month">mois</option>
-              <option value="year">ans</option>
+              {UNITES.map(([valeur, libelle]) => (
+                <option key={valeur} value={valeur}>
+                  {libelle}
+                </option>
+              ))}
             </select>
           </span>
         </Champ>
@@ -222,10 +231,11 @@ export function EcheanceForm({
               className={`${LISTE} flex-1`}
               aria-label="Première fois : unité"
             >
-              <option value="day">jours</option>
-              <option value="week">semaines</option>
-              <option value="month">mois</option>
-              <option value="year">ans</option>
+              {UNITES.map(([valeur, libelle]) => (
+                <option key={valeur} value={valeur}>
+                  {libelle}
+                </option>
+              ))}
             </select>
           </span>
         </Champ>
