@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   achatValide,
+  avecEntretien,
   CATEGORIES_DE_DEPART,
   categorieConnue,
   categoriesProposees,
   champsIntervention,
+  dureeDeVie,
   echeanceSaisie,
   emplacementConnu,
   emplacementsProposes,
+  entretienSaisie,
+  entretienValide,
   erreursDesRappels,
   ficheSaisie,
   garantieSaisie,
@@ -748,6 +752,123 @@ describe("catégories (§ 5.4)", () => {
     expect(seule.ok && nouvelleEcheance(seule.valeur).categorie).toBe(
       "Véhicule",
     );
+  });
+});
+
+describe("un entretien à suivre (§ 5.3, 12/12/2026)", () => {
+  const FICHE = "6f1c2c9e-5a5b-4e3e-9d3c-2b1f0a9e8d7c";
+  const VIDANGE = {
+    ficheId: FICHE,
+    intitule: " Vidange ",
+    dureeKm: "15000",
+    dureeNombre: "1",
+    dureeUnite: "year",
+    le: "2026-03-12",
+    compteur: "48200",
+    tenue: "",
+  };
+
+  it("lit les kilomètres, la durée, le dernier remplacement et la tenue", () => {
+    const saisie = lire(entretienSaisie, VIDANGE);
+
+    expect(saisie).toEqual({
+      ok: true,
+      valeur: {
+        ficheId: FICHE,
+        intitule: "Vidange",
+        dureeKm: 15_000,
+        dureeNombre: 1,
+        dureeUnite: "year",
+        le: "2026-03-12",
+        compteur: 48_200,
+        tenue: null,
+      },
+    });
+    expect(saisie.ok && dureeDeVie(saisie.valeur)).toEqual({
+      compteur: 15_000,
+      temps: { count: 1, unit: "year" },
+    });
+  });
+
+  it("se contente des kilomètres, ou de la durée", () => {
+    const auCompteur = lire(entretienSaisie, { ...VIDANGE, dureeNombre: "" });
+    const auTemps = lire(entretienSaisie, {
+      ...VIDANGE,
+      dureeKm: "",
+      dureeNombre: "6",
+      dureeUnite: "month",
+      tenue: "ferme",
+    });
+
+    expect(auCompteur.ok && dureeDeVie(auCompteur.valeur)).toEqual({
+      compteur: 15_000,
+      temps: null,
+    });
+    expect(auTemps.ok && dureeDeVie(auTemps.valeur)).toEqual({
+      compteur: null,
+      temps: { count: 6, unit: "month" },
+    });
+    expect(auTemps).toMatchObject({ ok: true, valeur: { tenue: "ferme" } });
+  });
+
+  it("accepte un dernier remplacement inconnu", () => {
+    expect(
+      lire(entretienSaisie, { ...VIDANGE, le: "", compteur: "" }),
+    ).toMatchObject({ ok: true, valeur: { le: null, compteur: null } });
+  });
+
+  it("refuse sans aucune durée, ou un compteur sans date", () => {
+    expect(
+      lire(entretienSaisie, { ...VIDANGE, dureeKm: "", dureeNombre: "" }),
+    ).toMatchObject({
+      ok: false,
+      erreurs: { dureeKm: "Indique des kilomètres, une durée, ou les deux." },
+    });
+    expect(lire(entretienSaisie, { ...VIDANGE, le: "" })).toMatchObject({
+      ok: false,
+      erreurs: { le: "Le compteur va avec la date du remplacement." },
+    });
+  });
+
+  it("refuse une fiche inconnue, un nom vide, une unité ou une tenue inconnues", () => {
+    expect(
+      lire(entretienSaisie, {
+        ...VIDANGE,
+        ficheId: "",
+        intitule: " ",
+        dureeUnite: "day",
+        tenue: "molle",
+      }),
+    ).toMatchObject({
+      ok: false,
+      erreurs: {
+        ficheId: "Choisis un véhicule ou un équipement.",
+        intitule: "Un nom est nécessaire.",
+        dureeUnite: "Unité inconnue.",
+        tenue: "Tenue inconnue.",
+      },
+    });
+  });
+
+  it("⚠️ refuse un dernier remplacement daté du futur, accepte aujourd'hui", () => {
+    const saisie = lire(entretienSaisie, VIDANGE);
+    const inconnu = lire(entretienSaisie, { ...VIDANGE, le: "", compteur: "" });
+
+    expect(
+      saisie.ok && entretienValide(saisie.valeur, fromISO("2026-03-12")),
+    ).toBe(true);
+    expect(
+      saisie.ok && entretienValide(saisie.valeur, fromISO("2026-03-11")),
+    ).toBe(false);
+    expect(
+      inconnu.ok && entretienValide(inconnu.valeur, fromISO("2026-01-01")),
+    ).toBe(true);
+  });
+
+  it("n'en propose qu'aux véhicules et équipements", () => {
+    expect(
+      ["vehicule", "equipement", "plante", "lieu", "animal"].map(avecEntretien),
+    ).toEqual([true, true, false, false, false]);
   });
 });
 

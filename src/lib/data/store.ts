@@ -32,6 +32,9 @@ import {
 import { parseRecurrence } from "@/lib/data/recurrence-json";
 import {
   type Attribut,
+  avecEntretien,
+  dureeDeVie,
+  type EntretienSaisie,
   LIBELLE_DATE_ACHAT,
   type NouvelleEcheance,
   type NouvelleFiche,
@@ -1274,6 +1277,39 @@ export async function remplacerConsommable(
       select fiche_id, ${toISO(le)}, ${compteur}
       from app.consommables where id = ${consommableId}`;
   }
+}
+
+/**
+ * Un entretien à suivre (décision du 12/12/2026) : le consommable, et son
+ * dernier remplacement s'il est connu — avec le compteur, qui est aussi un
+ * relevé. Rend son id, ou `null` si la fiche n'est ni un véhicule ni un
+ * équipement vivant et visible : rien n'est alors écrit.
+ */
+export async function suivreEntretien(
+  tx: Tx,
+  s: EntretienSaisie,
+): Promise<string | null> {
+  const [fiche] = await tx<{ nature: Nature }[]>`
+    select nature from app.fiches
+    where id = ${s.ficheId} and archivee_le is null`;
+
+  if (fiche === undefined || !avecEntretien(fiche.nature)) {
+    return null;
+  }
+
+  const id = await ajouterConsommable(
+    tx,
+    s.ficheId,
+    s.intitule,
+    dureeDeVie(s),
+    s.tenue,
+  );
+
+  if (s.le !== null) {
+    await remplacerConsommable(tx, id, fromISO(s.le), s.compteur);
+  }
+
+  return id;
 }
 
 /** Un relevé du compteur de la fiche. */

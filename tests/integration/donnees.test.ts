@@ -51,6 +51,7 @@ import {
   remplacerConsommable,
   renommerFiche,
   restaurerFiche,
+  suivreEntretien,
   supprimerFiche,
   volumePiecesJointes,
 } from "@/lib/data/store";
@@ -2394,5 +2395,94 @@ describe("anniversaires, par membre (§ 4.1)", () => {
     expect((await rappels(mamie))[0]).toEqual(
       expect.objectContaining({ preavis_jours: 0, importance: "memoire" }),
     );
+  });
+});
+
+describe("un entretien à suivre (12/12/2026)", () => {
+  const VIDANGE = {
+    intitule: "Vidange",
+    dureeKm: 15_000,
+    dureeNombre: 1,
+    dureeUnite: "year" as const,
+    le: "2026-03-12",
+    compteur: 48_200,
+    tenue: null,
+  };
+
+  async function fiche(nature: string): Promise<string> {
+    return commeMembre(sql(), moi.compte, async tx => {
+      const [row] = await tx`
+        insert into app.fiches (nature, titre)
+        values (${nature}, 'Objet') returning id::text`;
+
+      return row?.id as string;
+    });
+  }
+
+  it("crée le consommable, son remplacement et le relevé, d'un coup", async () => {
+    const ficheId = await fiche("vehicule");
+    const id = await commeMembre(sql(), moi.compte, tx =>
+      suivreEntretien(tx, { ...VIDANGE, ficheId }),
+    );
+
+    // Vu par l'autre membre du foyer.
+    const plan = await commeMembre(sql(), conjoint.compte, tx =>
+      lirePlanEntretien(tx, ficheId),
+    );
+
+    expect(plan.consommables).toMatchObject([
+      {
+        id,
+        intitule: "Vidange",
+        dureeKm: 15_000,
+        dureeTemps: { count: 1, unit: "year" },
+        remplacements: [{ le: fromISO("2026-03-12"), compteur: 48_200 }],
+      },
+    ]);
+    expect(plan.releves).toEqual([
+      { le: fromISO("2026-03-12"), valeur: 48_200 },
+    ]);
+  });
+
+  it("sans dernier remplacement, ne crée que le consommable", async () => {
+    const ficheId = await fiche("equipement");
+    await commeMembre(sql(), moi.compte, tx =>
+      suivreEntretien(tx, {
+        ...VIDANGE,
+        ficheId,
+        dureeKm: null,
+        le: null,
+        compteur: null,
+      }),
+    );
+    const plan = await commeMembre(sql(), moi.compte, tx =>
+      lirePlanEntretien(tx, ficheId),
+    );
+
+    expect(plan.consommables).toMatchObject([
+      { intitule: "Vidange", dureeKm: null, remplacements: [] },
+    ]);
+    expect(plan.releves).toEqual([]);
+  });
+
+  it("⚠️ n'écrit rien sur une plante, une fiche archivée ou inconnue", async () => {
+    const plante = await fiche("plante");
+    const archivee = await fiche("vehicule");
+    await owner`update app.fiches set archivee_le = now() where id = ${archivee}`;
+
+    const refus = await commeMembre(sql(), moi.compte, tx =>
+      Promise.all(
+        [plante, archivee, "6f1c2c9e-5a5b-4e3e-9d3c-2b1f0a9e8d7c"].map(
+          ficheId => suivreEntretien(tx, { ...VIDANGE, ficheId }),
+        ),
+      ),
+    );
+
+    expect(refus).toEqual([null, null, null]);
+    expect(
+      await owner`
+        select 1 from app.consommables
+        where fiche_id in (${plante}, ${archivee})`,
+    ).toHaveLength(0);
   });
 });

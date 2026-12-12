@@ -782,6 +782,86 @@ export function remplacementValide(
 }
 
 /**
+ * Un entretien à suivre (§ 5.3, décision du 12/12/2026) : ce qui se remplace
+ * sur un véhicule ou un équipement, tous les tant de kilomètres et/ou tous
+ * les tant de mois. Le dernier remplacement est facultatif : sans lui, pas
+ * de prochain annoncé avant le premier noté.
+ */
+export const entretienSaisie = z
+  .object({
+    ficheId: z.uuid({ error: "Choisis un véhicule ou un équipement." }),
+    intitule: titre,
+    dureeKm: z.preprocess(
+      v => (v === "" || v === undefined ? null : v),
+      entier(1, 1_000_000).nullable(),
+    ),
+    dureeNombre: z.preprocess(
+      v => (v === "" || v === undefined ? null : v),
+      entier(1, 100).nullable(),
+    ),
+    dureeUnite: z.enum(["month", "year"], { error: "Unité inconnue." }),
+    // ⚠️ Le vide se lit AVANT la conversion en nombre, qui en ferait 0 km.
+    le: z.preprocess(
+      v => (v === "" || v === undefined ? null : v),
+      dateIso.nullable(),
+    ),
+    compteur: z.preprocess(
+      v => (v === "" || v === undefined ? null : v),
+      entier(0, 10_000_000).nullable(),
+    ),
+    tenue: z.preprocess(
+      v => (v === "" || v === undefined ? null : v),
+      z.enum(["souple", "ferme"], { error: "Tenue inconnue." }).nullable(),
+    ),
+  })
+  .superRefine((s, ctx) => {
+    if (s.dureeKm === null && s.dureeNombre === null) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Indique des kilomètres, une durée, ou les deux.",
+        path: ["dureeKm"],
+      });
+    }
+
+    if (s.le === null && s.compteur !== null) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Le compteur va avec la date du remplacement.",
+        path: ["le"],
+      });
+    }
+  });
+
+export type EntretienSaisie = z.infer<typeof entretienSaisie>;
+
+/** La durée de vie d'un entretien saisi. */
+export function dureeDeVie(s: EntretienSaisie): {
+  readonly compteur: number | null;
+  readonly temps: {
+    readonly count: number;
+    readonly unit: "month" | "year";
+  } | null;
+} {
+  return {
+    compteur: s.dureeKm,
+    temps:
+      s.dureeNombre === null
+        ? null
+        : { count: s.dureeNombre, unit: s.dureeUnite },
+  };
+}
+
+/** Les natures qui ont un carnet d'entretien (§ 5.3) : on peut y en ajouter. */
+export function avecEntretien(nature: string): boolean {
+  return nature === "vehicule" || nature === "equipement";
+}
+
+/** Le dernier remplacement d'un entretien, s'il est connu, n'est pas futur. */
+export function entretienValide(s: EntretienSaisie, today: PlainDate): boolean {
+  return s.le === null || compare(fromISO(s.le), today) <= 0;
+}
+
+/**
  * Une intervention du carnet (§ 5.3) : une date, le compteur et le coût
  * facultatifs, et au moins une ligne — un consommable remplacé, une échéance
  * faite ou une ligne libre.

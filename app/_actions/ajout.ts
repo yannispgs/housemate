@@ -12,6 +12,8 @@ import {
   echeanceSaisie,
   emplacementConnu,
   emplacementsProposes,
+  entretienSaisie,
+  entretienValide,
   ficheSaisie,
   garantieSaisie,
   lire,
@@ -31,6 +33,7 @@ import {
   listerCategories,
   listerEmplacements,
   listerMarques,
+  suivreEntretien,
   type Tx,
 } from "@/lib/data/store";
 import { aujourdhuiAParis } from "@/lib/data/today";
@@ -193,4 +196,41 @@ export async function ajouterEcheance(
   );
   rafraichir();
   redirect("/a-venir");
+}
+
+/**
+ * Un entretien à suivre, depuis Ajouter ou le carnet d'une fiche (décision
+ * du 12/12/2026). Ouvre ensuite la fiche.
+ */
+export async function ajouterEntretien(
+  _precedent: EtatAjout,
+  formulaire: FormData,
+): Promise<EtatAjout> {
+  const saisie = lire(entretienSaisie, champs(formulaire));
+
+  if (!saisie.ok) {
+    return { etape: "saisie", erreurs: saisie.erreurs };
+  }
+
+  const s = saisie.valeur;
+
+  if (!entretienValide(s, aujourdhuiAParis())) {
+    return {
+      etape: "saisie",
+      erreurs: { le: "La date ne peut pas être dans le futur." },
+    };
+  }
+
+  const ajoute = await enMonNom(tx => suivreEntretien(tx, s));
+
+  if (ajoute === null) {
+    return {
+      etape: "saisie",
+      erreurs: { ficheId: "Choisis un véhicule ou un équipement." },
+    };
+  }
+
+  rafraichir();
+  revalidatePath(`/fiches/${s.ficheId}`);
+  redirect(`/fiches/${s.ficheId}`);
 }
