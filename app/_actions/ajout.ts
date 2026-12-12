@@ -9,9 +9,11 @@ import {
   achatValide,
   categorieConnue,
   categoriesProposees,
+  dureeDeVie,
   echeanceSaisie,
   emplacementConnu,
   emplacementsProposes,
+  entretienSaisie,
   ficheSaisie,
   garantieSaisie,
   lire,
@@ -24,6 +26,7 @@ import {
 } from "@/lib/data/saisie";
 import { enMonNom } from "@/lib/data/server";
 import {
+  ajouterConsommable,
   creerEcheance,
   creerFiche,
   creerGarantie,
@@ -31,9 +34,12 @@ import {
   listerCategories,
   listerEmplacements,
   listerMarques,
+  natureDeFiche,
+  remplacerConsommable,
   type Tx,
 } from "@/lib/data/store";
 import { aujourdhuiAParis } from "@/lib/data/today";
+import { compare, fromISO } from "@/lib/domain/plain-date";
 
 const champs = (formulaire: FormData) =>
   Object.fromEntries(
@@ -193,4 +199,65 @@ export async function ajouterEcheance(
   );
   rafraichir();
   redirect("/a-venir");
+}
+
+/** Les natures qui ont un carnet d'entretien (§ 5.3). */
+const AVEC_ENTRETIEN = new Set(["vehicule", "equipement"]);
+
+/**
+ * Un entretien à suivre, depuis Ajouter ou le carnet d'une fiche (décision
+ * du 12/12/2026) : le consommable, et son dernier remplacement s'il est
+ * connu — avec le compteur, qui est aussi un relevé. Ouvre ensuite la fiche.
+ */
+export async function ajouterEntretien(
+  _precedent: EtatAjout,
+  formulaire: FormData,
+): Promise<EtatAjout> {
+  const saisie = lire(entretienSaisie, champs(formulaire));
+
+  if (!saisie.ok) {
+    return { etape: "saisie", erreurs: saisie.erreurs };
+  }
+
+  const s = saisie.valeur;
+
+  if (s.le !== null && compare(fromISO(s.le), aujourdhuiAParis()) > 0) {
+    return {
+      etape: "saisie",
+      erreurs: { le: "La date ne peut pas être dans le futur." },
+    };
+  }
+
+  const ajoute = await enMonNom(async tx => {
+    const nature = await natureDeFiche(tx, s.ficheId);
+
+    if (nature === null || !AVEC_ENTRETIEN.has(nature)) {
+      return false;
+    }
+
+    const id = await ajouterConsommable(
+      tx,
+      s.ficheId,
+      s.intitule,
+      dureeDeVie(s),
+      s.tenue,
+    );
+
+    if (s.le !== null) {
+      await remplacerConsommable(tx, id, fromISO(s.le), s.compteur);
+    }
+
+    return true;
+  });
+
+  if (!ajoute) {
+    return {
+      etape: "saisie",
+      erreurs: { ficheId: "Choisis un véhicule ou un équipement." },
+    };
+  }
+
+  rafraichir();
+  revalidatePath(`/fiches/${s.ficheId}`);
+  redirect(`/fiches/${s.ficheId}`);
 }

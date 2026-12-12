@@ -229,7 +229,11 @@ export default async function Page({
         />
       )}
 
-      {carnet.entretien && (
+      {/* Un véhicule ou un équipement a toujours son carnet, même vide :
+          c'est de là qu'on ajoute son premier entretien (12/12/2026). */}
+      {(carnet.entretien ||
+        (fiche.archiveeLe === null &&
+          (fiche.nature === "vehicule" || fiche.nature === "equipement"))) && (
         <CarnetEntretien
           consommables={consommablesDeFiche(consommables, fiche.id, today)}
           entrees={carnet.entrees}
