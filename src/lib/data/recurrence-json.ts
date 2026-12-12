@@ -28,10 +28,13 @@ export const recurrenceJson = z.discriminatedUnion("kind", [
     on: isoDate,
     source: z.string().optional(),
   }),
+  // `firstAfter` : un premier saut différent des suivants (§ 3.4c, décision
+  // du 12/12/2026) — 4 ans, puis tous les 2 ans.
   z.object({
     kind: z.literal("interval"),
     anchor: isoDate,
     every: duration,
+    firstAfter: duration.optional(),
   }),
   z.object({
     kind: z.literal("annual"),
@@ -75,6 +78,7 @@ export function parseRecurrence(value: unknown): ScheduledRecurrence | null {
         kind: "interval",
         anchor: fromISO(r.anchor),
         every: r.every as Duration,
+        ...(r.firstAfter && { firstAfter: r.firstAfter as Duration }),
       };
     case "annual":
       // `isMonth` l'a vérifié ci-dessus.
@@ -102,6 +106,7 @@ export function serializeRecurrence(
         kind: "interval",
         anchor: toISO(recurrence.anchor),
         every: recurrence.every,
+        ...(recurrence.firstAfter && { firstAfter: recurrence.firstAfter }),
       };
     case "annual":
       return {

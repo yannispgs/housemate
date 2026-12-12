@@ -100,6 +100,9 @@ export function EcheanceForm({
   const [importance, setImportance] = useState<Importance>("normal");
   const [tenue, setTenue] = useState<Tenure>("souple");
   const [precision, setPrecision] = useState<Precision>("jour");
+  // « Régulièrement », la première fois après un autre délai (§ 3.4c).
+  const [premierSaut, setPremierSaut] = useState(false);
+  const avecPremierSaut = motif === "interval" && premierSaut;
   const erreurs = etat.etape === "saisie" ? (etat.erreurs ?? {}) : {};
   const repetee = motif === "interval" || motif === "sinceCompletion";
   // Une seule fois ou chaque année : un jour, un mois ou une saison.
@@ -186,6 +189,47 @@ export function EcheanceForm({
           </span>
         </Champ>
       )}
+      {motif === "interval" && (
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 text-[15px] text-ink">
+          <input
+            type="checkbox"
+            name="premierSaut"
+            checked={premierSaut}
+            onChange={event => setPremierSaut(event.target.checked)}
+            className="size-5 flex-none accent-[var(--brand-strong)]"
+          />
+          La première fois après un autre délai
+        </label>
+      )}
+      {avecPremierSaut && (
+        <Champ
+          libelle="Première fois après"
+          aide="Comme le contrôle technique : 4 ans, puis tous les 2 ans."
+          erreur={erreurs.premierNombre ?? erreurs.premierUnite}
+        >
+          <span className="flex gap-2.5">
+            <input
+              name="premierNombre"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              className={NOMBRE}
+              aria-label="Première fois : nombre"
+            />
+            <select
+              name="premierUnite"
+              defaultValue="year"
+              className={`${LISTE} flex-1`}
+              aria-label="Première fois : unité"
+            >
+              <option value="day">jours</option>
+              <option value="week">semaines</option>
+              <option value="month">mois</option>
+              <option value="year">ans</option>
+            </select>
+          </span>
+        </Champ>
+      )}
       {periodique && (
         <Champ libelle="Précision" erreur={erreurs.precision}>
           <select
@@ -203,7 +247,10 @@ export function EcheanceForm({
         </Champ>
       )}
       {!parPeriode && (
-        <Champ libelle={DATE_LIBELLE[motif]} erreur={erreurs.date}>
+        <Champ
+          libelle={avecPremierSaut ? "À compter du" : DATE_LIBELLE[motif]}
+          erreur={erreurs.date}
+        >
           <input
             name="date"
             type="date"
