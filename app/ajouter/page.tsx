@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
-import { EcheanceForm } from "@/components/ajout/EcheanceForm";
 import { FicheForm } from "@/components/ajout/FicheForm";
 import { GarantieForm } from "@/components/ajout/GarantieForm";
+import { SorteEcheance } from "@/components/ajout/SorteEcheance";
 import { Panel, Screen } from "@/components/Screen";
 import { demoEnabled } from "@/demo/mode";
 import {
+  avecEntretien,
   categoriesProposees,
   emplacementsProposes,
   marquesConnues,
@@ -47,8 +48,10 @@ const CHOIX = [
  */
 export default async function Page({
   searchParams,
-}: Readonly<{ searchParams: Promise<{ type?: string }> }>) {
-  const { type } = await searchParams;
+}: Readonly<{
+  searchParams: Promise<{ type?: string; sorte?: string; fiche?: string }>;
+}>) {
+  const { type, sorte, fiche } = await searchParams;
 
   if (demoEnabled()) {
     return (
@@ -100,11 +103,24 @@ export default async function Page({
     ]),
   );
   const fiches = lues.map(f => ({ id: f.id, titre: f.titre }));
+  // Ceux qui ont un carnet d'entretien (§ 5.3).
+  const entretenues = lues
+    .filter(f => avecEntretien(f.nature))
+    .map(f => ({
+      id: f.id,
+      titre: f.titre,
+      vehicule: f.nature === "vehicule",
+    }));
   const categories = categoriesProposees(employees);
   const marques = marquesConnues(saisies);
 
   return (
-    <Screen title={choix.titre} subtitle={choix.texte} back="/ajouter">
+    <Screen
+      title={choix.titre}
+      subtitle={choix.texte}
+      // Venu du carnet d'une fiche, on y revient.
+      back={fiche && sorte === "entretien" ? `/fiches/${fiche}` : "/ajouter"}
+    >
       <Panel className="p-[18px]">
         {choix.type === "garantie" && (
           <GarantieForm
@@ -114,8 +130,11 @@ export default async function Page({
           />
         )}
         {choix.type === "echeance" && (
-          <EcheanceForm
+          <SorteEcheance
+            sorte={sorte === "entretien" ? "entretien" : "rappel"}
             fiches={fiches}
+            entretenues={entretenues}
+            ficheId={fiche}
             aujourdhui={aujourdhui}
             categories={categories}
           />

@@ -7,9 +7,10 @@
  * ouvre sa carte d'échéance dans une modale. En dessous, « Noter une
  * intervention », puis l'historique par intervention, du plus récent au plus
  * ancien, replié ; en tête, les dépenses de l'année et de la précédente.
- *
- * ⚠️ Provisoire : pas encore dessinée dans Claude Design (a-dessiner.md).
+ * « Ajouter un entretien » (12/12/2026) ouvre Ajouter, la fiche choisie :
+ * toujours là, c'est ainsi qu'un véhicule commence son carnet.
  */
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
   ancreCarnet,
@@ -27,6 +28,7 @@ import {
   LigneOuvrante,
   useModaleEcheance,
 } from "./fiche/ModaleEcheance";
+import { BOUTON, BOUTON_SECONDAIRE } from "./forms/Champ";
 import {
   NoterIntervention,
   type OptionsIntervention,
@@ -133,7 +135,10 @@ export function CarnetEntretien({
   actions,
   jour,
   intervention,
+  ajout,
 }: Readonly<{
+  /** Un véhicule ou un équipement vivant : on peut y ajouter un entretien. */
+  ajout: boolean;
   consommables: readonly LigneConsommable[];
   entrees: readonly EntreeCarnet[];
   actions: ActionsFiche;
@@ -159,8 +164,9 @@ export function CarnetEntretien({
         </span>
       )}
       {consommables.length === 0 && entrees.length === 0 && (
-        <span className="text-[13.5px] text-ink-secondary">
-          Rien de noté pour l'instant.
+        <span className="text-[13.5px] leading-normal text-ink-secondary">
+          Aucun entretien suivi pour l'instant : vidange, courroie, pneus…
+          Ajoute ce qui se remplace, l'app annoncera le prochain.
         </span>
       )}
       {consommables.length > 0 && (
@@ -175,6 +181,14 @@ export function CarnetEntretien({
         </ul>
       )}
       {rendu}
+      {ajout && (
+        <Link
+          href={`/ajouter?type=echeance&sorte=entretien&fiche=${intervention.ficheId}`}
+          className={`flex items-center justify-center no-underline ${consommables.length === 0 ? BOUTON : BOUTON_SECONDAIRE}`}
+        >
+          Ajouter un entretien
+        </Link>
+      )}
       <NoterIntervention options={intervention} />
       {interventions.length > 0 && <Historique interventions={interventions} />}
     </Panel>

@@ -162,6 +162,19 @@
  * maquette.
  */
 @layer base {
+  /* Pas de flèches ±1 sur les champs numériques (owner, 12/12/2026) : on y
+     tape des kilomètres et des prix, jamais un pas d'une unité. Le clavier
+     numérique et la validation min/max restent. */
+  input[type="number"] {
+    appearance: textfield;
+  }
+
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+
   body {
     margin: 0;
     background: var(--page);
