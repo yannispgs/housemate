@@ -56,8 +56,8 @@ export async function remplacer(
 /**
  * « Noter une intervention » depuis le carnet (§ 5.3) : tout ce qui est
  * coché, d'un coup. Une échéance liée coche son occurrence en cours, à la
- * date de l'intervention. Rend `null` si c'est enregistré, sinon ce qui ne
- * va pas.
+ * date de l'intervention ; un contrôle technique, avec ses défauts. Rend
+ * `null` si c'est enregistré, sinon ce qui ne va pas.
  */
 export async function intervenir(
   champs: ChampsIntervention,
@@ -69,19 +69,19 @@ export async function intervenir(
   }
 
   const today = aujourdhuiAParis();
-  const invalide = interventionValide(saisie.valeur, today);
-
-  if (invalide !== null) {
-    return invalide;
-  }
-
   const { valeur } = saisie;
 
   const erreur = await enMonNom(async tx => {
-    const { echeances: entretien } = await lireCarnet(tx, valeur.ficheId);
+    const carnet = await lireCarnet(tx, valeur.ficheId);
+    const invalide = interventionValide(valeur, today, carnet.controles);
+
+    if (invalide !== null) {
+      return invalide;
+    }
+
     const echeances = echeancesACocher(
       await listerEcheances(tx),
-      entretien,
+      carnet,
       valeur.echeances,
       today,
     );

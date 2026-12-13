@@ -56,7 +56,7 @@ import {
   supprimerFiche,
   volumePiecesJointes,
 } from "@/lib/data/store";
-import { homeDeadlines, recap, upcomingItems } from "@/lib/data/views";
+import { homeDeadlines, recap, situer, upcomingItems } from "@/lib/data/views";
 import { etatConsommable } from "@/lib/domain/entretien";
 import { fromISO } from "@/lib/domain/plain-date";
 import { DIRECT_URL } from "./env";
@@ -1286,7 +1286,7 @@ describe("plan d'entretien (§ 5.3)", () => {
     // intervention que tous liront.
     expect(
       await commeMembre(sql(), moi.compte, tx => lireCarnet(tx, ficheId)),
-    ).toEqual({ entretien: true, echeances: [], entrees: [] });
+    ).toEqual({ entretien: true, echeances: [], controles: [], entrees: [] });
 
     // Faite : sa complétion ne rejoint pas l'historique non plus.
     await commeMembre(sql(), moi.compte, tx =>
@@ -1300,10 +1300,10 @@ describe("plan d'entretien (§ 5.3)", () => {
 
     expect(
       await commeMembre(sql(), moi.compte, tx => lireCarnet(tx, ficheId)),
-    ).toEqual({ entretien: true, echeances: [], entrees: [] });
+    ).toEqual({ entretien: true, echeances: [], controles: [], entrees: [] });
     expect(
       await commeMembre(sql(), conjoint.compte, tx => lireCarnet(tx, ficheId)),
-    ).toEqual({ entretien: false, echeances: [], entrees: [] });
+    ).toEqual({ entretien: false, echeances: [], controles: [], entrees: [] });
   });
 
   it("propose l'échéance privée d'une fiche privée à son auteur", async () => {
@@ -1320,7 +1320,12 @@ describe("plan d'entretien (§ 5.3)", () => {
 
     expect(
       await commeMembre(sql(), moi.compte, tx => lireCarnet(tx, ficheId)),
-    ).toEqual({ entretien: true, echeances: [privee], entrees: [] });
+    ).toEqual({
+      entretien: true,
+      echeances: [privee],
+      controles: [],
+      entrees: [],
+    });
   });
 
   it("tient le carnet : remplacements et échéances faites, du plus récent au plus ancien", async () => {
@@ -1360,12 +1365,18 @@ describe("plan d'entretien (§ 5.3)", () => {
     // Archivée : son historique reste au carnet.
     await owner`update app.echeances set archivee_le = now() where id = ${revision}`;
 
-    expect(vide).toEqual({ entretien: false, echeances: [], entrees: [] });
+    expect(vide).toEqual({
+      entretien: false,
+      echeances: [],
+      controles: [],
+      entrees: [],
+    });
     expect(
       await commeMembre(sql(), conjoint.compte, tx => lireCarnet(tx, ficheId)),
     ).toEqual({
       entretien: true,
       echeances: [ct],
+      controles: [],
       entrees: [
         {
           genre: "remplacement",
@@ -1375,6 +1386,7 @@ describe("plan d'entretien (§ 5.3)", () => {
 
           intervention: null,
           cout: null,
+          note: null,
         },
         {
           genre: "echeance",
@@ -1384,6 +1396,7 @@ describe("plan d'entretien (§ 5.3)", () => {
 
           intervention: null,
           cout: null,
+          note: null,
         },
         {
           genre: "remplacement",
@@ -1393,12 +1406,13 @@ describe("plan d'entretien (§ 5.3)", () => {
 
           intervention: null,
           cout: null,
+          note: null,
         },
       ],
     });
     expect(
       await commeMembre(sql(), voisin.compte, tx => lireCarnet(tx, ficheId)),
-    ).toEqual({ entretien: false, echeances: [], entrees: [] });
+    ).toEqual({ entretien: false, echeances: [], controles: [], entrees: [] });
   });
 
   it("⚠️ note une intervention d'un coup : remplacements, échéance, lignes libres, relevé", async () => {
@@ -1421,7 +1435,9 @@ describe("plan d'entretien (§ 5.3)", () => {
         compteur: 45_000,
         cout: 320.5,
         consommables: [huile as string, filtre as string],
-        echeances: [{ id: revision, occurrence: fromISO("2026-10-20") }],
+        echeances: [
+          { id: revision, occurrence: fromISO("2026-10-20"), note: null },
+        ],
         libres: ["Plaquettes AR"],
       }),
     );
@@ -1430,7 +1446,12 @@ describe("plan d'entretien (§ 5.3)", () => {
       Promise.all([lireCarnet(tx, ficheId), lirePlanEntretien(tx, ficheId)]),
     );
     const intervention = carnet.entrees[0]?.intervention;
-    const ligne = { le: "2026-03-03", compteur: 45_000, cout: 320.5 };
+    const ligne = {
+      le: "2026-03-03",
+      compteur: 45_000,
+      cout: 320.5,
+      note: null,
+    };
 
     expect(intervention).toEqual(expect.any(String));
     expect(carnet.entrees).toEqual([
@@ -1456,7 +1477,80 @@ describe("plan d'entretien (§ 5.3)", () => {
     // Un autre foyer n'en voit rien.
     expect(
       await commeMembre(sql(), voisin.compte, tx => lireCarnet(tx, ficheId)),
-    ).toEqual({ entretien: false, echeances: [], entrees: [] });
+    ).toEqual({ entretien: false, echeances: [], controles: [], entrees: [] });
+  });
+
+  it("⚠️ note un contrôle technique passé, avec ses défauts, au carnet", async () => {
+    const ficheId = await commeMembre(sql(), moi.compte, async tx => {
+      const id = await creerFiche(tx, {
+        nature: "vehicule",
+        titre: "La Clio",
+        categorie: null,
+        attributs: [
+          {
+            libelle: "1re immatriculation",
+            type: "date",
+            valeur: "2016-01-01",
+          },
+        ],
+      });
+      await deriver(tx, id);
+
+      return id;
+    });
+    const avant = await commeMembre(sql(), moi.compte, tx =>
+      lireCarnet(tx, ficheId),
+    );
+    const [controle] = avant.controles;
+
+    // Un carnet, même vide : le contrôle technique est de l'entretien.
+    expect(avant).toEqual({
+      entretien: true,
+      echeances: [controle],
+      controles: [expect.any(String)],
+      entrees: [],
+    });
+
+    await commeMembre(sql(), conjoint.compte, tx =>
+      noterIntervention(tx, {
+        ficheId,
+        le: fromISO("2025-11-20"),
+        compteur: 98_000,
+        cout: 78,
+        consommables: [],
+        echeances: [
+          {
+            id: controle as string,
+            occurrence: fromISO("2020-01-01"),
+            note: "Usure des pneus AV",
+          },
+        ],
+        libres: [],
+      }),
+    );
+
+    const [carnet, echeances] = await commeMembre(sql(), moi.compte, tx =>
+      Promise.all([lireCarnet(tx, ficheId), listerEcheances(tx)]),
+    );
+
+    expect(carnet.entrees).toEqual([
+      {
+        genre: "echeance",
+        libelle: "Contrôle technique — La Clio",
+        le: "2025-11-20",
+        compteur: 98_000,
+        intervention: expect.any(String),
+        cout: 78,
+        note: "Usure des pneus AV",
+      },
+    ]);
+    // Le suivant, 2 ans après le contrôle réel.
+    const ct = echeances.find(e => e.id === controle);
+
+    expect(ct && situer(ct, fromISO("2026-12-13"))?.occurrence).toMatchObject({
+      due: fromISO("2027-11-20"),
+      state: "dormante",
+    });
   });
 
   it("une intervention sans compteur ni coût ne note aucun relevé", async () => {
@@ -1960,7 +2054,7 @@ describe("infos de base (§ 4.1)", () => {
     // Un renouvellement n'est pas de l'entretien : pas de carnet.
     expect(
       await commeMembre(sql(), moi.compte, tx => lireCarnet(tx, passeport)),
-    ).toEqual({ entretien: false, echeances: [], entrees: [] });
+    ).toEqual({ entretien: false, echeances: [], controles: [], entrees: [] });
   });
 
   it("n'ajoute pas de renouvellement à un document qui en a un saisi à la main", async () => {
@@ -2001,6 +2095,72 @@ describe("infos de base (§ 4.1)", () => {
         recurrence: { kind: "once", on: "2030-11-01" },
         archivee: false,
       }),
+    ]);
+  });
+
+  it("⚠️ dérive le contrôle technique d'un véhicule, sauf s'il est suivi à la main", async () => {
+    const immatriculee = (valeur: string): Attribut[] => [
+      { libelle: "1re immatriculation", type: "date", valeur },
+    ];
+    const [clio, twingo] = await commeMembre(sql(), moi.compte, tx =>
+      Promise.all(
+        ["La Clio", "La Twingo"].map(async titre => {
+          const id = await creerFiche(tx, {
+            nature: "vehicule",
+            titre,
+            categorie: null,
+            attributs: [],
+          });
+
+          if (titre === "La Twingo") {
+            await creerEcheance(tx, {
+              titre: "Renouveler le contrôle technique",
+              categorie: null,
+              recurrence: { kind: "once", on: "2027-04-01" },
+              toleranceJours: 0,
+              preavisJours: 30,
+              tenue: "ferme",
+              importance: "important",
+              rappels: [],
+              notifier: null,
+              ficheId: id,
+              derniereFois: null,
+            });
+          }
+
+          await modifierInfos(tx, id, immatriculee("2021-02-01"));
+
+          return id;
+        }),
+      ),
+    );
+
+    expect(await echeancesDeFiche(clio as string)).toEqual([
+      {
+        titre: "Contrôle technique — La Clio",
+        recurrence: {
+          kind: "sinceCompletion",
+          after: { count: 2, unit: "year" },
+          firstOn: "2025-02-01",
+          source: "1re immatriculation",
+        },
+        preavis_jours: 60,
+        importance: "important",
+        tenue: "ferme",
+        archivee: false,
+      },
+    ]);
+    expect(
+      (await echeancesDeFiche(twingo as string)).map(e => e.titre),
+    ).toEqual(["Renouveler le contrôle technique"]);
+
+    // La date corrigée déplace la première fois.
+    await commeMembre(sql(), moi.compte, tx =>
+      modifierInfos(tx, clio as string, immatriculee("2022-06-15")),
+    );
+
+    expect(await echeancesDeFiche(clio as string)).toMatchObject([
+      { recurrence: { firstOn: "2026-06-15" }, archivee: false },
     ]);
   });
 
@@ -2069,6 +2229,7 @@ describe("anniversaires, par membre (§ 4.1)", () => {
       expect(await lireCarnet(tx, mamie)).toEqual({
         entretien: false,
         echeances: [],
+        controles: [],
         entrees: [],
       });
     });
@@ -2527,5 +2688,71 @@ describe("migration 0021 : la 1re immatriculation (12/12/2026)", () => {
       attributs[2],
     ]);
     expect(lus.find(l => l.id === plante)?.attributs).toEqual(attributs);
+  });
+});
+
+describe("migration 0022 : le contrôle technique des véhicules (12/12/2026)", () => {
+  it("⚠️ l'ajoute aux véhicules immatriculés qui n'en ont pas, une fois", async () => {
+    const immatriculee = [
+      { libelle: "1re immatriculation", type: "date", valeur: "2016-01-01" },
+    ];
+    const fiches = await commeMembre(sql(), moi.compte, tx =>
+      Promise.all(
+        [
+          ["vehicule", "Immatriculée", immatriculee],
+          ["vehicule", "Sans date", []],
+          ["equipement", "Pas un véhicule", immatriculee],
+        ].map(async ([nature, titre, attributs]) => {
+          const [row] = await tx`
+            insert into app.fiches (nature, titre, attributs)
+            values (${nature as string}, ${titre as string},
+              ${tx.json(attributs as postgres.JSONValue)})
+            returning id::text`;
+
+          return row?.id as string;
+        }),
+      ),
+    );
+    const migrer = () =>
+      owner.unsafe(
+        readFileSync("db/migrations/0022_controle_technique.sql", "utf8"),
+      );
+
+    await migrer();
+    // Rejouée, elle n'en ajoute pas une seconde.
+    await migrer();
+    const lues = await owner<
+      { fiche: string; titre: string; recurrence: unknown; foyer: boolean }[]
+    >`
+      select e.fiche_id::text as fiche, e.titre, e.recurrence,
+        e.foyer_id = f.foyer_id and e.cree_par = f.cree_par as foyer
+      from app.echeances e join app.fiches f on f.id = e.fiche_id
+      where e.fiche_id = any(${fiches}::uuid[])`;
+
+    expect(lues).toEqual([
+      {
+        fiche: fiches[0],
+        titre: "Contrôle technique — Immatriculée",
+        recurrence: {
+          kind: "sinceCompletion",
+          after: { count: 2, unit: "year" },
+          firstOn: "2020-01-01",
+          source: "1re immatriculation",
+        },
+        foyer: true,
+      },
+    ]);
+
+    // Ce qu'elle ajoute est ce que l'application aurait dérivé : rien ne
+    // bouge quand la fiche est dérivée de nouveau.
+    await commeMembre(sql(), moi.compte, tx =>
+      deriver(tx, fiches[0] as string),
+    );
+
+    expect(
+      await owner`
+        select recurrence from app.echeances
+        where fiche_id = ${fiches[0] as string} and archivee_le is null`,
+    ).toEqual([{ recurrence: lues[0]?.recurrence }]);
   });
 });

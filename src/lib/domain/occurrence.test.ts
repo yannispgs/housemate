@@ -166,6 +166,31 @@ describe("currentOccurrence", () => {
     });
   });
 
+  describe("motif n° 4 avec une première fois — le contrôle technique", () => {
+    const controle = base({
+      recurrence: {
+        kind: "sinceCompletion",
+        after: { count: 2, unit: "year" },
+        firstOn: d("2020-01-01"),
+      },
+      tenue: "ferme",
+      since: d("2026-09-01"),
+    });
+
+    it("⚠️ une première fois avant la création reste due : rien n'est noté", () => {
+      // Une voiture de 2016 saisie en 2026 : son contrôle de 2020 n'est pas
+      // noté, il est en retard tant qu'on ne dit pas quand il a été passé.
+      expect(currentOccurrence(controle)?.state).toBe("retard");
+      expect(iso(currentOccurrence(controle))?.due).toBe("2020-01-01");
+    });
+
+    it("⚠️ un contrôle noté après coup décale toute la suite", () => {
+      expect(
+        iso(currentOccurrence({ ...controle, lastDone: d("2025-11-20") })),
+      ).toEqual({ due: "2027-11-20", state: "dormante" });
+    });
+  });
+
   it("s'arrête quand la série n'a plus d'occurrence", () => {
     expect(
       currentOccurrence(

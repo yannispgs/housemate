@@ -41,7 +41,14 @@ export const recurrenceJson = z.discriminatedUnion("kind", [
     month: z.number().int().refine(isMonth),
     day: z.number().int().min(1).max(31),
   }),
-  z.object({ kind: z.literal("sinceCompletion"), after: duration }),
+  // `firstOn` : la première fois, tant que rien n'est fait — le contrôle
+  // technique, dérivé de la 1re immatriculation (décision du 12/12/2026).
+  z.object({
+    kind: z.literal("sinceCompletion"),
+    after: duration,
+    firstOn: isoDate.optional(),
+    source: z.string().optional(),
+  }),
   // 5 — dérivée d'une date : la fin de garantie, date d'achat + durée
   // (décision du foyer, 2026-10-13). Le décalage peut être négatif (§ 3.4a).
   z.object({
@@ -84,7 +91,11 @@ export function parseRecurrence(value: unknown): ScheduledRecurrence | null {
       // `isMonth` l'a vérifié ci-dessus.
       return { kind: "annual", month: r.month as Month, day: r.day };
     case "sinceCompletion":
-      return { kind: "sinceCompletion", after: r.after as Duration };
+      return {
+        kind: "sinceCompletion",
+        after: r.after as Duration,
+        ...(r.firstOn && { firstOn: fromISO(r.firstOn) }),
+      };
     case "derived":
       return {
         kind: "derived",
@@ -115,7 +126,11 @@ export function serializeRecurrence(
         day: recurrence.day,
       };
     case "sinceCompletion":
-      return { kind: "sinceCompletion", after: recurrence.after };
+      return {
+        kind: "sinceCompletion",
+        after: recurrence.after,
+        ...(recurrence.firstOn && { firstOn: toISO(recurrence.firstOn) }),
+      };
     case "derived":
       return {
         kind: "derived",

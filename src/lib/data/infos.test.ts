@@ -7,10 +7,12 @@ import {
   INFOS,
   infosDe,
   lireInfos,
+  prochainControle,
   valeursInfos,
 } from "@/lib/data/infos";
 import type { Attribut } from "@/lib/data/saisie";
 import { NATURES } from "@/lib/data/views";
+import { fromISO } from "@/lib/domain/plain-date";
 
 const tele: Attribut[] = [
   { libelle: "Marque", type: "texte", valeur: "Samsung" },
@@ -302,12 +304,55 @@ describe("echeancesDerivees", () => {
     expect(echeancesDerivees("document", "Le passeport", [])).toEqual([]);
   });
 
+  it("⚠️ dérive le contrôle technique de la 1re immatriculation", () => {
+    expect(
+      echeancesDerivees("vehicule", "La Clio", [
+        { libelle: "1re immatriculation", type: "date", valeur: "2024-02-29" },
+      ]),
+    ).toEqual([
+      {
+        source: "1re immatriculation",
+        titre: "Contrôle technique — La Clio",
+        // 4 ans après — 2028 est bissextile, le 29 février tient ; puis
+        // 2 ans après le dernier passé.
+        recurrence: {
+          kind: "sinceCompletion",
+          after: { count: 2, unit: "year" },
+          firstOn: "2028-02-29",
+          source: "1re immatriculation",
+        },
+        toleranceJours: 0,
+        preavisJours: 60,
+        tenue: "ferme",
+        importance: "important",
+        rappels: [],
+        notifier: null,
+      },
+    ]);
+    expect(echeancesDerivees("vehicule", "La Clio", [])).toEqual([]);
+  });
+
   it("ne dérive rien d'un contrat pour l'instant (§ 4.8)", () => {
     expect(
       echeancesDerivees("contrat", "L'assurance", [
         { libelle: "Date anniversaire", type: "date", valeur: "2026-03-01" },
       ]),
     ).toEqual([]);
+  });
+});
+
+describe("le contrôle technique", () => {
+  it("⚠️ le prochain tombe 2 ans après le plus récent des contrôles", () => {
+    const d = fromISO;
+
+    expect(prochainControle(d("2025-11-20"), null)).toEqual(d("2027-11-20"));
+    expect(prochainControle(d("2025-11-20"), d("2023-11-02"))).toEqual(
+      d("2027-11-20"),
+    );
+    // Un contrôle plus ancien saisi après coup ne recule pas le prochain.
+    expect(prochainControle(d("2021-11-10"), d("2025-11-20"))).toEqual(
+      d("2027-11-20"),
+    );
   });
 });
 

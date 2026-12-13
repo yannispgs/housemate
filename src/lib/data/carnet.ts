@@ -18,6 +18,8 @@ export interface EntreeCarnet {
   readonly intervention: string | null;
   /** Le coût de son intervention, en euros. */
   readonly cout: number | null;
+  /** Les défauts relevés d'un contrôle technique ; `null` sinon. */
+  readonly note: string | null;
 }
 
 export interface Carnet {
@@ -28,6 +30,11 @@ export interface Carnet {
   readonly entretien: boolean;
   /** Ses échéances d'entretien en cours : celles qu'une intervention coche. */
   readonly echeances: readonly string[];
+  /**
+   * Parmi elles, ses contrôles techniques : eux seuls se notent à une date
+   * passée, avec leurs défauts (décision du 12/12/2026).
+   */
+  readonly controles: readonly string[];
   readonly entrees: readonly EntreeCarnet[];
 }
 
@@ -85,7 +92,7 @@ export interface InterventionCarnet {
 }
 
 export interface LigneIntervention
-  extends Pick<EntreeCarnet, "genre" | "libelle"> {
+  extends Pick<EntreeCarnet, "genre" | "libelle" | "note"> {
   /** Unique dans son intervention, même si deux lignes s'intitulent pareil. */
   readonly cle: string;
 }
@@ -117,6 +124,7 @@ export function interventionsDuCarnet(
         {
           genre: entree.genre,
           libelle: entree.libelle,
+          note: entree.note,
           cle: memes === 0 ? base : `${base} ${memes + 1}`,
         },
       ],

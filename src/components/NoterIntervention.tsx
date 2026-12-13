@@ -10,9 +10,10 @@
  * ⚠️ Provisoire : pas encore dessiné dans Claude Design (a-dessiner.md).
  */
 import { useState } from "react";
+import { prochainControle } from "@/lib/data/infos";
 import { type ChampsIntervention, champsIntervention } from "@/lib/data/saisie";
 import { aujourdhuiAParis } from "@/lib/data/today";
-import { toISO } from "@/lib/domain/plain-date";
+import { fromISO, type PlainDate, toISO } from "@/lib/domain/plain-date";
 import { BOUTON, BOUTON_SECONDAIRE, CHAMP, Champ } from "./forms/Champ";
 import { Modale } from "./Modale";
 
@@ -27,6 +28,13 @@ export interface OptionsIntervention {
     id: string;
     titre: string;
     occurrence: string;
+    /**
+     * Un contrôle technique : il se note aussi à une date passée, avec ses
+     * défauts (décision du 12/12/2026).
+     */
+    controle: boolean;
+    /** La dernière fois qu'elle a été faite, AAAA-MM-JJ ; `null` : jamais. */
+    dernier: string | null;
   }[];
   readonly noter: (champs: ChampsIntervention) => Promise<string | null>;
 }
@@ -62,6 +70,21 @@ function Case({
   );
 }
 
+/** Comme un champ, mais sur plusieurs lignes : un rectangle, pas une pilule. */
+const ZONE_DE_TEXTE =
+  "min-h-24 w-full min-w-0 resize-y rounded-[18px] border border-border bg-surface px-4 py-2.5 text-base leading-snug text-ink outline-none focus:border-brand-border";
+
+const DATE = new Intl.DateTimeFormat("fr-FR", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+function dateLongue(jour: PlainDate): string {
+  return DATE.format(new Date(Date.UTC(jour.year, jour.month - 1, jour.day)));
+}
+
 function basculerDans(liste: readonly string[], id: string): readonly string[] {
   return liste.includes(id) ? liste.filter(x => x !== id) : [...liste, id];
 }
@@ -84,10 +107,14 @@ function Formulaire({
   const [echeances, setEcheances] = useState<readonly string[]>([]);
   const [libres, setLibres] = useState<readonly string[]>([]);
   const [libre, setLibre] = useState("");
+  const [defauts, setDefauts] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
   const [envoi, setEnvoi] = useState(false);
-  // Une échéance ne se coche qu'à la date du jour (interventionValide).
-  const echeancesOuvertes = le === aujourdhui;
+  // Une échéance ne se coche qu'à la date du jour, sauf un contrôle technique
+  // (interventionValide).
+  const duJour = le === aujourdhui;
+  const proposees = options.echeances.filter(e => duJour || e.controle);
+  const cachees = options.echeances.length - proposees.length;
 
   const ajouterLibre = () => {
     const ligne = libre.trim();
@@ -113,6 +140,8 @@ function Formulaire({
           consommables,
           proposees: options.echeances,
           cochees: echeances,
+          controles: options.echeances.filter(e => e.controle).map(e => e.id),
+          defauts,
           libres,
           libre,
         }),
@@ -172,19 +201,47 @@ function Formulaire({
             basculer={() => setConsommables(basculerDans(consommables, c.id))}
           />
         ))}
-        {echeancesOuvertes &&
-          options.echeances.map(e => (
+        {proposees.map(e => (
+          <div key={e.id} className="flex flex-col gap-2">
             <Case
-              key={e.id}
               libelle={e.titre}
               detail="échéance"
               coche={echeances.includes(e.id)}
               basculer={() => setEcheances(basculerDans(echeances, e.id))}
             />
-          ))}
-        {!echeancesOuvertes && options.echeances.length > 0 && (
+            {e.controle && echeances.includes(e.id) && le !== "" && (
+              <div className="flex flex-col gap-2 pb-2 pl-8">
+                {/* La conséquence avant l'envoi (SPEC § 3.3). */}
+                <span className="text-[13.5px] text-ink">
+                  Prochain contrôle technique :{" "}
+                  {dateLongue(
+                    prochainControle(
+                      fromISO(le),
+                      e.dernier === null ? null : fromISO(e.dernier),
+                    ),
+                  )}
+                </span>
+                <Champ
+                  libelle="Défauts relevés (facultatif)"
+                  aide="Tels qu'ils figurent sur le procès-verbal."
+                >
+                  <textarea
+                    value={defauts}
+                    maxLength={2000}
+                    rows={3}
+                    onChange={event => setDefauts(event.target.value)}
+                    className={ZONE_DE_TEXTE}
+                  />
+                </Champ>
+              </div>
+            )}
+          </div>
+        ))}
+        {cachees > 0 && (
           <span className="py-2 text-[12.5px] text-ink-secondary">
-            Les échéances ne se cochent ici qu'à la date du jour.
+            {proposees.length > 0
+              ? "Les autres échéances ne se cochent ici qu'à la date du jour."
+              : "Les échéances ne se cochent ici qu'à la date du jour."}
           </span>
         )}
         {libres.map(ligne => (

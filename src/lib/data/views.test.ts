@@ -3,6 +3,7 @@ import type { ConsommableRow } from "@/lib/data/store";
 import {
   consommablesDeFiche,
   debutRecherche,
+  derniereFois,
   type EcheanceRow,
   echeancesACocher,
   echeancesDeFiche,
@@ -407,6 +408,20 @@ describe("occurrenceACocher — le bouton « Fait »", () => {
     ).toEqual(d("2026-10-16"));
   });
 
+  it("dit la dernière fois qu'elle a été faite", () => {
+    expect(derniereFois(echeance({}))).toBeNull();
+    expect(
+      derniereFois(
+        echeance({
+          completions: [
+            { occurrence: d("2026-10-01"), faiteLe: d("2026-10-02") },
+            { occurrence: d("2026-09-01"), faiteLe: d("2026-09-01") },
+          ],
+        }),
+      ),
+    ).toEqual(d("2026-10-02"));
+  });
+
   it("ne coche ni une échéance dormante, ni une échéance terminée", () => {
     expect(
       occurrenceACocher(
@@ -425,7 +440,7 @@ describe("occurrenceACocher — le bouton « Fait »", () => {
 
 describe("echeancesACocher — une intervention", () => {
   const rows = [echeance({ id: "e1" }), echeance({ id: "e2" })];
-  const entretien = ["e1"];
+  const entretien = { echeances: ["e1"], controles: [] };
 
   it("coche chaque échéance à l'occurrence montrée", () => {
     expect(
@@ -435,8 +450,48 @@ describe("echeancesACocher — une intervention", () => {
         [{ id: "e1", occurrence: "2026-10-13" }],
         TODAY,
       ),
-    ).toEqual([{ id: "e1", occurrence: TODAY }]);
+    ).toEqual([{ id: "e1", occurrence: TODAY, note: null }]);
     expect(echeancesACocher(rows, entretien, [], TODAY)).toEqual([]);
+  });
+
+  it("⚠️ ne garde une note que pour un contrôle technique", () => {
+    const envoyee = { id: "e1", occurrence: "2026-10-13", note: "Feux" };
+
+    expect(echeancesACocher(rows, entretien, [envoyee], TODAY)).toEqual([
+      { id: "e1", occurrence: TODAY, note: null },
+    ]);
+    expect(
+      echeancesACocher(
+        rows,
+        { echeances: ["e1"], controles: ["e1"] },
+        [envoyee],
+        TODAY,
+      ),
+    ).toEqual([{ id: "e1", occurrence: TODAY, note: "Feux" }]);
+  });
+
+  it("coche un contrôle technique même avant son préavis", () => {
+    const controle = echeance({
+      id: "e1",
+      recurrence: {
+        kind: "sinceCompletion",
+        after: { count: 2, unit: "year" },
+        firstOn: d("2027-06-01"),
+      },
+    });
+    const envoyee = { id: "e1", occurrence: "2027-06-01" };
+
+    expect(
+      echeancesACocher([controle], entretien, [envoyee], TODAY),
+    ).toBeNull();
+    expect(
+      echeancesACocher(
+        [controle],
+        { echeances: ["e1"], controles: ["e1"] },
+        [envoyee],
+        TODAY,
+      ),
+    ).toEqual([{ id: "e1", occurrence: d("2027-06-01"), note: null }]);
   });
 
   it("⚠️ refuse tout si une occurrence montrée n'est plus la bonne", () => {
@@ -480,7 +535,7 @@ describe("echeancesACocher — une intervention", () => {
     expect(
       echeancesACocher(
         rows,
-        ["e3"],
+        { echeances: ["e3"], controles: [] },
         [{ id: "e3", occurrence: "2026-10-13" }],
         TODAY,
       ),

@@ -46,6 +46,7 @@ import {
 import { aujourdhuiAParis } from "@/lib/data/today";
 import {
   consommablesDeFiche,
+  derniereFois,
   echeancesDeFiche,
   NATURES,
   type Nature,
@@ -255,11 +256,15 @@ export default async function Page({
               intitule: c.intitule,
             })),
             // Seules celles qui ont une occurrence à cocher, avec elle :
-            // l'enregistrement refuse si elle a changé entre-temps.
+            // l'enregistrement refuse si elle a changé entre-temps. Un
+            // contrôle technique se coche même en avance, et dit quand il a
+            // été passé pour la dernière fois.
             echeances: rows
               .filter(r => carnet.echeances.includes(r.id))
               .flatMap(r => {
-                const occurrence = occurrenceACocher(r, today);
+                const controle = carnet.controles.includes(r.id);
+                const occurrence = occurrenceACocher(r, today, controle);
+                const dernier = derniereFois(r);
 
                 return occurrence === null
                   ? []
@@ -268,6 +273,8 @@ export default async function Page({
                         id: r.id,
                         titre: r.titre,
                         occurrence: toISO(occurrence),
+                        controle,
+                        dernier: dernier === null ? null : toISO(dernier),
                       },
                     ];
               }),

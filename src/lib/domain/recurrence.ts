@@ -113,6 +113,12 @@ export type SeasonalRecurrence = {
 export type SinceCompletionRecurrence = {
   readonly kind: "sinceCompletion";
   readonly after: Duration;
+  /**
+   * La première fois, tant que rien n'est fait : le contrôle technique tombe
+   * 4 ans après la 1re immatriculation, puis 2 ans après le dernier passé
+   * (décision du 12/12/2026). Sans elle, jamais fait = à faire tout de suite.
+   */
+  readonly firstOn?: PlainDate;
 };
 
 /**
@@ -459,8 +465,9 @@ export function nextOccurrence(
       // Sans complétion connue, la série n'a pas encore commencé : l'échéance
       // est due tout de suite. C'est le comportement voulu — une tâche « tous
       // les trois mois depuis la dernière fois » jamais faite est à faire.
+      // Sauf une première fois fixée, passée ou non : elle est la date due.
       if (!context.lastCompletion) {
-        return from;
+        return recurrence.firstOn ?? from;
       }
       const due = addDuration(context.lastCompletion, recurrence.after, 1);
       return notBefore(due, from) ? due : from;
