@@ -9,6 +9,7 @@
  * Une échéance dormante n'est qu'à « À venir ».
  */
 
+import type { Carnet } from "@/lib/data/carnet";
 import { situationPlante } from "@/lib/data/plantes";
 import type { Attribut } from "@/lib/data/saisie";
 import type { ConsommableRow } from "@/lib/data/store";
@@ -197,10 +198,7 @@ export function situer(row: EcheanceRow, today: PlainDate): Situee | null {
   }
 
   const noticeDays = row.preavisJours ?? PREAVIS_PAR_DEFAUT;
-  const lastDone = row.completions
-    .map(c => c.faiteLe)
-    .sort(compare)
-    .at(-1);
+  const lastDone = derniereFois(row) ?? undefined;
   const occurrence = currentOccurrence({
     recurrence: row.recurrence,
     tenue: row.tenue,
@@ -401,16 +399,31 @@ function homeRank(s: Situee): 1 | 3 | 4 | null {
   return s.occurrence.state === "preavis" ? 4 : null;
 }
 
-/** L'occurrence que « Fait » coche aujourd'hui ; `null` s'il n'y en a pas. */
+/**
+ * L'occurrence que « Fait » coche aujourd'hui ; `null` s'il n'y en a pas.
+ * `enAvance` : même dormante — un contrôle technique se passe souvent avant
+ * son préavis, et se note après coup (décision du 12/12/2026).
+ */
 export function occurrenceACocher(
   row: EcheanceRow,
   today: PlainDate,
+  enAvance = false,
 ): PlainDate | null {
   const s = situer(row, today);
 
-  return s === null || s.occurrence.state === "dormante"
+  return s === null || (s.occurrence.state === "dormante" && !enAvance)
     ? null
     : s.occurrence.due;
+}
+
+/** La date réelle de la dernière fois qu'elle a été faite ; `null` : jamais. */
+export function derniereFois(row: EcheanceRow): PlainDate | null {
+  return (
+    row.completions
+      .map(c => c.faiteLe)
+      .sort(compare)
+      .at(-1) ?? null
+  );
 }
 
 /**
@@ -418,24 +431,26 @@ export function occurrenceACocher(
  * formulaire montrait (§ 5.3). `null` si l'une ne peut plus l'être : elle
  * n'est pas de l'entretien de la fiche (`entretien`), ou son occurrence a
  * changé — cochée ailleurs entre-temps. Mieux vaut ne rien enregistrer que
- * cocher la suivante, qui décalerait toute la série.
+ * cocher la suivante, qui décalerait toute la série. Seul un contrôle
+ * technique (`controles`) garde sa note, ses défauts relevés.
  */
 export function echeancesACocher(
   rows: readonly EcheanceRow[],
-  entretien: readonly string[],
-  envoyees: readonly { id: string; occurrence: string }[],
+  carnet: Pick<Carnet, "echeances" | "controles">,
+  envoyees: readonly { id: string; occurrence: string; note?: string }[],
   today: PlainDate,
-): { id: string; occurrence: PlainDate }[] | null {
-  const retenues = envoyees.flatMap(({ id, occurrence: vue }) => {
+): { id: string; occurrence: PlainDate; note: string | null }[] | null {
+  const retenues = envoyees.flatMap(({ id, occurrence: vue, note }) => {
     const row = rows.find(r => r.id === id);
+    const controle = carnet.controles.includes(id);
     const occurrence =
-      row === undefined || !entretien.includes(id)
+      row === undefined || !carnet.echeances.includes(id)
         ? null
-        : occurrenceACocher(row, today);
+        : occurrenceACocher(row, today, controle);
 
     return occurrence === null || toISO(occurrence) !== vue
       ? []
-      : [{ id, occurrence }];
+      : [{ id, occurrence, note: (controle && note) || null }];
   });
 
   return retenues.length < envoyees.length ? null : retenues;

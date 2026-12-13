@@ -17,6 +17,13 @@ import {
   titreGarantie,
 } from "@/lib/data/saisie";
 import type { Nature } from "@/lib/data/views";
+import {
+  addYears,
+  compare,
+  fromISO,
+  type PlainDate,
+  toISO,
+} from "@/lib/domain/plain-date";
 
 /** `choix` : une valeur parmi `options`, gardée comme un texte. */
 export type TypeInfo =
@@ -454,6 +461,42 @@ function dureeDe(attributs: readonly Attribut[], libelle: string) {
   return a?.type === "duree" ? a.valeur : null;
 }
 
+/*
+ * Le contrôle technique (décision du 12/12/2026) : 4 ans après la 1re
+ * immatriculation, puis 2 ans après la date réelle du dernier passé. Pas de
+ * contre-visite : la date du contrôle et les défauts relevés suffisent.
+ */
+const PREMIER_CONTROLE_ANS = 4;
+const ENTRE_CONTROLES_ANS = 2;
+export const PREAVIS_CONTROLE_JOURS = 60;
+
+/** Le titre d'un contrôle technique, à la création comme quand il suit sa fiche. */
+export const titreControle = (titre: string) => `Contrôle technique — ${titre}`;
+
+/** Vrai pour la récurrence d'un contrôle technique dérivé de sa fiche. */
+export function estControle(recurrence: unknown): boolean {
+  return (
+    typeof recurrence === "object" &&
+    recurrence !== null &&
+    "source" in recurrence &&
+    recurrence.source === LIBELLE_PREMIERE_IMMATRICULATION
+  );
+}
+
+/**
+ * Le contrôle suivant, si celui-ci est noté le `le` : 2 ans après le plus
+ * récent des deux, car un contrôle plus ancien saisi après coup ne recule
+ * pas le prochain.
+ */
+export function prochainControle(
+  le: PlainDate,
+  dernier: PlainDate | null,
+): PlainDate {
+  const base = dernier !== null && compare(dernier, le) > 0 ? dernier : le;
+
+  return addYears(base, ENTRE_CONTROLES_ANS);
+}
+
 /**
  * Les échéances que les infos d'une fiche appellent. Vide quand la source
  * manque : l'échéance existante est alors retirée.
@@ -506,6 +549,33 @@ export function echeancesDerivees(
             },
             toleranceJours: 0,
             preavisJours: PREAVIS_RENOUVELLEMENT_JOURS,
+            tenue: "ferme",
+            importance: "important",
+            rappels: [],
+            notifier: null,
+          },
+        ];
+  }
+
+  if (nature === "vehicule") {
+    const immatriculation = dateDe(attributs, LIBELLE_PREMIERE_IMMATRICULATION);
+
+    return immatriculation === null
+      ? []
+      : [
+          {
+            source: LIBELLE_PREMIERE_IMMATRICULATION,
+            titre: titreControle(titre),
+            recurrence: {
+              kind: "sinceCompletion",
+              after: { count: ENTRE_CONTROLES_ANS, unit: "year" },
+              firstOn: toISO(
+                addYears(fromISO(immatriculation), PREMIER_CONTROLE_ANS),
+              ),
+              source: LIBELLE_PREMIERE_IMMATRICULATION,
+            },
+            toleranceJours: 0,
+            preavisJours: PREAVIS_CONTROLE_JOURS,
             tenue: "ferme",
             importance: "important",
             rappels: [],

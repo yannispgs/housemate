@@ -22,6 +22,12 @@ const quatre: readonly ScheduledRecurrence[] = [
   },
   { kind: "annual", month: 3, day: 12 },
   { kind: "sinceCompletion", after: { count: 3, unit: "month" } },
+  // Le contrôle technique dérivé de la 1re immatriculation (12/12/2026).
+  {
+    kind: "sinceCompletion",
+    after: { count: 2, unit: "year" },
+    firstOn: fromISO("2025-02-01"),
+  },
   {
     kind: "derived",
     sourceDate: fromISO("2026-10-13"),

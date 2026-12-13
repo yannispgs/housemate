@@ -237,6 +237,34 @@ describe("4 — depuis la dernière complétion", () => {
   });
 });
 
+describe("4 — depuis la dernière complétion, avec une première fois fixée", () => {
+  // Le contrôle technique : 4 ans après la 1re immatriculation, puis 2 ans
+  // après le dernier passé (décision du 12/12/2026).
+  const controle: ScheduledRecurrence = {
+    kind: "sinceCompletion",
+    after: { count: 2, unit: "year" },
+    firstOn: d("2025-02-01"),
+  };
+
+  it("tombe à la première fois tant que rien n'est fait, passée ou non", () => {
+    expect(next(controle, "2024-06-01")).toBe("2025-02-01");
+    expect(next(controle, "2026-12-13")).toBe("2025-02-01");
+  });
+
+  it("⚠️ l'oublie dès la première complétion, et suit le geste réel", () => {
+    // Passé en avance, le 10/01/2025 : la suite part de là, pas du 01/02.
+    expect(next(controle, "2025-01-11", "2025-01-10")).toBe("2027-01-10");
+    // Puis chaque contrôle décale toute la suite (SPEC § 3.3).
+    expect(next(controle, "2027-03-03", "2027-03-02")).toBe("2029-03-02");
+  });
+
+  it("ne rend que la première fois en série, sans complétion", () => {
+    expect(
+      nextOccurrences(controle, { from: d("2024-01-01") }, 3).map(toISO),
+    ).toEqual(["2025-02-01"]);
+  });
+});
+
 describe("5 — dérivée d'un attribut", () => {
   // Le cas de la télé : date d'achat + deux ans de garantie.
   const finDeGarantie: ScheduledRecurrence = {

@@ -117,8 +117,13 @@ function Historique({
                 {enteteEntree(intervention)}
               </span>
               {intervention.lignes.map(ligne => (
-                <span key={ligne.cle} className="text-[15px] text-ink">
-                  {ligne.libelle}
+                <span key={ligne.cle} className="flex flex-col">
+                  <span className="text-[15px] text-ink">{ligne.libelle}</span>
+                  {ligne.note && (
+                    <span className="whitespace-pre-line text-[13.5px] text-ink-secondary">
+                      Défauts relevés : {ligne.note}
+                    </span>
+                  )}
                 </span>
               ))}
             </li>

@@ -934,11 +934,16 @@ export const interventionSaisie = z
         .nullable(),
     ),
     consommables: z.array(z.uuid({ error: "Consommable inconnu." })),
-    // Chacune avec l'occurrence que le formulaire montrait.
+    // Chacune avec l'occurrence que le formulaire montrait, et pour un
+    // contrôle technique, les défauts relevés.
     echeances: z.array(
       z.object({
         id: z.uuid({ error: "Échéance inconnue." }),
         occurrence: dateIso,
+        note: z.preprocess(
+          v => (typeof v === "string" && v.trim() === "" ? undefined : v),
+          z.string().trim().max(2000, "2 000 caractères au plus.").optional(),
+        ),
       }),
     ),
     libres: z.array(
@@ -961,7 +966,11 @@ export interface ChampsIntervention {
   readonly compteur: string;
   readonly cout: string;
   readonly consommables: readonly string[];
-  readonly echeances: readonly { id: string; occurrence: string }[];
+  readonly echeances: readonly {
+    id: string;
+    occurrence: string;
+    note?: string;
+  }[];
   readonly libres: readonly string[];
 }
 
@@ -979,14 +988,19 @@ export interface FormulaireIntervention {
   /** Les échéances proposées, avec l'occurrence affichée. */
   readonly proposees: readonly { id: string; occurrence: string }[];
   readonly cochees: readonly string[];
+  /** Parmi les proposées, les contrôles techniques. */
+  readonly controles: readonly string[];
+  /** Les défauts relevés, pour le contrôle technique coché. */
+  readonly defauts: string;
   readonly libres: readonly string[];
   /** La ligne libre en cours de saisie, pas encore ajoutée. */
   readonly libre: string;
 }
 
 /**
- * Ce que le formulaire envoie. Une échéance ne part qu'à la date du jour
- * (`interventionValide`), avec l'occurrence affichée ; une ligne tapée sans
+ * Ce que le formulaire envoie. Une échéance ne part qu'à la date du jour,
+ * sauf un contrôle technique (`interventionValide`), avec l'occurrence
+ * affichée et, pour un contrôle, ses défauts ; une ligne tapée sans
  * « Ajouter » compte aussi, une fois.
  */
 export function champsIntervention(
@@ -1000,12 +1014,17 @@ export function champsIntervention(
     compteur: f.compteur,
     cout: f.cout,
     consommables: f.consommables,
-    echeances:
-      f.le === f.aujourdhui
-        ? f.proposees
-            .filter(e => f.cochees.includes(e.id))
-            .map(e => ({ id: e.id, occurrence: e.occurrence }))
-        : [],
+    echeances: f.proposees
+      .filter(
+        e =>
+          f.cochees.includes(e.id) &&
+          (f.le === f.aujourdhui || f.controles.includes(e.id)),
+      )
+      .map(e =>
+        f.controles.includes(e.id) && f.defauts.trim() !== ""
+          ? { id: e.id, occurrence: e.occurrence, note: f.defauts }
+          : { id: e.id, occurrence: e.occurrence },
+      ),
     libres:
       ligne === "" || f.libres.includes(ligne)
         ? f.libres
@@ -1019,10 +1038,13 @@ export function champsIntervention(
  * la date du jour : cocher l'occurrence en cours à une date passée la
  * validerait sans qu'elle ait été faite, et décalerait toute la suite sans
  * montrer la conséquence d'abord (SPEC § 3.3, saisie rétroactive à venir).
+ * Seule exception, un contrôle technique (`controles`) : le formulaire montre
+ * le prochain avant l'envoi (décision du 12/12/2026).
  */
 export function interventionValide(
   saisie: InterventionSaisie,
   today: PlainDate,
+  controles: readonly string[],
 ): string | null {
   const ecart = compare(fromISO(saisie.le), today);
 
@@ -1030,7 +1052,7 @@ export function interventionValide(
     return "La date ne peut pas être dans le futur.";
   }
 
-  return ecart < 0 && saisie.echeances.length > 0
+  return ecart < 0 && saisie.echeances.some(e => !controles.includes(e.id))
     ? "Une échéance ne se coche ici qu'à la date du jour."
     : null;
 }

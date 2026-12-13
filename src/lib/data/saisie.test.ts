@@ -1147,10 +1147,10 @@ describe("intervention du carnet (§ 5.3)", () => {
     const lue = lire(interventionSaisie, base);
 
     expect(
-      lue.ok && interventionValide(lue.valeur, fromISO("2026-03-02")),
+      lue.ok && interventionValide(lue.valeur, fromISO("2026-03-02"), []),
     ).toBe("La date ne peut pas être dans le futur.");
     expect(
-      lue.ok && interventionValide(lue.valeur, fromISO("2026-03-03")),
+      lue.ok && interventionValide(lue.valeur, fromISO("2026-03-03"), []),
     ).toBeNull();
   });
 
@@ -1162,10 +1162,10 @@ describe("intervention du carnet (§ 5.3)", () => {
 
     // Le 03/03 saisi le 10/03 : l'occurrence en cours serait validée à tort.
     expect(
-      lue.ok && interventionValide(lue.valeur, fromISO("2026-03-10")),
+      lue.ok && interventionValide(lue.valeur, fromISO("2026-03-10"), []),
     ).toBe("Une échéance ne se coche ici qu'à la date du jour.");
     expect(
-      lue.ok && interventionValide(lue.valeur, fromISO("2026-03-03")),
+      lue.ok && interventionValide(lue.valeur, fromISO("2026-03-03"), []),
     ).toBeNull();
 
     // Sans échéance, une date passée reste possible.
@@ -1173,8 +1173,50 @@ describe("intervention du carnet (§ 5.3)", () => {
 
     expect(
       sansEcheance.ok &&
-        interventionValide(sansEcheance.valeur, fromISO("2026-03-10")),
+        interventionValide(sansEcheance.valeur, fromISO("2026-03-10"), []),
     ).toBeNull();
+  });
+
+  it("⚠️ coche un contrôle technique à une date passée, lui seul", () => {
+    const CONTROLE = "7d1f3a4e-2b6c-4d8e-9f0a-1b2c3d4e5f60";
+    const lue = lire(interventionSaisie, {
+      ...base,
+      echeances: [{ id: CONTROLE, occurrence: "2026-03-03" }],
+    });
+    const melee = lire(interventionSaisie, {
+      ...base,
+      echeances: [
+        { id: CONTROLE, occurrence: "2026-03-03" },
+        { id: FICHE, occurrence: "2026-03-03" },
+      ],
+    });
+
+    expect(
+      lue.ok &&
+        interventionValide(lue.valeur, fromISO("2026-03-10"), [CONTROLE]),
+    ).toBeNull();
+    expect(
+      melee.ok &&
+        interventionValide(melee.valeur, fromISO("2026-03-10"), [CONTROLE]),
+    ).toBe("Une échéance ne se coche ici qu'à la date du jour.");
+  });
+
+  it("garde les défauts relevés, sans une note vide", () => {
+    const avec = (note: string) =>
+      lire(interventionSaisie, {
+        ...base,
+        echeances: [{ id: FICHE, occurrence: "2026-03-03", note }],
+      });
+
+    expect(avec("  Usure des pneus AV ")).toMatchObject({
+      ok: true,
+      valeur: { echeances: [{ note: "Usure des pneus AV" }] },
+    });
+    expect(avec("  ")).toMatchObject({
+      ok: true,
+      valeur: { echeances: [{ id: FICHE, occurrence: "2026-03-03" }] },
+    });
+    expect(avec("x".repeat(2001))).toMatchObject({ ok: false });
   });
 
   describe("champsIntervention", () => {
@@ -1190,6 +1232,8 @@ describe("intervention du carnet (§ 5.3)", () => {
         { id: "e2", occurrence: "2026-04-01" },
       ],
       cochees: ["e2"],
+      controles: [],
+      defauts: "",
       libres: ["Plaquettes AR"],
       libre: "",
     };
@@ -1204,6 +1248,30 @@ describe("intervention du carnet (§ 5.3)", () => {
       expect(
         champsIntervention({ ...formulaire, le: "2026-03-02" }).echeances,
       ).toEqual([]);
+    });
+
+    it("envoie un contrôle technique à toute date, avec ses défauts", () => {
+      const controle = {
+        ...formulaire,
+        le: "2026-03-02",
+        cochees: ["e1", "e2"],
+        controles: ["e1"],
+        defauts: "Usure des pneus AV",
+      };
+
+      expect(champsIntervention(controle).echeances).toEqual([
+        { id: "e1", occurrence: "2026-03-01", note: "Usure des pneus AV" },
+      ]);
+      // Les défauts ne vont qu'au contrôle ; vides, ils ne partent pas.
+      expect(
+        champsIntervention({ ...controle, le: "2026-03-03" }).echeances,
+      ).toEqual([
+        { id: "e1", occurrence: "2026-03-01", note: "Usure des pneus AV" },
+        { id: "e2", occurrence: "2026-04-01" },
+      ]);
+      expect(
+        champsIntervention({ ...controle, defauts: " " }).echeances,
+      ).toEqual([{ id: "e1", occurrence: "2026-03-01" }]);
     });
 
     it("compte une ligne tapée sans « Ajouter », une seule fois", () => {

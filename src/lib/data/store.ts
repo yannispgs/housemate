@@ -22,6 +22,7 @@ import {
   avecInfos,
   echeancesDerivees,
   LIBELLE_EXPIRATION,
+  LIBELLE_PREMIERE_IMMATRICULATION,
 } from "@/lib/data/infos";
 import {
   avecAttribut,
@@ -745,17 +746,19 @@ export async function deriver(tx: Tx, ficheId: string): Promise<void> {
     order by archivee_le desc nulls first`;
   // Un renouvellement saisi à la main (« Passeport à renouveler ») garde la
   // main : sa date est souvent choisie avant l'expiration, on n'en ajoute pas
-  // un second.
-  const manuels = await tx`
-    select id from app.echeances
+  // un second. De même pour un contrôle technique déjà suivi à la main.
+  const manuels = await tx<{ source: string }[]>`
+    select case when titre ilike '%renouvel%' then ${LIBELLE_EXPIRATION}
+      else ${LIBELLE_PREMIERE_IMMATRICULATION} end as source
+    from app.echeances
     where fiche_id = ${ficheId} and archivee_le is null
       and not coalesce(recurrence ? 'source', false)
-      and titre ilike '%renouvel%'`;
+      and (titre ilike '%renouvel%' or titre ilike '%contr_le technique%')`;
   const voulues = echeancesDerivees(
     fiche.nature,
     fiche.titre,
     fiche.attributs,
-  ).filter(v => manuels.length === 0 || v.source !== LIBELLE_EXPIRATION);
+  ).filter(v => !manuels.some(m => m.source === v.source));
 
   await Promise.all(
     voulues.map(({ source, ...echeance }) => {
@@ -1036,8 +1039,11 @@ export async function lireCarnet(tx: Tx, ficheId: string): Promise<Carnet> {
   // Une échéance dérivée (expiration, fin de garantie, y compris celles
   // d'avant le 27/10/2026, sans source) ou le rappel d'un anniversaire n'est
   // pas de l'entretien : ni carnet, ni case à cocher, ni ligne d'historique.
+  // Le contrôle technique, dérivé de la 1re immatriculation, en est : il se
+  // passe au garage et se note au carnet, avec ses défauts (12/12/2026).
+  const controle = tx`e.recurrence->>'source' = ${LIBELLE_PREMIERE_IMMATRICULATION}`;
   const entretienSeul = tx`
-    not coalesce(e.recurrence ? 'source', false)
+    (${controle} or not coalesce(e.recurrence ? 'source', false))
     and not (e.recurrence->>'kind' = 'derived'
       and e.titre like 'Fin de garantie — %')
     and not exists (
@@ -1047,9 +1053,10 @@ export async function lireCarnet(tx: Tx, ficheId: string): Promise<Carnet> {
   // si la fiche l'est déjà de la même façon.
   // Le carnet, lui, s'ouvre aussi pour une échéance que seul son auteur voit.
   const echeances = await tx<
-    { id: string; ouverte: boolean; commune: boolean }[]
+    { id: string; ouverte: boolean; commune: boolean; controle: boolean }[]
   >`
     select e.id::text, e.archivee_le is null as ouverte,
+      coalesce(${controle}, false) as controle,
       (not e.prive or f.prive)
         and (e.masque_pour is null
           or e.masque_pour is not distinct from f.masque_pour) as commune
@@ -1066,14 +1073,15 @@ export async function lireCarnet(tx: Tx, ficheId: string): Promise<Carnet> {
   const entrees = await tx<EntreeCarnet[]>`
     select 'remplacement' as genre, c.intitule as libelle,
       r.fait_le::text as le, r.compteur,
-      r.intervention_id::text as intervention, i.cout::float8 as cout
+      r.intervention_id::text as intervention, i.cout::float8 as cout,
+      null as note
     from app.remplacements r
     join app.consommables c on c.id = r.consommable_id
     left join app.interventions i on i.id = r.intervention_id
     where c.fiche_id = ${ficheId}
     union all
     select 'echeance', e.titre, c.faite_le::text, i.compteur,
-      c.intervention_id::text, i.cout::float8
+      c.intervention_id::text, i.cout::float8, c.note
     from app.completions c
     join app.echeances e on e.id = c.echeance_id
     left join app.interventions i on i.id = c.intervention_id
@@ -1082,16 +1090,19 @@ export async function lireCarnet(tx: Tx, ficheId: string): Promise<Carnet> {
       and not exists (select from app.completions v where v.corrige = c.id)
     union all
     select 'libre', l.libelle, i.fait_le::text, i.compteur, i.id::text,
-      i.cout::float8
+      i.cout::float8, null
     from app.lignes_libres l
     join app.interventions i on i.id = l.intervention_id
     where i.fiche_id = ${ficheId}
     order by le desc, compteur desc nulls last, intervention nulls last,
       genre desc, libelle`;
 
+  const cochables = echeances.filter(e => e.ouverte && e.commune);
+
   return {
     entretien,
-    echeances: echeances.filter(e => e.ouverte && e.commune).map(e => e.id),
+    echeances: cochables.map(e => e.id),
+    controles: cochables.filter(e => e.controle).map(e => e.id),
     entrees: entrees.map(entree => ({ ...entree })),
   };
 }
@@ -1106,10 +1117,14 @@ export interface NouvelleIntervention {
   readonly cout: number | null;
   /** Les consommables remplacés. */
   readonly consommables: readonly string[];
-  /** Les échéances liées faites, chacune à l'occurrence qu'elle coche. */
+  /**
+   * Les échéances liées faites, chacune à l'occurrence qu'elle coche, avec
+   * sa note : les défauts relevés d'un contrôle technique.
+   */
   readonly echeances: readonly {
     readonly id: string;
     readonly occurrence: PlainDate;
+    readonly note: string | null;
   }[];
   /** Ce qui est hors plan. */
   readonly libres: readonly string[];
@@ -1140,12 +1155,13 @@ export async function noterIntervention(
       as consommable`;
   await tx`
     insert into app.completions
-      (echeance_id, occurrence, faite_le, intervention_id)
-    select echeance, occurrence, ${le}, ${id}
+      (echeance_id, occurrence, faite_le, intervention_id, note)
+    select echeance, occurrence, ${le}, ${id}, note
     from unnest(
       ${intervention.echeances.map(e => e.id)}::uuid[],
-      ${intervention.echeances.map(e => toISO(e.occurrence))}::date[]
-    ) as faites (echeance, occurrence)`;
+      ${intervention.echeances.map(e => toISO(e.occurrence))}::date[],
+      ${intervention.echeances.map(e => e.note) as string[]}::text[]
+    ) as faites (echeance, occurrence, note)`;
   await tx`
     insert into app.lignes_libres (intervention_id, libelle)
     select ${id}, libelle

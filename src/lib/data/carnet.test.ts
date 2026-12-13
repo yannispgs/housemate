@@ -20,6 +20,7 @@ describe("enteteEntree", () => {
       compteur: 45_000,
       intervention: null,
       cout: null,
+      note: null,
     } as const;
 
     expect(enteteEntree(vidange)).toBe("3 mars 2026 · 45 000 km");
@@ -50,6 +51,7 @@ const entree = (
   compteur: null,
   intervention: null,
   cout: null,
+  note: null,
   ...champs,
 });
 
@@ -67,7 +69,12 @@ describe("interventionsDuCarnet", () => {
         entree({ ...garage, libelle: "Vidange" }),
         // Saisie seule le même jour : elle ne rejoint pas l'intervention.
         entree({ le: "2026-03-03", libelle: "Essuie-glaces" }),
-        entree({ ...garage, genre: "echeance", libelle: "Révision" }),
+        entree({
+          ...garage,
+          genre: "echeance",
+          libelle: "Révision",
+          note: "Usure des pneus AV",
+        }),
         entree({ ...garage, genre: "libre", libelle: "Plaquettes AR" }),
         entree({ le: "2025-05-01", libelle: "Pneus" }),
       ]),
@@ -81,12 +88,19 @@ describe("interventionsDuCarnet", () => {
           {
             genre: "remplacement",
             libelle: "Vidange",
+            note: null,
             cle: "remplacement Vidange",
           },
-          { genre: "echeance", libelle: "Révision", cle: "echeance Révision" },
+          {
+            genre: "echeance",
+            libelle: "Révision",
+            note: "Usure des pneus AV",
+            cle: "echeance Révision",
+          },
           {
             genre: "libre",
             libelle: "Plaquettes AR",
+            note: null,
             cle: "libre Plaquettes AR",
           },
         ],
@@ -100,6 +114,7 @@ describe("interventionsDuCarnet", () => {
           {
             genre: "remplacement",
             libelle: "Essuie-glaces",
+            note: null,
             cle: "remplacement Essuie-glaces",
           },
         ],
@@ -113,6 +128,7 @@ describe("interventionsDuCarnet", () => {
           {
             genre: "remplacement",
             libelle: "Pneus",
+            note: null,
             cle: "remplacement Pneus",
           },
         ],
@@ -193,6 +209,7 @@ describe("reperesDuCarnet", () => {
         compteur,
         intervention: null,
         cout: null,
+        note: null,
       }) as const;
 
     expect(ancreCarnet("2026-03-03")).toBe("carnet-2026-03-03");
@@ -223,6 +240,7 @@ describe("reperesDuCarnet", () => {
           compteur: 47_000,
           intervention: "i1",
           cout: null,
+          note: null,
         },
         // Une ligne libre de la même intervention : pas un consommable non
         // plus.
@@ -233,6 +251,7 @@ describe("reperesDuCarnet", () => {
           compteur: 47_000,
           intervention: "i1",
           cout: null,
+          note: null,
         },
       ]),
     ).toEqual([{ le: "2026-05-02", compteur: 47_000, libelles: [] }]);
