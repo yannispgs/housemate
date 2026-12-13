@@ -18,26 +18,64 @@ import {
 } from "@/lib/data/saisie";
 import type { Nature } from "@/lib/data/views";
 
-export type TypeInfo = "texte" | "date" | "duree" | "montant" | "jour";
+/** `choix` : une valeur parmi `options`, gardée comme un texte. */
+export type TypeInfo =
+  | "texte"
+  | "date"
+  | "duree"
+  | "montant"
+  | "jour"
+  | "nombre"
+  | "choix";
 
-export interface ChampInfo {
+interface BaseChamp {
   /**
    * Le nom du champ de formulaire ; une durée en a deux, `…Nombre` et
    * `…Unite`, un jour trois, `…Jour`, `…Mois` et `…Annee`.
    */
   readonly cle: string;
   readonly libelle: string;
-  readonly type: TypeInfo;
+  /** Sous le champ : où trouver la valeur. */
+  readonly aide?: string;
 }
+
+/** Un `nombre` a son unité et son plafond ; un `choix`, ses valeurs. */
+export type ChampInfo = BaseChamp &
+  (
+    | { readonly type: Exclude<TypeInfo, "nombre" | "choix"> }
+    | { readonly type: "nombre"; readonly unite: string; readonly max: number }
+    | {
+        readonly type: "choix";
+        readonly options: readonly [string, ...string[]];
+      }
+  );
+
+/** Le type sous lequel un champ est gardé dans les attributs. */
+export const typeGarde = (type: TypeInfo) =>
+  type === "choix" ? "texte" : type;
 
 export const LIBELLE_EXPIRATION = "Date d'expiration";
 export const LIBELLE_NAISSANCE = "Date de naissance";
 
-const champ = (cle: string, libelle: string, type: TypeInfo): ChampInfo => ({
-  cle,
-  libelle,
-  type,
-});
+export const LIBELLE_PREMIERE_IMMATRICULATION = "1re immatriculation";
+
+/** L'énergie d'un véhicule (case P.3), en clair plutôt qu'en code. */
+export const ENERGIES = [
+  "Essence",
+  "Diesel",
+  "Hybride essence",
+  "Hybride diesel",
+  "Électrique",
+  "GPL",
+  "Superéthanol E85",
+] as const;
+
+const champ = (
+  cle: string,
+  libelle: string,
+  type: Exclude<TypeInfo, "nombre" | "choix">,
+  aide?: string,
+): ChampInfo => ({ cle, libelle, type, aide });
 
 /** Les infos de chaque nature ; le lieu et le séjour n'en ont pas. */
 export const INFOS: Readonly<Record<Nature, readonly ChampInfo[]>> = {
@@ -53,9 +91,45 @@ export const INFOS: Readonly<Record<Nature, readonly ChampInfo[]>> = {
     champ("variete", "Variété", "texte"),
     champ("miseEnTerre", "Date de mise en terre", "date"),
   ],
+  // Les cases de la carte grise (décision du 12/12/2026).
   vehicule: [
-    champ("immatriculation", "Immatriculation", "texte"),
-    champ("miseEnCirculation", "Mise en circulation", "date"),
+    champ("immatriculation", "Immatriculation", "texte", "Case A."),
+    champ(
+      "premiereImmatriculation",
+      LIBELLE_PREMIERE_IMMATRICULATION,
+      "date",
+      "Case B : la mise en circulation.",
+    ),
+    champ("dateCertificat", "Date du certificat", "date", "Case I."),
+    {
+      cle: "energie",
+      libelle: "Énergie",
+      type: "choix",
+      aide: "Case P.3.",
+      options: ENERGIES,
+    },
+    {
+      cle: "puissanceFiscale",
+      libelle: "Puissance fiscale",
+      type: "nombre",
+      aide: "Case P.6.",
+      unite: "CV",
+      max: 999,
+    },
+    {
+      cle: "puissance",
+      libelle: "Puissance",
+      type: "nombre",
+      aide: "Case P.2, en kW : multiplie par 1,36.",
+      unite: "ch",
+      max: 2000,
+    },
+    champ(
+      "vin",
+      "N° d'identification (VIN)",
+      "texte",
+      "Case E, 17 caractères.",
+    ),
   ],
   animal: [
     champ("naissance", "Naissance", "date"),
@@ -177,8 +251,21 @@ function schema(nature: Nature) {
   const forme: Record<string, z.ZodType> = {};
   const jours: string[] = [];
 
-  for (const { cle, type } of INFOS[nature]) {
-    if (type === "jour") {
+  for (const c of INFOS[nature]) {
+    const { cle } = c;
+
+    if (c.type === "nombre") {
+      forme[cle] = entierFacultatif(
+        1,
+        c.max,
+        `Un nombre entier entre 1 et ${c.max}.`,
+      );
+    } else if (c.type === "choix") {
+      forme[cle] = z.preprocess(
+        vide,
+        z.enum(c.options, { error: "Valeur inconnue." }).optional(),
+      );
+    } else if (c.type === "jour") {
       forme[`${cle}Jour`] = entierFacultatif(1, 31, "Un jour entre 1 et 31.");
       forme[`${cle}Mois`] = entierFacultatif(1, 12, "Un mois entre 1 et 12.");
       forme[`${cle}Annee`] = entierFacultatif(
@@ -187,11 +274,11 @@ function schema(nature: Nature) {
         "Une année entre 1900 et 2100.",
       );
       jours.push(cle);
-    } else if (type === "duree") {
+    } else if (c.type === "duree") {
       forme[`${cle}Nombre`] = nombre;
       forme[`${cle}Unite`] = unite;
     } else {
-      forme[cle] = { texte, date, montant }[type];
+      forme[cle] = { texte, date, montant }[c.type];
     }
   }
 
@@ -203,9 +290,11 @@ function schema(nature: Nature) {
 }
 
 function attribut(
-  { libelle, type, cle }: ChampInfo,
+  c: ChampInfo,
   lu: Readonly<Record<string, unknown>>,
 ): Attribut | null {
+  const { libelle, type, cle } = c;
+
   if (type === "jour") {
     const jour = lu[`${cle}Jour`] as number | undefined;
     const mois = lu[`${cle}Mois`] as number;
@@ -231,9 +320,23 @@ function attribut(
     return null;
   }
 
-  return type === "montant"
-    ? { libelle, type, valeur: valeur as number }
-    : { libelle, type, valeur: valeur as string };
+  if (c.type === "nombre") {
+    return {
+      libelle,
+      type: "nombre",
+      valeur: valeur as number,
+      unite: c.unite,
+    };
+  }
+
+  if (type === "montant") {
+    return { libelle, type, valeur: valeur as number };
+  }
+
+  // Un choix se garde comme un texte.
+  return type === "date"
+    ? { libelle, type, valeur: valeur as string }
+    : { libelle, type: "texte", valeur: valeur as string };
 }
 
 /** Les infos saisies pour une nature : les attributs remplis, ou les erreurs. */
@@ -288,7 +391,11 @@ export function infosDe(
   nature: Nature,
 ): Attribut[] {
   return INFOS[nature]
-    .map(c => attributs.find(a => a.libelle === c.libelle && a.type === c.type))
+    .map(c =>
+      attributs.find(
+        a => a.libelle === c.libelle && a.type === typeGarde(c.type),
+      ),
+    )
     .filter(a => a !== undefined);
 }
 

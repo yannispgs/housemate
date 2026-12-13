@@ -62,6 +62,16 @@ export type Attribut =
         readonly annee: number | null;
       };
     }
+  /**
+   * Un nombre entier et son unité, qu'il garde pour s'afficher seul : la
+   * puissance d'un véhicule, « 5 CV », « 100 ch » (décision du 12/12/2026).
+   */
+  | {
+      readonly libelle: string;
+      readonly type: "nombre";
+      readonly valeur: number;
+      readonly unite: string;
+    }
   /** Un montant en euros, centimes compris (§ 4.1, décision du 27/10/2026). */
   | {
       readonly libelle: string;

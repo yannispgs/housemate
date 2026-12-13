@@ -11,6 +11,7 @@
  * Chaque saisie passe par la même validation que le formulaire d'ajout :
  * le jeu ne peut pas contenir ce que l'app refuserait.
  */
+import { LIBELLE_PREMIERE_IMMATRICULATION } from "@/lib/data/infos";
 import { attributsPlante, type PotOuTerre } from "@/lib/data/plantes";
 import {
   type Attribut,
@@ -181,7 +182,18 @@ export function jeuFictif(today: PlainDate): JeuFictif {
           ],
           [
             texte("Immatriculation", "AA-000-AA"),
-            date("Mise en circulation", toISO(addMonths(today, -70))),
+            date(
+              LIBELLE_PREMIERE_IMMATRICULATION,
+              toISO(addMonths(today, -70)),
+            ),
+            texte("Énergie", "Essence"),
+            {
+              libelle: "Puissance fiscale",
+              type: "nombre",
+              valeur: 5,
+              unite: "CV",
+            },
+            { libelle: "Puissance", type: "nombre", valeur: 100, unite: "ch" },
           ],
         ),
         // Environ 40 km par jour (§ 5.3, rythme).

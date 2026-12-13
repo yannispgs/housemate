@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import postgres from "postgres";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { FACTURE_FICTIVE, jeuFictif } from "@/lib/data/jeu-fictif";
@@ -1606,7 +1607,13 @@ describe("remplissage d'une preview", () => {
           lireFiche(tx, id("La voiture")),
         )
       )?.attributs.map(a => a.libelle),
-    ).toEqual(["Immatriculation", "Mise en circulation"]);
+    ).toEqual([
+      "Immatriculation",
+      "1re immatriculation",
+      "Énergie",
+      "Puissance fiscale",
+      "Puissance",
+    ]);
   });
 });
 
@@ -2484,5 +2491,41 @@ describe("un entretien à suivre (12/12/2026)", () => {
         select 1 from app.consommables
         where fiche_id in (${plante}, ${archivee})`,
     ).toHaveLength(0);
+  });
+});
+
+describe("migration 0021 : la 1re immatriculation (12/12/2026)", () => {
+  it("⚠️ renomme la date des véhicules, sans rien toucher d'autre", async () => {
+    const attributs = [
+      { libelle: "Immatriculation", type: "texte", valeur: "AA-000-AA" },
+      { libelle: "Mise en circulation", type: "date", valeur: "2019-04-02" },
+      { libelle: "Couleur", type: "texte", valeur: "Bleue" },
+    ];
+    const [vehicule, plante] = await commeMembre(sql(), moi.compte, tx =>
+      Promise.all(
+        (["vehicule", "plante"] as const).map(async nature => {
+          const [row] = await tx`
+            insert into app.fiches (nature, titre, attributs)
+            values (${nature}, 'Objet', ${tx.json(attributs)})
+            returning id::text`;
+
+          return row?.id as string;
+        }),
+      ),
+    );
+
+    await owner.unsafe(
+      readFileSync("db/migrations/0021_premiere_immatriculation.sql", "utf8"),
+    );
+    const lus = await owner<{ id: string; attributs: unknown }[]>`
+      select id::text, attributs from app.fiches
+      where id in (${vehicule as string}, ${plante as string})`;
+
+    expect(lus.find(l => l.id === vehicule)?.attributs).toEqual([
+      attributs[0],
+      { ...attributs[1], libelle: "1re immatriculation" },
+      attributs[2],
+    ]);
+    expect(lus.find(l => l.id === plante)?.attributs).toEqual(attributs);
   });
 });

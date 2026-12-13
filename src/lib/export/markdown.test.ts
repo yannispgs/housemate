@@ -25,7 +25,7 @@ describe("enMarkdown", () => {
             attributs: [
               { libelle: "Marque", type: "texte", valeur: "Renault" },
               {
-                libelle: "Mise en circulation",
+                libelle: "1re immatriculation",
                 type: "date",
                 valeur: "2019-04-02",
               },
@@ -35,6 +35,12 @@ describe("enMarkdown", () => {
                 valeur: { count: 2, unit: "year" },
               },
               { libelle: "Options", type: "texte", valeur: ["gps"] },
+              {
+                libelle: "Puissance",
+                type: "nombre",
+                valeur: 100,
+                unite: "ch",
+              },
               {
                 libelle: "Seuil de dégâts",
                 type: "temperature",
@@ -178,9 +184,10 @@ describe("enMarkdown", () => {
         "### Attributs",
         "",
         "- Marque : Renault",
-        "- Mise en circulation : 2019-04-02",
+        "- 1re immatriculation : 2019-04-02",
         "- Garantie : 2 year",
         '- Options : ["gps"]',
+        "- Puissance : 100 ch",
         "- Seuil de dégâts : −5\u00a0°C",
         "",
         "### Pièces jointes",

@@ -36,6 +36,10 @@ describe("valeurAffichee", () => {
       "6 mois",
     ],
     [{ libelle: "Montant", type: "montant", valeur: 12.5 }, "12,50\u00a0€"],
+    [
+      { libelle: "Puissance", type: "nombre", valeur: 1200, unite: "ch" },
+      "1\u202f200 ch",
+    ],
   ] as const)("%o → %s", (attribut, texte) => {
     expect(valeurAffichee(attribut)).toBe(texte);
   });
