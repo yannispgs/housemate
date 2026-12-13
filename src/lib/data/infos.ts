@@ -468,20 +468,10 @@ function dureeDe(attributs: readonly Attribut[], libelle: string) {
  */
 const PREMIER_CONTROLE_ANS = 4;
 const ENTRE_CONTROLES_ANS = 2;
-export const PREAVIS_CONTROLE_JOURS = 60;
+const PREAVIS_CONTROLE_JOURS = 60;
 
 /** Le titre d'un contrôle technique, à la création comme quand il suit sa fiche. */
-export const titreControle = (titre: string) => `Contrôle technique — ${titre}`;
-
-/** Vrai pour la récurrence d'un contrôle technique dérivé de sa fiche. */
-export function estControle(recurrence: unknown): boolean {
-  return (
-    typeof recurrence === "object" &&
-    recurrence !== null &&
-    "source" in recurrence &&
-    recurrence.source === LIBELLE_PREMIERE_IMMATRICULATION
-  );
-}
+const titreControle = (titre: string) => `Contrôle technique — ${titre}`;
 
 /**
  * Le contrôle suivant, si celui-ci est noté le `le` : 2 ans après le plus

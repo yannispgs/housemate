@@ -2114,7 +2114,7 @@ describe("infos de base (§ 4.1)", () => {
 
           if (titre === "La Twingo") {
             await creerEcheance(tx, {
-              titre: "Contrôle technique Twingo",
+              titre: "Renouveler le contrôle technique",
               categorie: null,
               recurrence: { kind: "once", on: "2027-04-01" },
               toleranceJours: 0,
@@ -2152,7 +2152,7 @@ describe("infos de base (§ 4.1)", () => {
     ]);
     expect(
       (await echeancesDeFiche(twingo as string)).map(e => e.titre),
-    ).toEqual(["Contrôle technique Twingo"]);
+    ).toEqual(["Renouveler le contrôle technique"]);
 
     // La date corrigée déplace la première fois.
     await commeMembre(sql(), moi.compte, tx =>

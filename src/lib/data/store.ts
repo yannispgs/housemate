@@ -748,8 +748,9 @@ export async function deriver(tx: Tx, ficheId: string): Promise<void> {
   // main : sa date est souvent choisie avant l'expiration, on n'en ajoute pas
   // un second. De même pour un contrôle technique déjà suivi à la main.
   const manuels = await tx<{ source: string }[]>`
-    select case when titre ilike '%renouvel%' then ${LIBELLE_EXPIRATION}
-      else ${LIBELLE_PREMIERE_IMMATRICULATION} end as source
+    select case when titre ilike '%contr_le technique%'
+      then ${LIBELLE_PREMIERE_IMMATRICULATION}
+      else ${LIBELLE_EXPIRATION} end as source
     from app.echeances
     where fiche_id = ${ficheId} and archivee_le is null
       and not coalesce(recurrence ? 'source', false)

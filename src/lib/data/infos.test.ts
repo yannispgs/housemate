@@ -3,7 +3,6 @@ import {
   avecInfos,
   avecMarqueConnue,
   echeancesDerivees,
-  estControle,
   horsInfos,
   INFOS,
   infosDe,
@@ -343,17 +342,6 @@ describe("echeancesDerivees", () => {
 });
 
 describe("le contrôle technique", () => {
-  it("se reconnaît à sa source", () => {
-    expect(
-      estControle({ kind: "sinceCompletion", source: "1re immatriculation" }),
-    ).toBe(true);
-    expect(estControle({ kind: "once", source: "Date d'expiration" })).toBe(
-      false,
-    );
-    expect(estControle({ kind: "sinceCompletion" })).toBe(false);
-    expect(estControle(null)).toBe(false);
-  });
-
   it("⚠️ le prochain tombe 2 ans après le plus récent des contrôles", () => {
     const d = fromISO;
 
