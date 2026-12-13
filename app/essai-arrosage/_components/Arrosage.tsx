@@ -15,10 +15,14 @@ import {
   Ligne,
   NOMBRE,
 } from "@/components/forms/Champ";
+import { PencilIcon, TrashIcon } from "@/components/icons";
 import { Panel } from "@/components/Screen";
 import { EnTete, Frise, MOIS, moisDe, PiedEdition, plage } from "./commun";
 
 const SEUIL_RAPPEL_JOURS = 14;
+/** Un bouton-icône : 44 px de cible, comme le crayon des sections. */
+const ICONE =
+  "inline-flex size-11 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-ink-muted hover:bg-grid hover:text-ink";
 const VOLUMES = { copieux: "Copieux", leger: "Léger" } as const;
 
 type Volume = keyof typeof VOLUMES;
@@ -230,20 +234,23 @@ function LignePeriode({
             : "Sans rappel (moins de 14 jours)"}
         </span>
       </span>
-      <span className="flex flex-none gap-3">
-        {[
-          ["Modifier", modifier],
-          ["Retirer", retirer],
-        ].map(([libelle, agir]) => (
-          <button
-            key={libelle as string}
-            type="button"
-            onClick={agir as () => void}
-            className="min-h-11 cursor-pointer border-0 bg-transparent p-0 text-[13.5px] text-ink underline"
-          >
-            {libelle as string}
-          </button>
-        ))}
+      <span className="-my-2 flex flex-none">
+        <button
+          type="button"
+          aria-label={`Modifier la période ${plage(periode).toLowerCase()}`}
+          onClick={modifier}
+          className={ICONE}
+        >
+          <PencilIcon size={17} />
+        </button>
+        <button
+          type="button"
+          aria-label={`Retirer la période ${plage(periode).toLowerCase()}`}
+          onClick={retirer}
+          className={ICONE}
+        >
+          <TrashIcon size={17} />
+        </button>
       </span>
     </li>
   );
