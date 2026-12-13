@@ -9,15 +9,7 @@
 import { useState } from "react";
 import { CHAMP, Champ, LISTE } from "@/components/forms/Champ";
 import { Panel } from "@/components/Screen";
-import {
-  capitale,
-  EnTete,
-  Frise,
-  MOIS,
-  moisDe,
-  PiedEdition,
-  plage,
-} from "./commun";
+import { capitale, EnTete, Frise, MOIS, PiedEdition, plage } from "./commun";
 
 export const LIEUX = ["Extérieur", "Véranda", "Intérieur chauffé"] as const;
 
@@ -70,6 +62,68 @@ const conditionParDefaut = (lieu: Lieu) =>
     ? "Attendre la fin des gelées"
     : "Avant les premières gelées";
 
+/**
+ * La frise en édition, tournée d'un quart : un mois par ligne, un lieu par
+ * colonne. Une case touchée y met le mois ; chaque case fait 44 px au moins,
+ * ce que douze colonnes sur la largeur d'un iPhone ne permettent pas.
+ */
+function Grille({
+  mois,
+  changer,
+}: Readonly<{ mois: readonly Lieu[]; changer: (mois: Lieu[]) => void }>) {
+  return (
+    <table className="w-full table-fixed border-separate border-spacing-[3px]">
+      <thead>
+        <tr>
+          <td />
+          {LIEUX.map(l => (
+            <th
+              key={l}
+              scope="col"
+              className="pb-1 text-center text-[12px] leading-tight font-normal text-ink-secondary"
+            >
+              {l}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {MOIS.map((m, i) => (
+          <tr key={m}>
+            <th
+              scope="row"
+              className="w-[5.5rem] pr-1 text-left text-[13.5px] font-normal text-ink"
+            >
+              {capitale(m)}
+            </th>
+            {LIEUX.map(l => (
+              <td key={l} className="p-0">
+                <button
+                  type="button"
+                  aria-pressed={mois[i] === l}
+                  aria-label={`${capitale(m)} : ${l}`}
+                  onClick={() => changer(mois.map((x, k) => (k === i ? l : x)))}
+                  className="block h-11 w-full cursor-pointer rounded-[8px] border"
+                  style={{
+                    background:
+                      mois[i] === l
+                        ? "var(--period-observation)"
+                        : "var(--surface)",
+                    borderColor:
+                      mois[i] === l
+                        ? "var(--period-observation)"
+                        : "var(--border)",
+                  }}
+                />
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 export function Emplacement({
   nom,
   initial,
@@ -85,9 +139,6 @@ export function Emplacement({
   const [froid, setFroid] = useState(froidInitial);
   const [conditions, setConditions] = useState<Record<string, string>>({});
   const [edition, setEdition] = useState(false);
-  const [du, setDu] = useState(10);
-  const [au, setAu] = useState(3);
-  const [lieu, setLieu] = useState<Lieu>("Véranda");
   const liste = plages(mois);
   const changements = liste.length > 1 ? liste : [];
   const resume =
@@ -102,14 +153,17 @@ export function Emplacement({
         edition={edition}
         editer={() => setEdition(true)}
       />
-      <Frise
-        lignes={LIEUX}
-        actif={(l, m) => mois[m] === l}
-        couleur="var(--period-observation)"
-        resume={resume}
-      />
+      {!edition && (
+        <Frise
+          lignes={LIEUX}
+          actif={(l, m) => mois[m] === l}
+          couleur="var(--period-observation)"
+          resume={resume}
+        />
+      )}
       {edition && (
         <>
+          <Grille mois={mois} changer={setMois} />
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
             {liste.map(p => (
               <li key={p.du} className="text-[15px] text-ink">
@@ -165,56 +219,6 @@ export function Emplacement({
               </select>
             </Champ>
           )}
-          <form
-            className="flex flex-col gap-3 rounded-[18px] border border-border p-4"
-            onSubmit={event => {
-              event.preventDefault();
-              const touches = moisDe({ du, au });
-              setMois(mois.map((l, m) => (touches.includes(m) ? lieu : l)));
-            }}
-          >
-            <span className="text-[13.5px] text-ink">Changer une plage</span>
-            <span className="flex gap-2.5">
-              {(
-                [
-                  ["Du mois", du, setDu],
-                  ["Au mois", au, setAu],
-                ] as const
-              ).map(([libelle, valeur, changer]) => (
-                <select
-                  key={libelle}
-                  aria-label={libelle}
-                  value={valeur}
-                  onChange={e => changer(Number(e.target.value))}
-                  className={LISTE}
-                >
-                  {MOIS.map((m, i) => (
-                    <option key={m} value={i}>
-                      {capitale(m)}
-                    </option>
-                  ))}
-                </select>
-              ))}
-            </span>
-            <select
-              aria-label="Lieu"
-              value={lieu}
-              onChange={e => setLieu(e.target.value as Lieu)}
-              className={LISTE}
-            >
-              {LIEUX.map(l => (
-                <option key={l} value={l}>
-                  {l}
-                </option>
-              ))}
-            </select>
-            <button
-              type="submit"
-              className="min-h-11 cursor-pointer rounded-full border border-baseline bg-transparent text-[14px] text-ink"
-            >
-              Appliquer
-            </button>
-          </form>
           <PiedEdition fermer={() => setEdition(false)} />
         </>
       )}
