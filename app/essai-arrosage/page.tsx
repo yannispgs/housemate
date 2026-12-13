@@ -16,6 +16,7 @@ import {
   NOMBRE,
 } from "@/components/forms/Champ";
 import { Panel, Screen, SectionLabel } from "@/components/Screen";
+import { Emplacement } from "./_components/Emplacement";
 
 const MOIS = [
   "janvier",
@@ -367,6 +368,7 @@ export default function Page() {
           </button>
         )}
       </Panel>
+      <Emplacement />
     </Screen>
   );
 }
