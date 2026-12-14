@@ -835,15 +835,15 @@ export function remplacementValide(
 
 /**
  * « Fait » sur un contrôle technique (décision du 14/12/2026) : la date du
- * passage, souvent antérieure, et les défauts relevés.
+ * passage, souvent antérieure, les défauts relevés, et la date limite que
+ * l'écran montrait — pour ne rien cocher d'autre si elle a changé.
  */
 export const controleSaisie = z.object({
   echeanceId: z.uuid({ error: "Échéance inconnue." }),
+  limite: dateIso,
   le: dateIso,
   note: defauts,
 });
-
-export type ControleSaisie = z.infer<typeof controleSaisie>;
 
 /**
  * Un entretien à suivre (§ 5.3, décision du 12/12/2026) : ce qui se remplace

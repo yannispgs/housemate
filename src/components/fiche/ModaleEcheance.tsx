@@ -29,6 +29,7 @@ export interface ActionsFiche {
   /** Un contrôle technique passé ; rend un message d'erreur, ou `null`. */
   readonly controler: (
     echeanceId: string,
+    limite: string,
     le: string,
     note: string,
   ) => Promise<string | null>;
@@ -153,17 +154,22 @@ export function useModaleEcheance(actions: ActionsFiche, jour: JourFiche) {
     );
   };
 
-  const controler = (deadline: DeadlineView) =>
-    deadline.controle &&
-    ((le: string, note: string) =>
-      actions.controler(deadline.id, le, note).then(erreur => {
-        if (erreur === null) {
-          setOuverte(null);
-          router.refresh();
-        }
+  const controler = (deadline: DeadlineView) => {
+    const c = deadline.controle;
 
-        return erreur;
-      }));
+    return (
+      c &&
+      ((le: string, note: string) =>
+        actions.controler(deadline.id, c.limite, le, note).then(erreur => {
+          if (erreur === null) {
+            setOuverte(null);
+            router.refresh();
+          }
+
+          return erreur;
+        }))
+    );
+  };
 
   const rendu: ReactNode = (
     <>

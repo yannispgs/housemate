@@ -534,7 +534,15 @@ export function DeadlineCard({
               dernier={deadline.controle.dernier}
               limite={deadline.controle.limite}
               aujourdhui={aujourdhui}
-              onConfirm={onControl}
+              onConfirm={(le, note) =>
+                onControl(le, note).then(erreur => {
+                  if (erreur === null) {
+                    setConfirmation(false);
+                  }
+
+                  return erreur;
+                })
+              }
               onClose={() => setConfirmation(false)}
             />
           )}

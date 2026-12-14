@@ -930,24 +930,48 @@ describe("« Fait » sur un contrôle technique (14/12/2026)", () => {
     expect(
       lire(controleSaisie, {
         echeanceId: ID,
+        limite: "2025-02-01",
         le: "2025-01-20",
         note: "  Usure des pneus AV ",
       }),
     ).toEqual({
       ok: true,
-      valeur: { echeanceId: ID, le: "2025-01-20", note: "Usure des pneus AV" },
+      valeur: {
+        echeanceId: ID,
+        limite: "2025-02-01",
+        le: "2025-01-20",
+        note: "Usure des pneus AV",
+      },
     });
     expect(
-      lire(controleSaisie, { echeanceId: ID, le: "2025-01-20", note: "  " }),
-    ).toEqual({ ok: true, valeur: { echeanceId: ID, le: "2025-01-20" } });
+      lire(controleSaisie, {
+        echeanceId: ID,
+        limite: "2025-02-01",
+        le: "2025-01-20",
+        note: "  ",
+      }),
+    ).toEqual({
+      ok: true,
+      valeur: { echeanceId: ID, limite: "2025-02-01", le: "2025-01-20" },
+    });
   });
 
   it("refuse une date illisible, une échéance inconnue, des défauts trop longs", () => {
     expect(
-      lire(controleSaisie, { echeanceId: ID, le: "20/01/2025", note: "" }),
+      lire(controleSaisie, {
+        echeanceId: ID,
+        limite: "2025-02-01",
+        le: "20/01/2025",
+        note: "",
+      }),
     ).toMatchObject({ ok: false, erreurs: { le: "Date invalide." } });
     expect(
-      lire(controleSaisie, { echeanceId: "x", le: "2025-01-20", note: "" }),
+      lire(controleSaisie, {
+        echeanceId: "x",
+        limite: "2025-02-01",
+        le: "2025-01-20",
+        note: "",
+      }),
     ).toMatchObject({
       ok: false,
       erreurs: { echeanceId: "Échéance inconnue." },
@@ -955,6 +979,7 @@ describe("« Fait » sur un contrôle technique (14/12/2026)", () => {
     expect(
       lire(controleSaisie, {
         echeanceId: ID,
+        limite: "2025-02-01",
         le: "2025-01-20",
         note: "a".repeat(2001),
       }),

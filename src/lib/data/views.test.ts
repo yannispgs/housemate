@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ConsommableRow } from "@/lib/data/store";
 import {
   consommablesDeFiche,
+  controleACocher,
   debutRecherche,
   derniereFois,
   type EcheanceRow,
@@ -12,6 +13,7 @@ import {
   libelleFoyer,
   nextUpText,
   occurrenceACocher,
+  occurrenceAFaire,
   recap,
   recordViews,
   SANS_CATEGORIE,
@@ -255,6 +257,58 @@ describe("homeDeadlines — l'accueil (§ 10.1)", () => {
     });
     expect(vue("autre")).toBeDefined();
     expect(vue("autre")).not.toHaveProperty("controle");
+  });
+
+  it("⚠️ « Fait » sur un contrôle technique coche l'occurrence affichée, ou rien", () => {
+    const ct = echeance({
+      controle: true,
+      recurrence: {
+        kind: "sinceCompletion",
+        after: { count: 2, unit: "year" },
+        firstOn: d("2025-02-01"),
+      },
+    });
+    const note = {
+      ...ct,
+      completions: [{ occurrence: d("2025-02-01"), faiteLe: d("2025-01-20") }],
+    };
+
+    // À sa date passée, même avant le préavis.
+    expect(controleACocher(ct, "2025-02-01", d("2025-01-20"), TODAY)).toEqual({
+      occurrence: d("2025-02-01"),
+    });
+    // Noté entre-temps ailleurs : l'écran périmé ne coche pas le suivant.
+    expect(controleACocher(note, "2025-02-01", TODAY, TODAY)).toEqual({
+      erreur: "Ce contrôle a changé entre-temps : recharge la page.",
+    });
+    expect(controleACocher(note, "2027-01-20", d("2026-10-01"), TODAY)).toEqual(
+      {
+        occurrence: d("2027-01-20"),
+      },
+    );
+
+    for (const row of [undefined, { ...ct, controle: undefined }]) {
+      expect(controleACocher(row, "2025-02-01", TODAY, TODAY)).toEqual({
+        erreur: "Ce contrôle a changé entre-temps : recharge la page.",
+      });
+    }
+
+    expect(controleACocher(ct, "2025-02-01", d("2099-01-01"), TODAY)).toEqual({
+      erreur: "La date ne peut pas être dans le futur.",
+    });
+  });
+
+  it("⚠️ « Fait » direct ne coche jamais un contrôle technique", () => {
+    const recurrence = {
+      kind: "interval" as const,
+      anchor: TODAY,
+      every: { count: 1, unit: "month" as const },
+    };
+
+    expect(occurrenceAFaire(echeance({ recurrence }), TODAY)).toEqual(TODAY);
+    expect(
+      occurrenceAFaire(echeance({ recurrence, controle: true }), TODAY),
+    ).toBeNull();
   });
 
   it("garde les trois derniers gestes, du plus récent au plus ancien", () => {

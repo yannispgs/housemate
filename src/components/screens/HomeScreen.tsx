@@ -59,6 +59,7 @@ export interface HomeActions {
   /** Un contrôle technique passé, une fois la date et les défauts confirmés. */
   readonly controler: (
     echeanceId: string,
+    limite: string,
     le: string,
     note: string,
   ) => Promise<string | null>;
@@ -140,18 +141,16 @@ export function HomeScreen({
           })
       : undefined;
   };
-  // Enregistré pour de bon, sans « Annuler » : la carte s'en va.
-  const controler = (deadline: DeadlineView) =>
-    deadline.controle && actions
-      ? (le: string, note: string) =>
-          actions.controler(deadline.id, le, note).then(message => {
-            if (message === null) {
-              setRemplaces(ids => [...ids, deadline.id]);
-            }
+  // Enregistré pour de bon, sans « Annuler ». La carte reste si le contrôle
+  // noté est plus ancien que le dernier : l'accueil relu en décide.
+  const controler = (deadline: DeadlineView) => {
+    const c = deadline.controle;
 
-            return message;
-          })
+    return c && actions
+      ? (le: string, note: string) =>
+          actions.controler(deadline.id, c.limite, le, note)
       : undefined;
+  };
   const toggle = (id: string) =>
     setOpen(ids =>
       ids.includes(id) ? ids.filter(other => other !== id) : [...ids, id],

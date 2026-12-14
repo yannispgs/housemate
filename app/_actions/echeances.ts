@@ -10,8 +10,8 @@ import {
   listerEcheances,
 } from "@/lib/data/store";
 import { aujourdhuiAParis } from "@/lib/data/today";
-import { occurrenceACocher } from "@/lib/data/views";
-import { compare, fromISO } from "@/lib/domain/plain-date";
+import { controleACocher, occurrenceAFaire } from "@/lib/data/views";
+import { fromISO } from "@/lib/domain/plain-date";
 
 const id = z.uuid();
 
@@ -25,7 +25,7 @@ export async function cocher(echeanceId: string): Promise<string | null> {
   const today = aujourdhuiAParis();
   const completion = await enMonNom(async tx => {
     const row = (await listerEcheances(tx)).find(r => r.id === echeance);
-    const occurrence = row && occurrenceACocher(row, today);
+    const occurrence = row && occurrenceAFaire(row, today);
 
     return occurrence ? completer(tx, echeance, occurrence, today) : null;
   });
@@ -44,41 +44,40 @@ export async function cocher(echeanceId: string): Promise<string | null> {
  */
 export async function controler(
   echeanceId: string,
+  limite: string,
   le: string,
   note: string,
 ): Promise<string | null> {
-  const saisie = lire(controleSaisie, { echeanceId, le, note });
+  const saisie = lire(controleSaisie, { echeanceId, limite, le, note });
 
   if (!saisie.ok) {
     return Object.values(saisie.erreurs)[0] ?? "Saisie invalide.";
   }
 
-  const today = aujourdhuiAParis();
+  const { echeanceId: id, note: defauts } = saisie.valeur;
   const faitLe = fromISO(saisie.valeur.le);
-
-  if (compare(faitLe, today) > 0) {
-    return "La date ne peut pas être dans le futur.";
-  }
-
-  const enregistre = await enMonNom(async tx => {
-    const row = (await listerEcheances(tx)).find(
-      r => r.id === saisie.valeur.echeanceId,
+  const erreur = await enMonNom(async tx => {
+    const row = (await listerEcheances(tx)).find(r => r.id === id);
+    const cible = controleACocher(
+      row,
+      saisie.valeur.limite,
+      faitLe,
+      aujourdhuiAParis(),
     );
-    const occurrence = row?.controle && occurrenceACocher(row, today, true);
 
-    return occurrence
-      ? completer(tx, row.id, occurrence, faitLe, saisie.valeur.note ?? null)
-      : null;
+    if ("erreur" in cible) {
+      return cible.erreur;
+    }
+
+    await completer(tx, id, cible.occurrence, faitLe, defauts ?? null);
+
+    return null;
   });
-
-  if (enregistre === null) {
-    return "Ce contrôle ne peut plus être noté ici : recharge la page.";
-  }
 
   revalidatePath("/");
   revalidatePath("/a-venir");
 
-  return null;
+  return erreur;
 }
 
 /** « Annuler » : annule les complétions faites depuis l'accueil. */
