@@ -7,7 +7,7 @@
 import { daysBetween, fromISO, type PlainDate } from "@/lib/domain/plain-date";
 
 /** Au-delà, la date de passage mérite un second regard. */
-export const ECART_CONTROLE_JOURS = 183;
+const ECART_CONTROLE_JOURS = 183;
 
 /** Vrai si le passage (`le`) est à plus de six mois de la `limite`. */
 export function controleEloigne(le: PlainDate, limite: string): boolean {

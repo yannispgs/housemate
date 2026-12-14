@@ -25,6 +25,14 @@ export async function cocher(echeanceId: string): Promise<string | null> {
   const today = aujourdhuiAParis();
   const completion = await enMonNom(async tx => {
     const row = (await listerEcheances(tx)).find(r => r.id === echeance);
+
+    // Une version de l'app d'avant le 14/12/2026 coche un contrôle technique
+    // sans demander sa date : une erreur la fait réafficher la carte, là où
+    // `null` la laisserait croire le contrôle noté.
+    if (row?.controle) {
+      throw new Error("Un contrôle technique se note avec sa date.");
+    }
+
     const occurrence = row && occurrenceAFaire(row, today);
 
     return occurrence ? completer(tx, echeance, occurrence, today) : null;
