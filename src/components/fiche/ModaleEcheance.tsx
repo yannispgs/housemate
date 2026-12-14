@@ -26,6 +26,13 @@ export interface ActionsFiche {
     le: string,
     compteur: string,
   ) => Promise<string | null>;
+  /** Un contrôle technique passé ; rend un message d'erreur, ou `null`. */
+  readonly controler: (
+    echeanceId: string,
+    limite: string,
+    le: string,
+    note: string,
+  ) => Promise<string | null>;
 }
 
 /** Les dates du jour, calculées à Paris par la page. */
@@ -42,12 +49,14 @@ function ModaleEcheance({
   fermer,
   faire,
   remplacer,
+  controler,
 }: Readonly<{
   deadline: DeadlineView;
   jour: JourFiche;
   fermer: () => void;
   faire: () => void;
   remplacer?: (le: string, compteur: string) => Promise<string | null>;
+  controler?: (le: string, note: string) => Promise<string | null>;
 }>) {
   return (
     // Échap, un tap à côté, « Fermer » ou l'en-tête de la carte la referment.
@@ -68,6 +77,7 @@ function ModaleEcheance({
             onDone={faire}
             aujourdhui={jour.iso}
             onReplace={remplacer}
+            onControl={controler}
           />
           <button
             type="button"
@@ -144,6 +154,23 @@ export function useModaleEcheance(actions: ActionsFiche, jour: JourFiche) {
     );
   };
 
+  const controler = (deadline: DeadlineView) => {
+    const c = deadline.controle;
+
+    return (
+      c &&
+      ((le: string, note: string) =>
+        actions.controler(deadline.id, c.limite, le, note).then(erreur => {
+          if (erreur === null) {
+            setOuverte(null);
+            router.refresh();
+          }
+
+          return erreur;
+        }))
+    );
+  };
+
   const rendu: ReactNode = (
     <>
       {ouverte && (
@@ -153,6 +180,7 @@ export function useModaleEcheance(actions: ActionsFiche, jour: JourFiche) {
           fermer={() => setOuverte(null)}
           faire={() => faire(ouverte)}
           remplacer={remplacer(ouverte)}
+          controler={controler(ouverte)}
         />
       )}
       {faite && (

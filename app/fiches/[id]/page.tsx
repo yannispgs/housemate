@@ -54,7 +54,7 @@ import {
   shortDate,
 } from "@/lib/data/views";
 import { toISO } from "@/lib/domain/plain-date";
-import { annuler, cocher } from "../../_actions/echeances";
+import { annuler, cocher, controler } from "../../_actions/echeances";
 import { intervenir, remplacer } from "../../_actions/entretien";
 
 export const metadata: Metadata = { title: "Fiche" };
@@ -108,7 +108,7 @@ export default async function Page({
 
   const today = aujourdhuiAParis();
   const jour = { iso: toISO(today), court: shortDate(today) };
-  const actions = { cocher, annuler, remplacer };
+  const actions = { cocher, annuler, remplacer, controler };
   const echeances = echeancesDeFiche(rows, fiche.id, today);
   const consommablesDuCarnet = consommables.filter(c => c.ficheId === fiche.id);
   const plante = fiche.nature === "plante";

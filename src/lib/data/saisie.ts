@@ -109,6 +109,12 @@ const titre = z
 
 const dateIso = z.iso.date({ error: "Date invalide." });
 
+/** Les défauts relevés d'un contrôle technique : vide = absent. */
+const defauts = z.preprocess(
+  v => (typeof v === "string" && v.trim() === "" ? undefined : v),
+  z.string().trim().max(2000, "2 000 caractères au plus.").optional(),
+);
+
 const entier = (min: number, max: number) =>
   z.coerce
     .number({ error: "Un nombre entier est attendu." })
@@ -828,6 +834,18 @@ export function remplacementValide(
 }
 
 /**
+ * « Fait » sur un contrôle technique (décision du 14/12/2026) : la date du
+ * passage, souvent antérieure, les défauts relevés, et la date limite que
+ * l'écran montrait — pour ne rien cocher d'autre si elle a changé.
+ */
+export const controleSaisie = z.object({
+  echeanceId: z.uuid({ error: "Échéance inconnue." }),
+  limite: dateIso,
+  le: dateIso,
+  note: defauts,
+});
+
+/**
  * Un entretien à suivre (§ 5.3, décision du 12/12/2026) : ce qui se remplace
  * sur un véhicule ou un équipement, tous les tant de kilomètres et/ou tous
  * les tant de mois. Le dernier remplacement est facultatif : sans lui, pas
@@ -940,10 +958,7 @@ export const interventionSaisie = z
       z.object({
         id: z.uuid({ error: "Échéance inconnue." }),
         occurrence: dateIso,
-        note: z.preprocess(
-          v => (typeof v === "string" && v.trim() === "" ? undefined : v),
-          z.string().trim().max(2000, "2 000 caractères au plus.").optional(),
-        ),
+        note: defauts,
       }),
     ),
     libres: z.array(

@@ -71,7 +71,7 @@ function Case({
 }
 
 /** Comme un champ, mais sur plusieurs lignes : un rectangle, pas une pilule. */
-const ZONE_DE_TEXTE =
+export const ZONE_DE_TEXTE =
   "min-h-24 w-full min-w-0 resize-y rounded-[18px] border border-border bg-surface px-4 py-2.5 text-base leading-snug text-ink outline-none focus:border-brand-border";
 
 const DATE = new Intl.DateTimeFormat("fr-FR", {
@@ -81,7 +81,8 @@ const DATE = new Intl.DateTimeFormat("fr-FR", {
   timeZone: "UTC",
 });
 
-function dateLongue(jour: PlainDate): string {
+/** « 20 janvier 2027 ». */
+export function dateLongue(jour: PlainDate): string {
   return DATE.format(new Date(Date.UTC(jour.year, jour.month - 1, jour.day)));
 }
 

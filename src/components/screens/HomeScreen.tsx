@@ -56,6 +56,13 @@ export interface HomeActions {
     le: string,
     compteur: string,
   ) => Promise<string | null>;
+  /** Un contrôle technique passé, une fois la date et les défauts confirmés. */
+  readonly controler: (
+    echeanceId: string,
+    limite: string,
+    le: string,
+    note: string,
+  ) => Promise<string | null>;
   readonly veille?: FrostActions;
 }
 
@@ -134,6 +141,16 @@ export function HomeScreen({
           })
       : undefined;
   };
+  // Enregistré pour de bon, sans « Annuler ». La carte reste si le contrôle
+  // noté est plus ancien que le dernier : l'accueil relu en décide.
+  const controler = (deadline: DeadlineView) => {
+    const c = deadline.controle;
+
+    return c && actions
+      ? (le: string, note: string) =>
+          actions.controler(deadline.id, c.limite, le, note)
+      : undefined;
+  };
   const toggle = (id: string) =>
     setOpen(ids =>
       ids.includes(id) ? ids.filter(other => other !== id) : [...ids, id],
@@ -171,6 +188,7 @@ export function HomeScreen({
               onDone={() => faire(deadline.id)}
               aujourdhui={isoDay(today)}
               onReplace={remplacer(deadline)}
+              onControl={controler(deadline)}
             />
           ))}
         </div>

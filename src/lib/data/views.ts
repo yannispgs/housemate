@@ -144,6 +144,11 @@ export interface EcheanceRow {
    * tableau.
    */
   readonly notifier: boolean | null;
+  /**
+   * Un contrôle technique dérivé (§ 5.2) : « Fait » demande la date du
+   * passage et les défauts (décision du 14/12/2026). Absent : non.
+   */
+  readonly controle?: boolean;
 }
 
 /** Les niveaux de la base et de l'écran, vers ceux du domaine, et retour. */
@@ -374,8 +379,17 @@ function deadlineView(s: Situee, today: PlainDate): DeadlineView {
       .map(c => ({ date: shortDate(c.faiteLe), text: "Fait" })),
     plants: null,
     ficheId: row.ficheId,
+    ...(row.controle && {
+      controle: {
+        dernier: iso(derniereFois(row)),
+        limite: toISO(occurrence.due),
+      },
+    }),
   };
 }
+
+/** AAAA-MM-JJ, ou `null`. */
+const iso = (jour: PlainDate | null) => (jour === null ? null : toISO(jour));
 
 export const ACTIONNABLE: ReadonlySet<OccurrenceState> = new Set([
   "due",
@@ -414,6 +428,45 @@ export function occurrenceACocher(
   return s === null || (s.occurrence.state === "dormante" && !enAvance)
     ? null
     : s.occurrence.due;
+}
+
+/**
+ * L'occurrence que « Fait » coche directement, aujourd'hui ; `null` s'il n'y
+ * en a pas. Jamais un contrôle technique, qui demande sa date : un écran
+ * resté sur l'ancienne version le cocherait aujourd'hui (14/12/2026).
+ */
+export function occurrenceAFaire(
+  row: EcheanceRow,
+  today: PlainDate,
+): PlainDate | null {
+  return row.controle ? null : occurrenceACocher(row, today);
+}
+
+/**
+ * Ce que « Fait » sur un contrôle technique coche (décision du 14/12/2026) :
+ * l'occurrence que l'écran montrait (`limite`), passée le `le`. Si elle a
+ * changé — notée entre-temps sur un autre écran —, rien : mieux vaut ne rien
+ * enregistrer que cocher la suivante, qui décalerait toute la série.
+ */
+export function controleACocher(
+  row: EcheanceRow | undefined,
+  limite: string,
+  le: PlainDate,
+  today: PlainDate,
+): { readonly occurrence: PlainDate } | { readonly erreur: string } {
+  if (compare(le, today) > 0) {
+    return { erreur: "La date ne peut pas être dans le futur." };
+  }
+
+  const occurrence = row?.controle && occurrenceACocher(row, today, true);
+
+  if (!occurrence || toISO(occurrence) !== limite) {
+    return {
+      erreur: "Ce contrôle a changé entre-temps : recharge la page.",
+    };
+  }
+
+  return { occurrence };
 }
 
 /** La date réelle de la dernière fois qu'elle a été faite ; `null` : jamais. */

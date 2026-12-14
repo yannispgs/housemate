@@ -19,6 +19,7 @@ import {
   plantsProgress,
   TONE_INK,
 } from "@/lib/ui/deadline";
+import { ConfirmerControle } from "./ConfirmerControle";
 import { ConfirmerRemplacement } from "./ConfirmerRemplacement";
 import { FrostRangePanel } from "./FrostRangePanel";
 import {
@@ -364,6 +365,7 @@ export function DeadlineCard({
   onDone,
   aujourdhui = "",
   onReplace,
+  onControl,
 }: Readonly<{
   deadline: DeadlineView;
   open: boolean;
@@ -375,8 +377,13 @@ export function DeadlineCard({
   aujourdhui?: string;
   /** Un consommable : enregistre le remplacement confirmé. */
   onReplace?: (le: string, compteur: string) => Promise<string | null>;
+  /** Un contrôle technique : enregistre le passage confirmé. */
+  onControl?: (le: string, note: string) => Promise<string | null>;
 }>) {
   const [confirmation, setConfirmation] = useState(false);
+  // Un consommable ou un contrôle technique confirment avant d'enregistrer.
+  const confirme =
+    (deadline.remplacement && onReplace) || (deadline.controle && onControl);
   const [plants, setPlants] = useState<PlantState>(() => ({
     doneOn: Object.fromEntries(
       (deadline.plants ?? []).map(plant => [plant.id, plant.doneOn]),
@@ -522,6 +529,24 @@ export function DeadlineCard({
             />
           )}
 
+          {confirmation && deadline.controle && onControl && (
+            <ConfirmerControle
+              dernier={deadline.controle.dernier}
+              limite={deadline.controle.limite}
+              aujourdhui={aujourdhui}
+              onConfirm={(le, note) =>
+                onControl(le, note).then(erreur => {
+                  if (erreur === null) {
+                    setConfirmation(false);
+                  }
+
+                  return erreur;
+                })
+              }
+              onClose={() => setConfirmation(false)}
+            />
+          )}
+
           <div
             className="flex flex-wrap items-center gap-[9px]"
             hidden={confirmation}
@@ -530,12 +555,9 @@ export function DeadlineCard({
             {deadline.verb && (
               <button
                 type="button"
-                // Un consommable demande d'abord la date et le compteur.
-                onClick={
-                  deadline.remplacement && onReplace
-                    ? () => setConfirmation(true)
-                    : onDone
-                }
+                // Un consommable demande d'abord la date et le compteur ; un
+                // contrôle technique, la date du passage et les défauts.
+                onClick={confirme ? () => setConfirmation(true) : onDone}
                 className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-brand-strong px-5 font-text text-[15px] leading-none font-semibold text-white hover:brightness-[1.08] active:brightness-[.92]"
               >
                 <CheckIcon size={17} />
