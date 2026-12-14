@@ -9,7 +9,7 @@
 import { useState } from "react";
 import { CHAMP, Champ, LISTE } from "@/components/forms/Champ";
 import { Panel } from "@/components/Screen";
-import { capitale, EnTete, Frise, MOIS, PiedEdition, plage } from "./commun";
+import { EnTete, Frise, MOIS, PiedEdition, plage } from "./commun";
 
 export const LIEUX = ["Extérieur", "Véranda", "Intérieur chauffé"] as const;
 
@@ -62,68 +62,6 @@ const conditionParDefaut = (lieu: Lieu) =>
     ? "Attendre la fin des gelées"
     : "Avant les premières gelées";
 
-/**
- * La frise en édition, tournée d'un quart : un mois par ligne, un lieu par
- * colonne. Une case touchée y met le mois ; chaque case fait 44 px au moins,
- * ce que douze colonnes sur la largeur d'un iPhone ne permettent pas.
- */
-function Grille({
-  mois,
-  changer,
-}: Readonly<{ mois: readonly Lieu[]; changer: (mois: Lieu[]) => void }>) {
-  return (
-    <table className="w-full table-fixed border-separate border-spacing-[3px]">
-      <thead>
-        <tr>
-          <td />
-          {LIEUX.map(l => (
-            <th
-              key={l}
-              scope="col"
-              className="pb-1 text-center text-[12px] leading-tight font-normal text-ink-secondary"
-            >
-              {l}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {MOIS.map((m, i) => (
-          <tr key={m}>
-            <th
-              scope="row"
-              className="w-[5.5rem] pr-1 text-left text-[13.5px] font-normal text-ink"
-            >
-              {capitale(m)}
-            </th>
-            {LIEUX.map(l => (
-              <td key={l} className="p-0">
-                <button
-                  type="button"
-                  aria-pressed={mois[i] === l}
-                  aria-label={`${capitale(m)} : ${l}`}
-                  onClick={() => changer(mois.map((x, k) => (k === i ? l : x)))}
-                  className="block h-11 w-full cursor-pointer rounded-[8px] border"
-                  style={{
-                    background:
-                      mois[i] === l
-                        ? "var(--period-observation)"
-                        : "var(--surface)",
-                    borderColor:
-                      mois[i] === l
-                        ? "var(--period-observation)"
-                        : "var(--border)",
-                  }}
-                />
-              </td>
-            ))}
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
 export function Emplacement({
   nom,
   initial,
@@ -153,17 +91,22 @@ export function Emplacement({
         edition={edition}
         editer={() => setEdition(true)}
       />
-      {!edition && (
-        <Frise
-          lignes={LIEUX}
-          actif={(l, m) => mois[m] === l}
-          couleur="var(--period-observation)"
-          resume={resume}
-        />
-      )}
+      <Frise
+        lignes={LIEUX}
+        actif={(l, m) => mois[m] === l}
+        couleur="var(--period-observation)"
+        resume={resume}
+        choisir={
+          edition
+            ? (l, m) => setMois(mois.map((x, k) => (k === m ? (l as Lieu) : x)))
+            : undefined
+        }
+      />
       {edition && (
         <>
-          <Grille mois={mois} changer={setMois} />
+          <span className="text-[13px] text-ink-secondary">
+            Touche une case pour y mettre ce mois.
+          </span>
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
             {liste.map(p => (
               <li key={p.du} className="text-[15px] text-ink">

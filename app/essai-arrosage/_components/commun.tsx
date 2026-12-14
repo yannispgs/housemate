@@ -73,32 +73,52 @@ export function Frise({
   actif,
   couleur,
   resume,
+  choisir,
 }: Readonly<{
   lignes: readonly string[];
   actif: (ligne: string, mois: number) => boolean;
   couleur: string;
   resume: string;
+  /** En édition : une case touchée met ce mois sur cette ligne. */
+  choisir?: (ligne: string, mois: number) => void;
 }>) {
   return (
     <div className="flex flex-col gap-1.5">
       <span className="sr-only">{resume}</span>
-      <div aria-hidden="true" className="flex flex-col gap-1.5">
+      <div
+        aria-hidden={choisir ? undefined : true}
+        className="flex flex-col gap-1.5"
+      >
         {lignes.map(ligne => (
           <div key={ligne} className="flex items-center gap-2">
             <span className="w-20 flex-none text-[12.5px] leading-tight text-ink-secondary">
               {ligne}
             </span>
             <span className="grid flex-1 grid-cols-12 gap-[2px]">
-              {MOIS.map((m, i) => (
-                <span
-                  key={m}
-                  className="h-5 rounded-[4px] border"
-                  style={{
-                    background: actif(ligne, i) ? couleur : "var(--surface)",
-                    borderColor: actif(ligne, i) ? couleur : "var(--border)",
-                  }}
-                />
-              ))}
+              {MOIS.map((m, i) => {
+                const style = {
+                  background: actif(ligne, i) ? couleur : "var(--surface)",
+                  borderColor: actif(ligne, i) ? couleur : "var(--border)",
+                };
+
+                return choisir ? (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-pressed={actif(ligne, i)}
+                    aria-label={`${capitale(m)} : ${ligne}`}
+                    onClick={() => choisir(ligne, i)}
+                    className="h-7 cursor-pointer rounded-[4px] border p-0"
+                    style={style}
+                  />
+                ) : (
+                  <span
+                    key={m}
+                    className="h-5 rounded-[4px] border"
+                    style={style}
+                  />
+                );
+              })}
             </span>
           </div>
         ))}
