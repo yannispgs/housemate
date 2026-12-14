@@ -138,7 +138,7 @@ export function Frise({
                     aria-pressed={actif(ligne, i)}
                     aria-label={`${capitale(m)} : ${ligne}`}
                     onClick={() => choisir(ligne, i)}
-                    className="h-7 cursor-pointer rounded-[4px] border p-0"
+                    className="h-5 cursor-pointer rounded-[4px] border p-0"
                     style={style}
                   />
                 ) : (
