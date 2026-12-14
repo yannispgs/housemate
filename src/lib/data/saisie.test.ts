@@ -6,6 +6,7 @@ import {
   categorieConnue,
   categoriesProposees,
   champsIntervention,
+  controleSaisie,
   dureeDeVie,
   echeanceSaisie,
   emplacementConnu,
@@ -919,6 +920,48 @@ describe("un entretien à suivre (§ 5.3, 12/12/2026)", () => {
     expect(
       ["vehicule", "equipement", "plante", "lieu", "animal"].map(avecEntretien),
     ).toEqual([true, true, false, false, false]);
+  });
+});
+
+describe("« Fait » sur un contrôle technique (14/12/2026)", () => {
+  const ID = "6f1c2c9e-5a5b-4e3e-9d3c-2b1f0a9e8d7c";
+
+  it("garde la date et les défauts ; des défauts vides sont absents", () => {
+    expect(
+      lire(controleSaisie, {
+        echeanceId: ID,
+        le: "2025-01-20",
+        note: "  Usure des pneus AV ",
+      }),
+    ).toEqual({
+      ok: true,
+      valeur: { echeanceId: ID, le: "2025-01-20", note: "Usure des pneus AV" },
+    });
+    expect(
+      lire(controleSaisie, { echeanceId: ID, le: "2025-01-20", note: "  " }),
+    ).toEqual({ ok: true, valeur: { echeanceId: ID, le: "2025-01-20" } });
+  });
+
+  it("refuse une date illisible, une échéance inconnue, des défauts trop longs", () => {
+    expect(
+      lire(controleSaisie, { echeanceId: ID, le: "20/01/2025", note: "" }),
+    ).toMatchObject({ ok: false, erreurs: { le: "Date invalide." } });
+    expect(
+      lire(controleSaisie, { echeanceId: "x", le: "2025-01-20", note: "" }),
+    ).toMatchObject({
+      ok: false,
+      erreurs: { echeanceId: "Échéance inconnue." },
+    });
+    expect(
+      lire(controleSaisie, {
+        echeanceId: ID,
+        le: "2025-01-20",
+        note: "a".repeat(2001),
+      }),
+    ).toMatchObject({
+      ok: false,
+      erreurs: { note: "2 000 caractères au plus." },
+    });
   });
 });
 

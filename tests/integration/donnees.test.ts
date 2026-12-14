@@ -1553,6 +1553,55 @@ describe("plan d'entretien (§ 5.3)", () => {
     });
   });
 
+  it("⚠️ « Fait » sur un contrôle technique : à sa date passée, avec ses défauts", async () => {
+    const ficheId = await commeMembre(sql(), moi.compte, async tx => {
+      const id = await creerFiche(tx, {
+        nature: "vehicule",
+        titre: "La Corsa",
+        categorie: null,
+        attributs: [
+          {
+            libelle: "1re immatriculation",
+            type: "date",
+            valeur: "2021-02-01",
+          },
+        ],
+      });
+      await deriver(tx, id);
+
+      return id;
+    });
+    const avant = await commeMembre(sql(), moi.compte, listerEcheances);
+    const ct = avant.find(e => e.ficheId === ficheId);
+
+    // Seule l'échéance dérivée de la 1re immatriculation en est un.
+    expect(ct?.controle).toBe(true);
+    expect(avant.filter(e => e.controle).map(e => e.id)).toContain(ct?.id);
+    expect(avant.filter(e => !e.controle && "controle" in e)).toEqual([]);
+
+    await commeMembre(sql(), moi.compte, tx =>
+      completer(
+        tx,
+        ct?.id as string,
+        fromISO("2025-02-01"),
+        fromISO("2025-01-20"),
+        "Usure des pneus AV",
+      ),
+    );
+    const [carnet, apres] = await commeMembre(sql(), moi.compte, tx =>
+      Promise.all([lireCarnet(tx, ficheId), listerEcheances(tx)]),
+    );
+    const suivi = apres.find(e => e.id === ct?.id);
+
+    expect(carnet.entrees).toMatchObject([
+      { le: "2025-01-20", note: "Usure des pneus AV" },
+    ]);
+    // Le suivant, 2 ans après le contrôle réel, et non après la saisie.
+    expect(
+      suivi && situer(suivi, fromISO("2026-12-14"))?.occurrence,
+    ).toMatchObject({ due: fromISO("2027-01-20") });
+  });
+
   it("une intervention sans compteur ni coût ne note aucun relevé", async () => {
     const ficheId = await voiture(moi);
 

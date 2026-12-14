@@ -121,6 +121,12 @@ export interface DeadlineView {
   readonly ficheId: string | null;
   /** Un consommable : « Fait » demande d'abord la date et le compteur. */
   readonly remplacement?: RemplacementView;
+  /**
+   * Un contrôle technique : « Fait » demande d'abord la date du passage et
+   * les défauts. `dernier` (AAAA-MM-JJ, ou `null`) : le précédent passage,
+   * pour annoncer le prochain avant d'enregistrer.
+   */
+  readonly controle?: { readonly dernier: string | null };
 }
 
 export const TONE_INK: Readonly<Record<StatusTone, string>> = {

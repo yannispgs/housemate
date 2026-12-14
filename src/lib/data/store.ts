@@ -157,6 +157,7 @@ interface EcheanceSql {
     push: boolean;
   }[];
   notifier: boolean | null;
+  controle: boolean;
 }
 
 export async function listerEcheances(tx: Tx): Promise<EcheanceRow[]> {
@@ -165,6 +166,8 @@ export async function listerEcheances(tx: Tx): Promise<EcheanceRow[]> {
   const rows = (await tx`
     select
       e.id::text, e.titre,
+      coalesce(e.recurrence->>'source' = ${LIBELLE_PREMIERE_IMMATRICULATION},
+        false) as controle,
       -- Liée à une fiche, l'échéance en tient sa catégorie (§ 5.4).
       case when e.fiche_id is null then e.categorie else f.categorie end
         as categorie,
@@ -253,19 +256,24 @@ export async function listerEcheances(tx: Tx): Promise<EcheanceRow[]> {
       ],
     })),
     notifier: row.notifier,
+    ...(row.controle && { controle: true }),
   }));
 }
 
-/** Coche une occurrence : « fait », le jour réel du geste. Rend son id. */
+/**
+ * Coche une occurrence : « fait », le jour réel du geste, et ce qu'on en a
+ * noté (les défauts d'un contrôle technique). Rend son id.
+ */
 export async function completer(
   tx: Tx,
   echeanceId: string,
   occurrence: PlainDate,
   faiteLe: PlainDate,
+  note: string | null = null,
 ): Promise<string> {
   const [row] = await tx`
-    insert into app.completions (echeance_id, occurrence, faite_le)
-    values (${echeanceId}, ${toISO(occurrence)}, ${toISO(faiteLe)})
+    insert into app.completions (echeance_id, occurrence, faite_le, note)
+    values (${echeanceId}, ${toISO(occurrence)}, ${toISO(faiteLe)}, ${note})
     returning id::text`;
 
   return row?.id as string;

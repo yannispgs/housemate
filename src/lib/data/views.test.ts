@@ -222,6 +222,37 @@ describe("homeDeadlines — l'accueil (§ 10.1)", () => {
     });
   });
 
+  it("⚠️ un contrôle technique demande sa date : la carte le sait", () => {
+    const recurrence = {
+      kind: "sinceCompletion" as const,
+      after: { count: 2, unit: "year" as const },
+      firstOn: d("2025-02-01"),
+    };
+    const vues = homeDeadlines(
+      [
+        echeance({ id: "jamais", controle: true, recurrence }),
+        echeance({
+          id: "passe",
+          controle: true,
+          recurrence,
+          completions: [
+            { occurrence: d("2025-02-01"), faiteLe: d("2025-01-20") },
+          ],
+          // Assez de préavis pour être à l'accueil.
+          preavisJours: 800,
+        }),
+        echeance({ id: "autre", recurrence }),
+      ],
+      TODAY,
+    );
+    const vue = (id: string) => vues.find(v => v.id === id);
+
+    expect(vue("jamais")).toMatchObject({ controle: { dernier: null } });
+    expect(vue("passe")).toMatchObject({ controle: { dernier: "2025-01-20" } });
+    expect(vue("autre")).toBeDefined();
+    expect(vue("autre")).not.toHaveProperty("controle");
+  });
+
   it("garde les trois derniers gestes, du plus récent au plus ancien", () => {
     const [view] = homeDeadlines(
       [

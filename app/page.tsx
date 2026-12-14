@@ -21,7 +21,7 @@ import { aujourdhuiAParis } from "@/lib/data/today";
 import { homeDeadlines, nextUpText } from "@/lib/data/views";
 import { toISO } from "@/lib/domain/plain-date";
 import { frostCard } from "@/lib/ui/frost";
-import { annuler, cocher } from "./_actions/echeances";
+import { annuler, cocher, controler } from "./_actions/echeances";
 import { remplacer } from "./_actions/entretien";
 import { chauffer, deplacer } from "./_actions/veille";
 
@@ -60,7 +60,13 @@ export default async function Page() {
       nextUp={nextUpText(rows, today)}
       aside={null}
       frost={card && { card, emplacements: emplacementsProposes(emplacements) }}
-      actions={{ cocher, annuler, remplacer, veille: { deplacer, chauffer } }}
+      actions={{
+        cocher,
+        annuler,
+        remplacer,
+        controler,
+        veille: { deplacer, chauffer },
+      }}
     />
   );
 }

@@ -144,6 +144,11 @@ export interface EcheanceRow {
    * tableau.
    */
   readonly notifier: boolean | null;
+  /**
+   * Un contrôle technique dérivé (§ 5.2) : « Fait » demande la date du
+   * passage et les défauts (décision du 14/12/2026). Absent : non.
+   */
+  readonly controle?: boolean;
 }
 
 /** Les niveaux de la base et de l'écran, vers ceux du domaine, et retour. */
@@ -374,8 +379,14 @@ function deadlineView(s: Situee, today: PlainDate): DeadlineView {
       .map(c => ({ date: shortDate(c.faiteLe), text: "Fait" })),
     plants: null,
     ficheId: row.ficheId,
+    ...(row.controle && {
+      controle: { dernier: iso(derniereFois(row)) },
+    }),
   };
 }
+
+/** AAAA-MM-JJ, ou `null`. */
+const iso = (jour: PlainDate | null) => (jour === null ? null : toISO(jour));
 
 export const ACTIONNABLE: ReadonlySet<OccurrenceState> = new Set([
   "due",
