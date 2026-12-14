@@ -25,8 +25,8 @@ const EXEMPLES: readonly Exemple[] = [
   {
     nom: "Le citronnier",
     arrosage: [
-      { id: 1, du: 4, au: 8, nombre: 3, unite: "jour", volume: "copieux" },
-      { id: 2, du: 9, au: 3, nombre: 3, unite: "semaine", volume: "leger" },
+      { du: 4, au: 8, nombre: 3, unite: "jour", volume: "copieux" },
+      { du: 9, au: 3, nombre: 3, unite: "semaine", volume: "leger" },
     ],
     mois: [
       ...fois(4, "Véranda"),
@@ -39,7 +39,7 @@ const EXEMPLES: readonly Exemple[] = [
   {
     nom: "L'olivier",
     arrosage: [
-      { id: 1, du: 5, au: 7, nombre: 2, unite: "semaine", volume: "copieux" },
+      { du: 5, au: 7, nombre: 2, unite: "semaine", volume: "copieux" },
     ],
     mois: fois(12, "Extérieur"),
     froid: "veranda",
@@ -48,8 +48,8 @@ const EXEMPLES: readonly Exemple[] = [
   {
     nom: "Le ficus",
     arrosage: [
-      { id: 1, du: 3, au: 8, nombre: 1, unite: "semaine", volume: "copieux" },
-      { id: 2, du: 9, au: 2, nombre: 2, unite: "semaine", volume: "leger" },
+      { du: 3, au: 8, nombre: 1, unite: "semaine", volume: "copieux" },
+      { du: 9, au: 2, nombre: 2, unite: "semaine", volume: "leger" },
     ],
     mois: fois(12, "Intérieur chauffé"),
     froid: "rester",

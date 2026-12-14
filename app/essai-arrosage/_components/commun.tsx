@@ -35,6 +35,36 @@ export function moisDe(p: Readonly<{ du: number; au: number }>): number[] {
   return mois;
 }
 
+/**
+ * Les plages de mois consécutifs de même valeur, passage d'année compris :
+ * `[V, V, null, …]` → janvier → février : V, puis mars → … : null.
+ */
+export function plages<T>(
+  mois: readonly T[],
+): { du: number; au: number; valeur: T }[] {
+  const debut = mois.findIndex((v, m) => v !== mois[(m + 11) % 12]);
+
+  if (debut === -1) {
+    return [{ du: 0, au: 11, valeur: mois[0] as T }];
+  }
+
+  const resultat: { du: number; au: number; valeur: T }[] = [];
+
+  for (let i = 0; i < 12; i++) {
+    const m = (debut + i) % 12;
+    const valeur = mois[m] as T;
+    const derniere = resultat.at(-1);
+
+    if (derniere?.valeur === valeur) {
+      derniere.au = m;
+    } else {
+      resultat.push({ du: m, au: m, valeur });
+    }
+  }
+
+  return resultat;
+}
+
 export const plage = (p: Readonly<{ du: number; au: number }>) =>
   p.du === p.au
     ? `En ${MOIS[p.du]}`

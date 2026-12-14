@@ -2,255 +2,109 @@
 
 /**
  * ⚠️ MAQUETTE — la section « Arrosage » d'une fiche plante (décisions des
- * 12 et 13/12/2026) : la frise seule, et le crayon pour l'édition. Des
- * périodes par plages de mois, chacune avec un intervalle et un volume ;
- * un rappel automatique à partir de 14 jours d'intervalle (option A).
+ * 12, 13 et 14/12/2026). Sur la fiche, la frise seule ; le crayon l'ouvre en
+ * édition : on touche les cases pour choisir les mois et le volume, et
+ * chaque période ainsi formée reçoit son intervalle. Un rappel automatique
+ * à partir de 14 jours d'intervalle (option A).
  */
 import { useState } from "react";
-import {
-  BOUTON,
-  BOUTON_SECONDAIRE,
-  Champ,
-  LISTE,
-  Ligne,
-  NOMBRE,
-} from "@/components/forms/Champ";
-import { PencilIcon, TrashIcon } from "@/components/icons";
+import { LISTE, NOMBRE } from "@/components/forms/Champ";
 import { Panel } from "@/components/Screen";
-import { EnTete, Frise, MOIS, moisDe, PiedEdition, plage } from "./commun";
+import { EnTete, Frise, PiedEdition, plage, plages } from "./commun";
 
 const SEUIL_RAPPEL_JOURS = 14;
-/** Un bouton-icône : 44 px de cible, comme le crayon des sections. */
-const ICONE =
-  "inline-flex size-11 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-ink-muted hover:bg-grid hover:text-ink";
 const VOLUMES = { copieux: "Copieux", leger: "Léger" } as const;
 
-type Volume = keyof typeof VOLUMES;
+export type Volume = keyof typeof VOLUMES;
 type Unite = "jour" | "semaine";
 
-export interface PeriodeArrosage {
-  readonly id: number;
-  readonly du: number;
-  readonly au: number;
+interface Intervalle {
   readonly nombre: number;
   readonly unite: Unite;
+}
+
+/** Une période de départ, pour les plantes d'exemple. */
+export interface PeriodeArrosage extends Intervalle {
+  readonly du: number;
+  readonly au: number;
   readonly volume: Volume;
 }
 
-const jours = (p: Readonly<{ nombre: number; unite: Unite }>) =>
-  p.unite === "semaine" ? p.nombre * 7 : p.nombre;
+/** Proposé à une nouvelle période, à corriger. */
+const PAR_DEFAUT: Record<Volume, Intervalle> = {
+  copieux: { nombre: 3, unite: "jour" },
+  leger: { nombre: 3, unite: "semaine" },
+};
 
-function rythme(p: Readonly<{ nombre: number; unite: Unite }>): string {
-  if (p.nombre === 1) {
-    return p.unite === "semaine" ? "Chaque semaine" : "Chaque jour";
+const jours = (i: Intervalle) =>
+  i.unite === "semaine" ? i.nombre * 7 : i.nombre;
+
+function rythme(i: Intervalle): string {
+  if (i.nombre === 1) {
+    return i.unite === "semaine" ? "chaque semaine" : "chaque jour";
   }
 
-  return p.unite === "semaine"
-    ? `Toutes les ${p.nombre} semaines`
-    : `Tous les ${p.nombre} jours`;
+  return i.unite === "semaine"
+    ? `toutes les ${i.nombre} semaines`
+    : `tous les ${i.nombre} jours`;
 }
 
-function messageRappel(
-  p: Readonly<{ du: number; au: number; nombre: number; unite: Unite }>,
-): string {
-  if (jours(p) < SEUIL_RAPPEL_JOURS) {
-    return "Pas de rappel : en dessous de 14 jours, on s'en souvient.";
-  }
+const cle = (p: Readonly<{ du: number; valeur: Volume | null }>) =>
+  `${p.valeur}-${p.du}`;
 
-  return `Un rappel « Arroser » ${rythme(p).toLowerCase()}, ${plage(p).toLowerCase()}.`;
-}
-
-function erreurDe(
-  autres: readonly PeriodeArrosage[],
-  du: number,
-  au: number,
-  n: number,
-): string | null {
-  const pris = moisDe({ du, au }).find(m =>
-    autres.some(p => moisDe(p).includes(m)),
-  );
-
-  if (pris !== undefined) {
-    return `${MOIS[pris]?.replace(/^./, c => c.toUpperCase())} est déjà dans une autre période.`;
-  }
-
-  if (!Number.isInteger(n) || n < 1) {
-    return "Un nombre entier, 1 au moins.";
-  }
-
-  return null;
-}
-
-function Formulaire({
-  periodes,
-  initiale,
-  fermer,
-  valider,
-}: Readonly<{
-  periodes: readonly PeriodeArrosage[];
-  initiale: PeriodeArrosage | null;
-  fermer: () => void;
-  valider: (p: Omit<PeriodeArrosage, "id">) => void;
-}>) {
-  const [du, setDu] = useState(initiale?.du ?? 4);
-  const [au, setAu] = useState(initiale?.au ?? 8);
-  const [nombre, setNombre] = useState(String(initiale?.nombre ?? 3));
-  const [unite, setUnite] = useState<Unite>(initiale?.unite ?? "jour");
-  const [volume, setVolume] = useState<Volume>(initiale?.volume ?? "copieux");
-  const n = Number(nombre);
-  const erreur = erreurDe(
-    periodes.filter(p => p.id !== initiale?.id),
-    du,
-    au,
-    n,
-  );
-
-  return (
-    <form
-      className="flex flex-col gap-4 rounded-[18px] border border-border p-4"
-      onSubmit={event => {
-        event.preventDefault();
-
-        if (erreur === null) {
-          valider({ du, au, nombre: n, unite, volume });
-        }
-      }}
-    >
-      <Ligne>
-        <Champ libelle="Du mois">
-          <select
-            value={du}
-            onChange={e => setDu(Number(e.target.value))}
-            className={LISTE}
-          >
-            {MOIS.map((m, i) => (
-              <option key={m} value={i}>
-                {m}
-              </option>
-            ))}
-          </select>
-        </Champ>
-        <Champ libelle="Au mois">
-          <select
-            value={au}
-            onChange={e => setAu(Number(e.target.value))}
-            className={LISTE}
-          >
-            {MOIS.map((m, i) => (
-              <option key={m} value={i}>
-                {m}
-              </option>
-            ))}
-          </select>
-        </Champ>
-      </Ligne>
-      <Champ libelle="Tous les">
-        <span className="flex gap-2.5">
-          <input
-            type="number"
-            inputMode="numeric"
-            min={1}
-            value={nombre}
-            onChange={e => setNombre(e.target.value)}
-            aria-label="Intervalle"
-            className={NOMBRE}
-          />
-          <select
-            value={unite}
-            onChange={e => setUnite(e.target.value as Unite)}
-            aria-label="Unité"
-            className={LISTE}
-          >
-            <option value="jour">jours</option>
-            <option value="semaine">semaines</option>
-          </select>
-        </span>
-      </Champ>
-      <fieldset className="m-0 flex min-w-0 flex-col border-0 p-0">
-        <legend className="mb-2.5 p-0 text-[11.5px] leading-none font-semibold uppercase tracking-[.11em] text-ink-muted">
-          Volume
-        </legend>
-        <span className="flex gap-1">
-          {(Object.keys(VOLUMES) as Volume[]).map(v => (
-            <button
-              key={v}
-              type="button"
-              aria-pressed={v === volume}
-              onClick={() => setVolume(v)}
-              className="min-h-11 flex-1 cursor-pointer rounded-full border text-[14px]"
-              style={{
-                background:
-                  v === volume ? "var(--brand-strong)" : "transparent",
-                borderColor:
-                  v === volume ? "var(--brand-strong)" : "var(--baseline)",
-                color: v === volume ? "white" : "var(--ink-secondary)",
-              }}
-            >
-              {VOLUMES[v]}
-            </button>
-          ))}
-        </span>
-      </fieldset>
-      {erreur === null ? (
-        <span className="text-[13.5px] text-ink">
-          {messageRappel({ du, au, nombre: n, unite })}
-        </span>
-      ) : (
-        <span role="alert" className="text-[13px] text-ink-critical">
-          {erreur}
-        </span>
-      )}
-      <div className="grid grid-cols-2 gap-2.5">
-        <button type="button" onClick={fermer} className={BOUTON_SECONDAIRE}>
-          Annuler
-        </button>
-        <button type="submit" className={BOUTON} disabled={erreur !== null}>
-          {initiale ? "Valider" : "Ajouter"}
-        </button>
-      </div>
-    </form>
-  );
-}
-
+/** Une période et son intervalle, modifiable sur place. */
 function LignePeriode({
-  periode,
-  modifier,
-  retirer,
+  du,
+  au,
+  volume,
+  intervalle,
+  changer,
 }: Readonly<{
-  periode: PeriodeArrosage;
-  modifier: () => void;
-  retirer: () => void;
+  du: number;
+  au: number;
+  volume: Volume;
+  intervalle: Intervalle;
+  changer: (i: Intervalle) => void;
 }>) {
+  const titre = `${plage({ du, au })} · ${VOLUMES[volume].toLowerCase()}`;
+  const valide = Number.isInteger(intervalle.nombre) && intervalle.nombre >= 1;
+
   return (
-    <li className="flex items-start justify-between gap-3">
-      <span className="flex flex-col gap-0.5">
-        <span className="text-[15px] text-ink">{plage(periode)}</span>
-        <span className="text-[13.5px] text-ink-secondary">
-          {rythme(periode)} · {VOLUMES[periode.volume].toLowerCase()}
+    <li className="flex flex-col gap-2">
+      <span className="text-[15px] text-ink">{titre}</span>
+      <span className="flex items-center gap-2.5">
+        <span className="flex-none text-[13.5px] text-ink-secondary">
+          Tous les
         </span>
-        <span className="text-[12.5px] text-ink-muted">
-          {jours(periode) >= SEUIL_RAPPEL_JOURS
-            ? "Rappel à chaque fois"
-            : "Sans rappel (moins de 14 jours)"}
-        </span>
+        <input
+          type="number"
+          inputMode="numeric"
+          min={1}
+          value={Number.isNaN(intervalle.nombre) ? "" : intervalle.nombre}
+          onChange={e =>
+            changer({ ...intervalle, nombre: Number(e.target.value) })
+          }
+          aria-label={`Intervalle, ${titre}`}
+          className={NOMBRE}
+        />
+        <select
+          value={intervalle.unite}
+          onChange={e =>
+            changer({ ...intervalle, unite: e.target.value as Unite })
+          }
+          aria-label={`Unité, ${titre}`}
+          className={LISTE}
+        >
+          <option value="jour">jours</option>
+          <option value="semaine">semaines</option>
+        </select>
       </span>
-      <span className="-my-2 flex flex-none">
-        <button
-          type="button"
-          aria-label={`Modifier la période ${plage(periode).toLowerCase()}`}
-          onClick={modifier}
-          className={ICONE}
-        >
-          <PencilIcon size={17} />
-        </button>
-        <button
-          type="button"
-          aria-label={`Retirer la période ${plage(periode).toLowerCase()}`}
-          onClick={retirer}
-          className={ICONE}
-        >
-          <TrashIcon size={17} />
-        </button>
+      <span className="text-[12.5px] text-ink-muted">
+        {!valide && "Un nombre entier, 1 au moins."}
+        {valide &&
+          (jours(intervalle) >= SEUIL_RAPPEL_JOURS
+            ? `Rappel « Arroser » ${rythme(intervalle)}.`
+            : "Sans rappel : en dessous de 14 jours, on s'en souvient.")}
       </span>
     </li>
   );
@@ -259,11 +113,32 @@ function LignePeriode({
 export function Arrosage({
   initiales,
 }: Readonly<{ initiales: readonly PeriodeArrosage[] }>) {
-  const [periodes, setPeriodes] = useState(initiales);
+  const [mois, setMois] = useState<readonly (Volume | null)[]>(() =>
+    Array.from(
+      { length: 12 },
+      (_, m) =>
+        initiales.find(
+          p =>
+            (p.du <= p.au && m >= p.du && m <= p.au) ||
+            (p.du > p.au && (m >= p.du || m <= p.au)),
+        )?.volume ?? null,
+    ),
+  );
+  const [intervalles, setIntervalles] = useState<Record<string, Intervalle>>(
+    () =>
+      Object.fromEntries(
+        initiales.map(p => [
+          cle({ du: p.du, valeur: p.volume }),
+          { nombre: p.nombre, unite: p.unite },
+        ]),
+      ),
+  );
   const [edition, setEdition] = useState(false);
-  // `null` : aucun formulaire ; 0 : une nouvelle période ; sinon celle-là.
-  const [forme, setForme] = useState<number | null>(null);
-  const triees = [...periodes].sort((a, b) => a.du - b.du);
+  const periodes = plages(mois).filter(
+    (p): p is { du: number; au: number; valeur: Volume } => p.valeur !== null,
+  );
+  const intervalle = (p: { du: number; valeur: Volume }) =>
+    intervalles[cle(p)] ?? PAR_DEFAUT[p.valeur];
 
   return (
     <Panel className="gap-4 p-[18px]">
@@ -272,84 +147,60 @@ export function Arrosage({
         edition={edition}
         editer={() => setEdition(true)}
       />
-      {periodes.length === 0 ? (
+      {periodes.length === 0 && !edition ? (
         <span className="text-[13.5px] text-ink-secondary">
           Aucune période d'arrosage.
         </span>
       ) : (
         <Frise
           lignes={Object.values(VOLUMES)}
-          actif={(ligne, m) =>
-            periodes.some(
-              p => VOLUMES[p.volume] === ligne && moisDe(p).includes(m),
-            )
-          }
+          actif={(ligne, m) => {
+            const v = mois[m];
+
+            return v != null && VOLUMES[v] === ligne;
+          }}
           couleur="var(--period-action)"
-          resume={triees
+          resume={periodes
             .map(
               p =>
-                `${plage(p)} : ${rythme(p).toLowerCase()}, ${VOLUMES[p.volume].toLowerCase()}`,
+                `${plage(p)} : ${rythme(intervalle(p))}, ${VOLUMES[p.valeur].toLowerCase()}`,
             )
             .join(". ")}
+          choisir={
+            edition
+              ? (ligne, m) => {
+                  const v = (Object.keys(VOLUMES) as Volume[]).find(
+                    k => VOLUMES[k] === ligne,
+                  ) as Volume;
+
+                  // Toucher une case verte retire le mois.
+                  setMois(
+                    mois.map((x, k) => (k === m ? (x === v ? null : v) : x)),
+                  );
+                }
+              : undefined
+          }
         />
       )}
       {edition && (
         <>
-          <ul className="m-0 flex list-none flex-col gap-3 p-0">
-            {triees.map(p =>
-              forme === p.id ? (
-                <li key={p.id}>
-                  <Formulaire
-                    periodes={periodes}
-                    initiale={p}
-                    fermer={() => setForme(null)}
-                    valider={v => {
-                      setPeriodes(
-                        periodes.map(x =>
-                          x.id === p.id ? { ...v, id: p.id } : x,
-                        ),
-                      );
-                      setForme(null);
-                    }}
-                  />
-                </li>
-              ) : (
-                <LignePeriode
-                  key={p.id}
-                  periode={p}
-                  modifier={() => setForme(p.id)}
-                  retirer={() =>
-                    setPeriodes(periodes.filter(x => x.id !== p.id))
-                  }
-                />
-              ),
-            )}
+          <span className="text-[13px] text-ink-secondary">
+            Touche une case pour arroser ce mois-là ; touche-la de nouveau pour
+            l'enlever.
+          </span>
+          <ul className="m-0 flex list-none flex-col gap-4 p-0">
+            {periodes.map(p => (
+              <LignePeriode
+                key={cle(p)}
+                du={p.du}
+                au={p.au}
+                volume={p.valeur}
+                intervalle={intervalle(p)}
+                changer={i => setIntervalles({ ...intervalles, [cle(p)]: i })}
+              />
+            ))}
           </ul>
-          {forme === 0 ? (
-            <Formulaire
-              periodes={periodes}
-              initiale={null}
-              fermer={() => setForme(null)}
-              valider={v => {
-                setPeriodes([...periodes, { ...v, id: Date.now() }]);
-                setForme(null);
-              }}
-            />
-          ) : (
-            <button
-              type="button"
-              onClick={() => setForme(0)}
-              className={BOUTON_SECONDAIRE}
-            >
-              Ajouter une période
-            </button>
-          )}
-          <PiedEdition
-            fermer={() => {
-              setForme(null);
-              setEdition(false);
-            }}
-          />
+          <PiedEdition fermer={() => setEdition(false)} />
         </>
       )}
     </Panel>

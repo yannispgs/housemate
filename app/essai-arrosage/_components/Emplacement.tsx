@@ -9,7 +9,7 @@
 import { useState } from "react";
 import { CHAMP, Champ, LISTE } from "@/components/forms/Champ";
 import { Panel } from "@/components/Screen";
-import { EnTete, Frise, MOIS, PiedEdition, plage } from "./commun";
+import { EnTete, Frise, MOIS, PiedEdition, plage, plages } from "./commun";
 
 export const LIEUX = ["Extérieur", "Véranda", "Intérieur chauffé"] as const;
 
@@ -22,36 +22,9 @@ const FROID: Record<Froid, string> = {
   interieur: "Rentrer à l'intérieur chauffé",
 };
 
-interface Plage {
-  du: number;
-  au: number;
-  lieu: Lieu;
-}
-
-/** Les plages consécutives d'un même lieu, passage d'année compris. */
-function plages(mois: readonly Lieu[]): Plage[] {
-  const debut = mois.findIndex((l, m) => l !== mois[(m + 11) % 12]);
-
-  if (debut === -1) {
-    return [{ du: 0, au: 11, lieu: mois[0] as Lieu }];
-  }
-
-  const resultat: Plage[] = [];
-
-  for (let i = 0; i < 12; i++) {
-    const m = (debut + i) % 12;
-    const lieu = mois[m] as Lieu;
-    const derniere = resultat.at(-1);
-
-    if (derniere?.lieu === lieu) {
-      derniere.au = m;
-    } else {
-      resultat.push({ du: m, au: m, lieu });
-    }
-  }
-
-  return resultat;
-}
+/** Les plages consécutives d'un même lieu. */
+const plagesDeLieux = (mois: readonly Lieu[]) =>
+  plages(mois).map(p => ({ du: p.du, au: p.au, lieu: p.valeur }));
 
 const geste = (lieu: Lieu) =>
   lieu === "Extérieur" ? "Sortir" : `Rentrer en ${lieu.toLowerCase()}`;
@@ -77,7 +50,7 @@ export function Emplacement({
   const [froid, setFroid] = useState(froidInitial);
   const [conditions, setConditions] = useState<Record<string, string>>({});
   const [edition, setEdition] = useState(false);
-  const liste = plages(mois);
+  const liste = plagesDeLieux(mois);
   const changements = liste.length > 1 ? liste : [];
   const resume =
     liste.length === 1
