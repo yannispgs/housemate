@@ -247,8 +247,12 @@ describe("homeDeadlines — l'accueil (§ 10.1)", () => {
     );
     const vue = (id: string) => vues.find(v => v.id === id);
 
-    expect(vue("jamais")).toMatchObject({ controle: { dernier: null } });
-    expect(vue("passe")).toMatchObject({ controle: { dernier: "2025-01-20" } });
+    expect(vue("jamais")).toMatchObject({
+      controle: { dernier: null, limite: "2025-02-01" },
+    });
+    expect(vue("passe")).toMatchObject({
+      controle: { dernier: "2025-01-20", limite: "2027-01-20" },
+    });
     expect(vue("autre")).toBeDefined();
     expect(vue("autre")).not.toHaveProperty("controle");
   });

@@ -532,6 +532,7 @@ export function DeadlineCard({
           {confirmation && deadline.controle && onControl && (
             <ConfirmerControle
               dernier={deadline.controle.dernier}
+              limite={deadline.controle.limite}
               aujourdhui={aujourdhui}
               onConfirm={onControl}
               onClose={() => setConfirmation(false)}

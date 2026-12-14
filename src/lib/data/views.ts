@@ -380,7 +380,10 @@ function deadlineView(s: Situee, today: PlainDate): DeadlineView {
     plants: null,
     ficheId: row.ficheId,
     ...(row.controle && {
-      controle: { dernier: iso(derniereFois(row)) },
+      controle: {
+        dernier: iso(derniereFois(row)),
+        limite: toISO(occurrence.due),
+      },
     }),
   };
 }

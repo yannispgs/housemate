@@ -5,9 +5,11 @@
  * d'enregistrer, la date du passage — aujourd'hui, modifiable, souvent
  * antérieure — et les défauts relevés. Le prochain contrôle s'annonce avant
  * l'envoi (SPEC § 3.3). Pas d'« Annuler » après coup : cette étape évite
- * l'erreur de doigt, comme pour un consommable.
+ * l'erreur de doigt, comme pour un consommable. Une date loin de la limite
+ * du contrôle coché fait avertir, sans bloquer (décision du 14/12/2026).
  */
 import { useState } from "react";
+import { controleEloigne } from "@/lib/data/controle";
 import { prochainControle } from "@/lib/data/infos";
 import { fromISO } from "@/lib/domain/plain-date";
 import { BOUTON, BOUTON_SECONDAIRE, CHAMP, Champ } from "./forms/Champ";
@@ -15,12 +17,15 @@ import { dateLongue, ZONE_DE_TEXTE } from "./NoterIntervention";
 
 export function ConfirmerControle({
   dernier,
+  limite,
   aujourdhui,
   onConfirm,
   onClose,
 }: Readonly<{
   /** AAAA-MM-JJ du précédent passage, ou `null`. */
   dernier: string | null;
+  /** AAAA-MM-JJ : la date limite du contrôle qu'on coche. */
+  limite: string;
   /** AAAA-MM-JJ. */
   aujourdhui: string;
   onConfirm: (le: string, note: string) => Promise<string | null>;
@@ -52,6 +57,12 @@ export function ConfirmerControle({
           required
         />
       </Champ>
+      {le !== "" && controleEloigne(fromISO(le), limite) && (
+        <span role="status" className="text-[13.5px] font-semibold text-ink">
+          ⚠️ Ce contrôle était à faire avant le {dateLongue(fromISO(limite))} :
+          cette date en est à plus de six mois. Vérifie-la, l'année surtout.
+        </span>
+      )}
       {le !== "" && (
         <span className="text-[13.5px] text-ink">
           Prochain contrôle technique :{" "}
