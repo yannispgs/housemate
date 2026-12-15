@@ -460,3 +460,7 @@ server's.
 - _2026-12-15_ — `CONVENTIONS.md` keeps the rules alone; the reasons and
   this log move here, out of Claude's context (owner, to save tokens).
   Captures before a merge only when the owner asked to see the change.
+- _2026-12-15_ — Comments are written in **English** (owner), even though
+  identifiers are French. Existing French comments are not rewritten in bulk.
+  Review: one pass; if it leads to fixes, a second pass limited to the
+  surface those fixes touched.
