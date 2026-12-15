@@ -110,3 +110,32 @@ describe("consequencesDuReclassement", () => {
     ]);
   });
 });
+
+describe("l'arrosage d'une plante qui change de type (13/12/2026)", () => {
+  const citronnier: Attribut[] = [
+    {
+      libelle: "Arrosage",
+      type: "arrosage",
+      valeur: [
+        { du: 5, au: 10, volume: "copieux", every: { count: 3, unit: "week" } },
+      ],
+    },
+  ];
+
+  it("annonce le rappel d'arrosage arrêté, et l'arrosage gardé en lecture seule", () => {
+    expect(
+      consequencesDuReclassement(
+        "plante",
+        "equipement",
+        "Citronnier",
+        citronnier,
+        ["Arroser — Citronnier (copieux)"],
+      ),
+    ).toEqual([
+      "La veille gel ne la surveille plus, et la section Plantation disparaît.",
+      "« Arroser — Citronnier (copieux) » s'arrête.",
+      "Ses infos (Arrosage) restent visibles, en lecture seule.",
+      "Rien n'est effacé : tout revient si elle redevient « Plante ».",
+    ]);
+  });
+});

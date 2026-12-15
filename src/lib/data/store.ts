@@ -1,12 +1,12 @@
 /**
- * Ce que l'app lit et écrit en base AU NOM de la personne connectée.
+ * What the app reads and writes in the database ON BEHALF of the signed-in person.
  *
- * ⚠️ Une seule porte : `commeMembre`. Elle pose l'identité pour la seule
- * transaction (jamais pour la session, qui fuirait derrière le pooler), la lit
- * une première fois en propriétaire, PUIS prend le rôle `authenticated` : la
- * RLS s'applique à tout ce qui suit (ordre imposé par pg_session_jwt, voir la
- * migration 0003). Aucune requête de ce module ne s'exécute hors de cette
- * porte.
+ * ⚠️ A single door: `commeMembre`. It sets the identity for the transaction
+ * only (never for the session, which would leak behind the pooler), reads it
+ * a first time as owner, THEN takes the `authenticated` role: RLS
+ * applies to everything that follows (order imposed by pg_session_jwt, see
+ * migration 0003). No query of this module runs outside this
+ * door.
  */
 import type postgres from "postgres";
 import {
@@ -25,6 +25,7 @@ import {
   LIBELLE_PREMIERE_IMMATRICULATION,
 } from "@/lib/data/infos";
 import {
+  avecArrosage,
   avecAttribut,
   avecPlantation,
   LIBELLE_EMPLACEMENT,
@@ -46,6 +47,7 @@ import type {
   FicheRow,
   Nature,
 } from "@/lib/data/views";
+import type { PeriodeArrosage } from "@/lib/domain/arrosage";
 import {
   type Consommable,
   PART_DU_PREAVIS,
@@ -75,7 +77,7 @@ export async function commeMembre<T>(
   })) as T;
 }
 
-/** Le nom du foyer de la personne connectée, ou `null` sans foyer. */
+/** The signed-in person's household name, or `null` without a household. */
 export async function lireFoyer(tx: Tx): Promise<string | null> {
   const [row] = await tx`select nom from app.foyers`;
 
@@ -83,8 +85,8 @@ export async function lireFoyer(tx: Tx): Promise<string | null> {
 }
 
 /**
- * Les catégories déjà employées par le foyer : celles des fiches et des
- * échéances seules (une échéance liée tient la sienne de sa fiche, § 5.4).
+ * The categories already used by the household: those of fiches and
+ * échéances only (a linked échéance takes its own from its fiche, § 5.4).
  */
 export async function listerCategories(tx: Tx): Promise<string[]> {
   const rows = await tx<{ categorie: string }[]>`
@@ -96,7 +98,7 @@ export async function listerCategories(tx: Tx): Promise<string[]> {
   return rows.map(r => r.categorie);
 }
 
-/** Les marques déjà saisies par le foyer : l'attribut « Marque » de ses fiches. */
+/** The brands already entered by the household: the « Marque » attribute of its fiches. */
 export async function listerMarques(tx: Tx): Promise<string[]> {
   const rows = await tx<{ marque: string }[]>`
     select distinct attribut->>'valeur' as marque
@@ -106,7 +108,7 @@ export async function listerMarques(tx: Tx): Promise<string[]> {
   return rows.map(r => r.marque);
 }
 
-/** Les emplacements déjà donnés aux plantes du foyer (§ 12.4). */
+/** The locations already given to the household's plants (§ 12.4). */
 export async function listerEmplacements(tx: Tx): Promise<string[]> {
   const rows = await tx<{ emplacement: string }[]>`
     select distinct attribut->>'valeur' as emplacement
@@ -126,7 +128,7 @@ export async function listerFiches(tx: Tx): Promise<FicheRow[]> {
     order by titre`) as unknown as FicheRow[];
 }
 
-/** Les fiches archivées : hors de la vue courante, encore consultables (§ 4.5). */
+/** Archived fiches: out of the current view, still viewable (§ 4.5). */
 export async function listerFichesArchivees(tx: Tx): Promise<FicheRow[]> {
   return (await tx`
     select id::text, nature, titre, categorie, attributs
@@ -161,8 +163,8 @@ interface EcheanceSql {
 }
 
 export async function listerEcheances(tx: Tx): Promise<EcheanceRow[]> {
-  // Une complétion annulée, ou corrigée par une version plus récente, ne
-  // compte pas : seule la dernière version de chaque geste vaut (§ 3.3).
+  // A completion cancelled, or corrected by a more recent version, does not
+  // count: only the last version of each gesture counts (§ 3.3).
   const rows = (await tx`
     select
       e.id::text, e.titre,
@@ -261,8 +263,8 @@ export async function listerEcheances(tx: Tx): Promise<EcheanceRow[]> {
 }
 
 /**
- * Coche une occurrence : « fait », le jour réel du geste, et ce qu'on en a
- * noté (les défauts d'un contrôle technique). Rend son id.
+ * Tick an occurrence: « done », the real day of the gesture, and what was
+ * noted about it (a technical inspection's defects). Returns its id.
  */
 export async function completer(
   tx: Tx,
@@ -280,8 +282,8 @@ export async function completer(
 }
 
 /**
- * Annule une complétion. Le journal ne s'efface jamais (§ 3.3) : l'annulation
- * est une nouvelle ligne, qui corrige la précédente en la déclarant annulée.
+ * Cancel a completion. The log is never erased (§ 3.3): the cancellation
+ * is a new row, which corrects the previous one by declaring it cancelled.
  */
 export async function annulerCompletions(
   tx: Tx,
@@ -327,7 +329,7 @@ export async function creerEcheance(
     returning id::text`;
   const id = row?.id as string;
 
-  // « N après la dernière fois » : la dernière fois connue est un geste fait.
+  // « N after the last time »: the last known time is a gesture done.
   if (echeance.derniereFois !== null) {
     const jour = fromISO(echeance.derniereFois);
     await completer(tx, id, jour, jour);
@@ -343,7 +345,7 @@ export async function creerEcheance(
   return id;
 }
 
-/** Ajoute un rappel à la main sur une échéance (§ 6). */
+/** Add a manual reminder to an échéance (§ 6). */
 export async function ajouterRappel(
   tx: Tx,
   echeanceId: string,
@@ -356,8 +358,8 @@ export async function ajouterRappel(
 }
 
 /**
- * Mon exception push sur une échéance (§ 6) : la faire notifier quel que
- * soit le tableau (`true`), la taire (`false`), ou revenir au tableau
+ * My push exception on an échéance (§ 6): make it notify whatever
+ * the table says (`true`), silence it (`false`), or go back to the table
  * (`null`).
  */
 export async function definirExceptionPush(
@@ -374,7 +376,7 @@ export async function definirExceptionPush(
           do update set notifier = excluded.notifier`);
 }
 
-/** La fiche de l'objet et sa fin de garantie, ensemble ou pas du tout. */
+/** The object's fiche and its end of warranty, together or not at all. */
 export async function creerGarantie(
   tx: Tx,
   garantie: {
@@ -418,7 +420,7 @@ export async function ajouterPieceJointe(
   return row?.id as string;
 }
 
-/** Le volume des pièces jointes du foyer, en octets, fiches privées comprises. */
+/** The household's attachments volume, in bytes, private fiches included. */
 export async function volumePiecesJointes(tx: Tx): Promise<number> {
   const [row] = await tx`select app.volume_pieces_jointes()::text as volume`;
 
@@ -426,7 +428,7 @@ export async function volumePiecesJointes(tx: Tx): Promise<number> {
 }
 
 /* ------------------------------------------------------------------------ */
-/* Une fiche, en détail                                                     */
+/* A fiche, in detail                                                       */
 /* ------------------------------------------------------------------------ */
 
 export interface FicheDetail {
@@ -435,11 +437,11 @@ export interface FicheDetail {
   readonly titre: string;
   readonly categorie: string | null;
   readonly attributs: readonly Attribut[];
-  /** Instant ISO de l'archivage, ou `null` pour une fiche active. */
+  /** ISO instant of the archiving, or `null` for an active fiche. */
   readonly archiveeLe: string | null;
   /**
-   * Rien ne s'y rattache, pas même une donnée qui m'est masquée (migration
-   * 0020) : elle se supprime ; sinon, elle s'archive.
+   * Nothing hangs from it, not even a datum hidden from me (migration
+   * 0020): it can be deleted; otherwise, it is archived.
    */
   readonly vide: boolean;
   readonly echeances: readonly {
@@ -456,8 +458,8 @@ export interface FicheDetail {
 }
 
 /**
- * Renommer une fiche visible (§ 4.2). Rend `false` si elle n'existe pas ou
- * n'est pas visible : rien n'est modifié.
+ * Rename a visible fiche (§ 4.2). Returns `false` if it does not exist or
+ * is not visible: nothing is changed.
  */
 export async function renommerFiche(
   tx: Tx,
@@ -471,9 +473,9 @@ export async function renommerFiche(
 }
 
 /**
- * Changer le type et la catégorie d'une fiche (décision du 09/12/2026). Rend
- * `false` si elle est introuvable ou archivée. Ses échéances dérivées suivent : à
- * appeler `deriver` ensuite.
+ * Change a fiche's type and category (decision of 09/12/2026). Returns
+ * `false` if it is not found or archived. Its derived échéances follow: call
+ * `deriver` afterwards.
  */
 export async function reclasserFiche(
   tx: Tx,
@@ -489,9 +491,9 @@ export async function reclasserFiche(
 }
 
 /**
- * Archiver une fiche visible (§ 4.5) : elle quitte la vue courante et ses
- * échéances s'arrêtent. Rend `false` si elle est introuvable ou déjà
- * archivée.
+ * Archive a visible fiche (§ 4.5): it leaves the current view and its
+ * échéances stop. Returns `false` if it is not found or already
+ * archived.
  */
 export async function archiverFiche(tx: Tx, id: string): Promise<boolean> {
   const rows = await tx`
@@ -503,8 +505,8 @@ export async function archiverFiche(tx: Tx, id: string): Promise<boolean> {
 }
 
 /**
- * Restaurer une fiche archivée : elle revient, ses échéances reprennent.
- * Rend `false` si elle est introuvable ou n'est pas archivée.
+ * Restore an archived fiche: it comes back, its échéances resume.
+ * Returns `false` if it is not found or not archived.
  */
 export async function restaurerFiche(tx: Tx, id: string): Promise<boolean> {
   const rows = await tx`
@@ -515,14 +517,14 @@ export async function restaurerFiche(tx: Tx, id: string): Promise<boolean> {
   return rows.length === 1;
 }
 
-/** Ce qu'est devenue une fiche qu'on a voulu supprimer. */
+/** What became of a fiche we tried to delete. */
 export type Suppression = "supprimee" | "introuvable" | "a-des-donnees";
 
 /**
- * Supprimer une fiche vide (décision du foyer, 07/12/2026). Une donnée qui
- * s'y rattache, même invisible pour moi, fait refuser la base (clé
- * étrangère, migration 0020) : la fiche survit, et la transaction aussi
- * grâce au point de sauvegarde.
+ * Delete an empty fiche (household decision, 07/12/2026). A datum that
+ * hangs from it, even one invisible to me, makes the database refuse (foreign
+ * key, migration 0020): the fiche survives, and so does the transaction
+ * thanks to the savepoint.
  */
 export async function supprimerFiche(tx: Tx, id: string): Promise<Suppression> {
   try {
@@ -532,7 +534,7 @@ export async function supprimerFiche(tx: Tx, id: string): Promise<Suppression> {
 
     return rows.length === 1 ? "supprimee" : "introuvable";
   } catch (error_) {
-    /* c8 ignore start -- défensif : seule la clé étrangère refuse ici. */
+    /* c8 ignore start -- defensive: only the foreign key refuses here. */
     if ((error_ as { code?: string }).code !== "23503") {
       throw error_;
     }
@@ -543,9 +545,9 @@ export async function supprimerFiche(tx: Tx, id: string): Promise<Suppression> {
 }
 
 /**
- * En pot ou en terre, l'emplacement et les seuils de gel d'une plante visible
- * (§ 12.2, § 12.4) : remplacés à leur place ou retirés s'ils sont vides. Rend
- * `false` si la fiche n'est pas une plante visible.
+ * Potted or in the ground, the location and the frost thresholds of a visible plant
+ * (§ 12.2, § 12.4): replaced in place or removed if empty. Returns
+ * `false` if the fiche is not a visible plant.
  */
 export async function modifierPlante(
   tx: Tx,
@@ -571,9 +573,38 @@ export async function modifierPlante(
 }
 
 /**
- * « Déplacer » depuis la carte de gel (§ 12.8, décision du 26/10/2026) : le
- * seul emplacement change, jusqu'au prochain changement. Rend `false` si la
- * fiche n'est pas une plante visible.
+ * A visible plant's watering periods (decision of 13/12/2026). The « Arroser »
+ * reminders that follow are brought back in line by `deriver`.
+ * Returns `false` if the fiche is not a visible plant.
+ */
+export async function modifierArrosage(
+  tx: Tx,
+  id: string,
+  periodes: readonly PeriodeArrosage[],
+): Promise<boolean> {
+  const [fiche] = await tx<{ attributs: Attribut[] }[]>`
+    select attributs from app.fiches
+    where id = ${id} and nature = 'plante'
+    for update`;
+
+  if (fiche === undefined) {
+    return false;
+  }
+
+  const attributs = avecArrosage(fiche.attributs, periodes);
+  await tx`
+    update app.fiches
+    set attributs = ${tx.json(attributs as unknown as postgres.JSONValue)}
+    where id = ${id}`;
+  await deriver(tx, id);
+
+  return true;
+}
+
+/**
+ * « Move » from the frost card (§ 12.8, decision of 26/10/2026): only the
+ * location changes, until the next change. Returns `false` if the
+ * fiche is not a visible plant.
  */
 export async function deplacerPlante(
   tx: Tx,
@@ -602,7 +633,7 @@ export async function deplacerPlante(
   return true;
 }
 
-/** La nuit en cours (de 20 h au bilan du matin), plantes visibles seulement. */
+/** The night in progress (from 8 pm to the morning summary), visible plants only. */
 export async function lireVeilleGel(
   tx: Tx,
   instant: Date,
@@ -619,7 +650,7 @@ export async function lireVeilleGel(
   return rows;
 }
 
-/** « Chauffer » la véranda cette nuit, ou se raviser. */
+/** « Heat » the veranda tonight, or change one's mind. */
 export async function declarerNuitChauffee(
   tx: Tx,
   instant: Date,
@@ -628,13 +659,13 @@ export async function declarerNuitChauffee(
   const [row] = await tx<{ fait: boolean }[]>`
     select app.declarer_nuit_chauffee(${instant}, ${chauffee}) as fait`;
 
-  /* c8 ignore next -- repli inatteignable : un select rend toujours sa ligne. */
+  /* c8 ignore next -- unreachable fallback: a select always returns its row. */
   return row?.fait ?? false;
 }
 
 /**
- * Les marges mesurées de la veille gel, une par emplacement : celle en
- * vigueur, et la proposition en attente. Vide hors d'un foyer.
+ * The measured margins of the frost watch, one per location: the one in
+ * force, and the proposal pending. Empty outside a household.
  */
 export async function lireMargePrevision(tx: Tx): Promise<MarginRow[]> {
   const rows = await tx<
@@ -669,7 +700,7 @@ export async function lireMargePrevision(tx: Tx): Promise<MarginRow[]> {
   }));
 }
 
-/** « Appliquer » la marge proposée : `false` si elle n'est plus en attente. */
+/** « Apply » the proposed margin: `false` if it is no longer pending. */
 export async function appliquerMargePrevision(
   tx: Tx,
   proposition: string,
@@ -677,11 +708,11 @@ export async function appliquerMargePrevision(
   const [row] = await tx<{ fait: boolean }[]>`
     select app.appliquer_marge_prevision(${proposition}) as fait`;
 
-  /* c8 ignore next -- repli inatteignable : un select rend toujours sa ligne. */
+  /* c8 ignore next -- unreachable fallback: a select always returns its row. */
   return row?.fait ?? false;
 }
 
-/** La nature d'une fiche visible, ou `null`. */
+/** The nature of a visible fiche, or `null`. */
 export async function natureDeFiche(
   tx: Tx,
   id: string,
@@ -693,9 +724,9 @@ export async function natureDeFiche(
 }
 
 /**
- * Les infos de base d'une fiche visible (§ 4.1, décisions du 27/10/2026) :
- * celles de sa nature remplacées, les autres attributs gardés, puis ses
- * échéances dérivées remises d'accord. Rend `false` si la fiche n'est pas
+ * The basic infos of a visible fiche (§ 4.1, decisions of 27/10/2026):
+ * those of its nature replaced, the other attributes kept, then its
+ * derived échéances brought back in line. Returns `false` if the fiche is not
  * visible.
  */
 export async function modifierInfos(
@@ -721,27 +752,27 @@ export async function modifierInfos(
 }
 
 /**
- * Les échéances dérivées d'une fiche (§ 5.2), remises d'accord avec ses
- * attributs et son titre : déplacées si leur source a changé, créées si elle
- * vient d'être remplie (ou ramenées, si elles l'ont déjà été), archivées
- * si elle a été vidée. Leurs réglages propres
- * (préavis, importance) ne bougent pas.
+ * A fiche's derived échéances (§ 5.2), brought back in line with its
+ * attributes and its title: moved if their source changed, created if it
+ * has just been filled in (or brought back, if they already existed), archived
+ * if it was emptied. Their own settings
+ * (notice, importance) do not move.
  */
 export async function deriver(tx: Tx, ficheId: string): Promise<void> {
   const [fiche] = await tx<
     { nature: Nature; titre: string; attributs: Attribut[] }[]
   >`select nature, titre, attributs from app.fiches where id = ${ficheId}`;
 
-  /* c8 ignore next 3 -- appelée juste après avoir lu ou créé la fiche. */
+  /* c8 ignore next 3 -- called right after reading or creating the fiche. */
   if (fiche === undefined) {
     return;
   }
 
-  // Une fin de garantie créée avant le 27/10/2026 ne nomme pas sa source :
-  // c'est la date d'achat, et son titre la reconnaît. Les archivées en sont :
-  // une source remplie de nouveau, ou la fiche qui reprend son type
-  // (décision du 09/12/2026), ramène la dernière avec ses complétions et ses
-  // réglages, plutôt qu'une neuve. Seule cette fonction les archive.
+  // An end of warranty created before 27/10/2026 does not name its source:
+  // it is the purchase date, and its title recognises it. Archived ones are part of it:
+  // a source filled in again, or the fiche taking back its type
+  // (decision of 09/12/2026), brings back the last one with its completions and its
+  // settings, rather than a new one. Only this function archives them.
   const existantes = await tx<
     { id: string; source: string; archivee: boolean }[]
   >`
@@ -752,9 +783,9 @@ export async function deriver(tx: Tx, ficheId: string): Promise<void> {
       and (recurrence ? 'source' or (
         recurrence->>'kind' = 'derived' and titre like 'Fin de garantie — %'))
     order by archivee_le desc nulls first`;
-  // Un renouvellement saisi à la main (« Passeport à renouveler ») garde la
-  // main : sa date est souvent choisie avant l'expiration, on n'en ajoute pas
-  // un second. De même pour un contrôle technique déjà suivi à la main.
+  // A renewal entered by hand (« Passeport à renouveler ») keeps the
+  // lead: its date is often chosen before the expiry, so we do not add
+  // a second one. Likewise for a technical inspection already followed by hand.
   const manuels = await tx<{ source: string }[]>`
     select case when titre ilike '%contr_le technique%'
       then ${LIBELLE_PREMIERE_IMMATRICULATION}
@@ -804,12 +835,12 @@ export async function deriver(tx: Tx, ficheId: string): Promise<void> {
 }
 
 /* ------------------------------------------------------------------------ */
-/* Les anniversaires, par membre (§ 4.1, décisions des 27 et 28/10/2026)    */
+/* Birthdays, per member (§ 4.1, decisions of 27 and 28/10/2026)            */
 /* ------------------------------------------------------------------------ */
 
 /**
- * La date ou le nom d'une personne ont changé : les rappels de tous les
- * membres suivent, même ceux, privés, que la personne connectée ne voit pas.
+ * A person's date or name changed: the reminders of all
+ * members follow, even the private ones the signed-in person cannot see.
  */
 async function suivreAnniversaires(
   tx: Tx,
@@ -825,7 +856,7 @@ async function suivreAnniversaires(
       ${titreAnniversaire("cadeau", nom)}, ${titreAnniversaire("simple", nom)})`;
 }
 
-/** Les réglages de la personne connectée, ou ceux de départ. */
+/** The signed-in person's settings, or the starting ones. */
 export async function lireReglagesAnniversaires(
   tx: Tx,
 ): Promise<ReglagesAnniversaires> {
@@ -858,8 +889,8 @@ export async function lireReglagesAnniversaires(
 }
 
 /**
- * Enregistrer ses réglages. Ses rappels déjà créés suivent, sauf ceux réglés
- * à la main : leur préavis ou leur importance ne sont plus ceux d'avant.
+ * Save one's settings. The reminders already created follow, except those set
+ * by hand: their notice or importance are no longer those of before.
  */
 export async function reglerAnniversaires(
   tx: Tx,
@@ -894,7 +925,7 @@ export async function reglerAnniversaires(
   );
 }
 
-/** Le choix de la personne connectée pour une personne : un niveau ou rien. */
+/** The signed-in person's choice for a person: a level or nothing. */
 export async function lireAnniversaire(
   tx: Tx,
   ficheId: string,
@@ -908,9 +939,9 @@ export async function lireAnniversaire(
 export type ChoixAnniversaire = "fait" | "introuvable" | "sans-date";
 
 /**
- * Choisir son rappel pour une personne visible : son échéance, privée, est
- * créée, changée de niveau (titre, préavis et importance de ses réglages),
- * ou archivée pour « pas de rappel ».
+ * Choose one's reminder for a visible person: their échéance, private, is
+ * created, changed of level (title, notice and importance from their settings),
+ * or archived for « no reminder ».
  */
 export async function choisirAnniversaire(
   tx: Tx,
@@ -977,7 +1008,7 @@ export async function choisirAnniversaire(
   return "fait";
 }
 
-/** Une fiche visible de la personne connectée, ou `null`. */
+/** A fiche visible to the signed-in person, or `null`. */
 export async function lireFiche(
   tx: Tx,
   id: string,
@@ -1022,7 +1053,7 @@ export async function lireFiche(
   };
 }
 
-/** La clé de stockage d'une pièce jointe visible, ou `null`. */
+/** The storage key of a visible attachment, or `null`. */
 export async function lirePieceJointe(
   tx: Tx,
   id: string,
@@ -1036,20 +1067,20 @@ export async function lirePieceJointe(
 }
 
 /* ------------------------------------------------------------------------ */
-/* Plan d'entretien (§ 5.3)                                                 */
+/* Maintenance plan (§ 5.3)                                                 */
 /* ------------------------------------------------------------------------ */
 
 /**
- * Le carnet d'entretien d'une fiche : ses remplacements de consommables et
- * les complétions en vigueur de ses échéances liées, archivées comprises
- * (l'historique survit à l'échéance), du plus récent au plus ancien.
+ * A fiche's maintenance log: its consumable replacements and
+ * the current completions of its linked échéances, archived ones included
+ * (history outlives the échéance), from most recent to oldest.
  */
 export async function lireCarnet(tx: Tx, ficheId: string): Promise<Carnet> {
-  // Une échéance dérivée (expiration, fin de garantie, y compris celles
-  // d'avant le 27/10/2026, sans source) ou le rappel d'un anniversaire n'est
-  // pas de l'entretien : ni carnet, ni case à cocher, ni ligne d'historique.
-  // Le contrôle technique, dérivé de la 1re immatriculation, en est : il se
-  // passe au garage et se note au carnet, avec ses défauts (12/12/2026).
+  // A derived échéance (expiry, end of warranty, including those
+  // from before 27/10/2026, without source) or a birthday reminder is
+  // not maintenance: no log, no tick box, no history line.
+  // The technical inspection, derived from the 1st registration, is: it is
+  // taken at the garage and noted in the log, with its defects (12/12/2026).
   const controle = tx`e.recurrence->>'source' = ${LIBELLE_PREMIERE_IMMATRICULATION}`;
   const entretienSeul = tx`
     (${controle} or not coalesce(e.recurrence ? 'source', false))
@@ -1057,10 +1088,10 @@ export async function lireCarnet(tx: Tx, ficheId: string): Promise<Carnet> {
       and e.titre like 'Fin de garantie — %')
     and not exists (
       select from app.anniversaires a where a.echeance_id = e.id)`;
-  // Une intervention se lit par tout membre qui voit la fiche : elle ne
-  // regroupe pas une échéance cachée à l'un d'eux — privée ou masquée, sauf
-  // si la fiche l'est déjà de la même façon.
-  // Le carnet, lui, s'ouvre aussi pour une échéance que seul son auteur voit.
+  // An intervention is read by any member who sees the fiche: it does not
+  // group an échéance hidden from one of them — private or masked, unless
+  // the fiche is already so in the same way.
+  // The log, though, also opens for an échéance only its author sees.
   const echeances = await tx<
     { id: string; ouverte: boolean; commune: boolean; controle: boolean }[]
   >`
@@ -1077,8 +1108,8 @@ export async function lireCarnet(tx: Tx, ficheId: string): Promise<Carnet> {
       or exists (select from app.interventions where fiche_id = ${ficheId})
       or ${echeances.length > 0}
       as entretien`) as unknown as [{ entretien: boolean }];
-  // Une ligne d'une intervention prend sa date et son compteur : c'est ce
-  // qui les regroupe, au carnet comme sur le graphique.
+  // A line of an intervention takes its date and its counter: that is what
+  // groups them, in the log as on the chart.
   const entrees = await tx<EntreeCarnet[]>`
     select 'remplacement' as genre, c.intitule as libelle,
       r.fait_le::text as le, r.compteur,
@@ -1116,33 +1147,33 @@ export async function lireCarnet(tx: Tx, ficheId: string): Promise<Carnet> {
   };
 }
 
-/** Une intervention à enregistrer (§ 5.3, carnet d'entretien). */
+/** An intervention to record (§ 5.3, maintenance log). */
 export interface NouvelleIntervention {
   readonly ficheId: string;
   readonly le: PlainDate;
-  /** Le compteur ce jour-là, s'il a été noté. */
+  /** The counter that day, if it was noted. */
   readonly compteur: number | null;
-  /** En euros, pour l'intervention entière. */
+  /** In euros, for the whole intervention. */
   readonly cout: number | null;
-  /** Les consommables remplacés. */
+  /** The consumables replaced. */
   readonly consommables: readonly string[];
   /**
-   * Les échéances liées faites, chacune à l'occurrence qu'elle coche, avec
-   * sa note : les défauts relevés d'un contrôle technique.
+   * The linked échéances done, each at the occurrence it ticks, with
+   * its note: the defects noted at a technical inspection.
    */
   readonly echeances: readonly {
     readonly id: string;
     readonly occurrence: PlainDate;
     readonly note: string | null;
   }[];
-  /** Ce qui est hors plan. */
+  /** What is off-plan. */
   readonly libres: readonly string[];
 }
 
 /**
- * Enregistre une intervention d'un coup : chaque remplacement et chaque
- * complétion cochés, à sa date et à son compteur, les lignes libres, et le
- * kilométrage comme relevé du compteur (§ 5.3). Rend son id.
+ * Record an intervention in one go: every replacement and every
+ * completion ticked, at its date and its counter, the free lines, and the
+ * mileage as a counter reading (§ 5.3). Returns its id.
  */
 export async function noterIntervention(
   tx: Tx,
@@ -1189,9 +1220,9 @@ export async function noterIntervention(
 }
 
 export interface DureeDeVie {
-  /** Au compteur de la fiche ; `null` : purement calendaire. */
+  /** By the fiche's counter; `null`: purely calendar-based. */
   readonly compteur: number | null;
-  /** Au temps ; `null` : purement au compteur. */
+  /** By time; `null`: purely counter-based. */
   readonly temps: Duration | null;
 }
 
@@ -1200,7 +1231,7 @@ export async function ajouterConsommable(
   ficheId: string,
   intitule: string,
   duree: DureeDeVie,
-  /** Sa tenue propre ; `null` : celle de l'objet. */
+  /** Its own hold; `null`: the object's. */
   tenue: TenueConsommable | null = null,
 ): Promise<string> {
   const [row] = await tx`
@@ -1214,9 +1245,9 @@ export async function ajouterConsommable(
 }
 
 /**
- * Corrige la durée de vie : l'échéance, calculée, suit d'elle-même — elle
- * peut perdre de l'importance, ou quitter l'accueil (§ 5.3). Rend faux si le
- * consommable n'est pas visible.
+ * Correct the lifespan: the échéance, computed, follows by itself — it
+ * may lose importance, or leave the home screen (§ 5.3). Returns false if the
+ * consumable is not visible.
  */
 export async function modifierDureeDeVie(
   tx: Tx,
@@ -1235,9 +1266,9 @@ export async function modifierDureeDeVie(
 }
 
 /**
- * Les réglages d'entretien d'un objet : la tenue de ses consommables et le
- * seuil d'alerte (part de la durée de vie, de 1 % à 50 %). Rend faux si la
- * fiche n'est pas visible.
+ * An object's maintenance settings: its consumables' hold and the
+ * alert threshold (share of the lifespan, from 1 % to 50 %). Returns false if the
+ * fiche is not visible.
  */
 export async function reglerEntretien(
   tx: Tx,
@@ -1255,8 +1286,8 @@ export async function reglerEntretien(
 }
 
 /**
- * La tenue propre d'un consommable, ou `null` pour revenir à celle de son
- * objet. Rend faux si le consommable n'est pas visible.
+ * A consumable's own hold, or `null` to go back to its
+ * object's. Returns false if the consumable is not visible.
  */
 export async function modifierTenueConsommable(
   tx: Tx,
@@ -1271,7 +1302,7 @@ export async function modifierTenueConsommable(
   return rows.length === 1;
 }
 
-/** Un remplacement, avec le compteur du jour s'il est connu. */
+/** A replacement, with the day's counter if known. */
 export async function noterRemplacement(
   tx: Tx,
   consommableId: string,
@@ -1284,9 +1315,9 @@ export async function noterRemplacement(
 }
 
 /**
- * « Fait » sur un consommable (§ 5.3) : le remplacement, et — s'il est
- * donné — le kilométrage du jour, qui est aussi un relevé de la série du
- * compteur de sa fiche. Les deux ensemble, ou rien.
+ * « Done » on a consumable (§ 5.3): the replacement, and — if
+ * given — the day's mileage, which is also a reading of the
+ * counter series of its fiche. Both together, or nothing.
  */
 export async function remplacerConsommable(
   tx: Tx,
@@ -1305,10 +1336,10 @@ export async function remplacerConsommable(
 }
 
 /**
- * Un entretien à suivre (décision du 12/12/2026) : le consommable, et son
- * dernier remplacement s'il est connu — avec le compteur, qui est aussi un
- * relevé. Rend son id, ou `null` si la fiche n'est ni un véhicule ni un
- * équipement vivant et visible : rien n'est alors écrit.
+ * A maintenance to follow (decision of 12/12/2026): the consumable, and its
+ * last replacement if known — with the counter, which is also a
+ * reading. Returns its id, or `null` if the fiche is neither a vehicle nor a
+ * living, visible equipment: nothing is then written.
  */
 export async function suivreEntretien(
   tx: Tx,
@@ -1337,7 +1368,7 @@ export async function suivreEntretien(
   return id;
 }
 
-/** Un relevé du compteur de la fiche. */
+/** A reading of the fiche's counter. */
 export async function noterReleve(
   tx: Tx,
   ficheId: string,
@@ -1350,20 +1381,20 @@ export async function noterReleve(
 }
 
 export interface PlanEntretien {
-  /** La tenue de l'objet, héritée par ses consommables. */
+  /** The object's hold, inherited by its consumables. */
   readonly tenue: TenueConsommable;
-  /** Le seuil d'alerte de l'objet, en part de la durée de vie. */
+  /** The object's alert threshold, as a share of the lifespan. */
   readonly seuil: number;
   readonly consommables: readonly (Consommable & {
     readonly id: string;
     readonly intitule: string;
-    /** Sa tenue propre ; `null` : il hérite de l'objet. */
+    /** Its own hold; `null`: it inherits the object's. */
     readonly tenue: TenueConsommable | null;
   })[];
   readonly releves: readonly Releve[];
 }
 
-/** La durée au temps d'un consommable ; nombre et unité sont nuls ensemble. */
+/** A consumable's duration in time; number and unit are null together. */
 function dureeTemps(
   nombre: number | null,
   unite: Duration["unit"] | null,
@@ -1371,7 +1402,7 @@ function dureeTemps(
   return unite === null ? null : { count: nombre as number, unit: unite };
 }
 
-/** Le plan d'entretien d'une fiche visible ; vide sinon. */
+/** A visible fiche's maintenance plan; empty otherwise. */
 export async function lirePlanEntretien(
   tx: Tx,
   ficheId: string,
@@ -1406,7 +1437,7 @@ export async function lirePlanEntretien(
     order by le`;
 
   return {
-    // Une fiche invisible n'a pas de plan : les réglages par défaut.
+    // An invisible fiche has no plan: the default settings.
     tenue: fiche?.tenue ?? "souple",
     seuil: fiche?.seuil ?? PART_DU_PREAVIS,
     consommables: consommables.map(c => ({
@@ -1424,24 +1455,24 @@ export async function lirePlanEntretien(
   };
 }
 
-/** Un consommable, avec ce que l'accueil et À venir en montrent. */
+/** A consumable, with what the home screen and « À venir » show of it. */
 export interface ConsommableRow extends Consommable {
   readonly id: string;
   readonly intitule: string;
   readonly ficheId: string;
   readonly ficheTitre: string;
   readonly categorie: string | null;
-  /** Sa tenue effective : la sienne, sinon celle de son objet. */
+  /** Its effective hold: its own, otherwise its object's. */
   readonly tenue: TenueConsommable;
-  /** Le seuil d'alerte de son objet. */
+  /** Its object's alert threshold. */
   readonly seuil: number;
-  /** Les relevés du compteur de sa fiche. */
+  /** The readings of its fiche's counter. */
   readonly releves: readonly Releve[];
 }
 
 /**
- * Tous les consommables visibles, des fiches non archivées (§ 4.5 : les
- * échéances d'une fiche archivée s'arrêtent).
+ * All visible consumables, of non-archived fiches (§ 4.5: the
+ * échéances of an archived fiche stop).
  */
 export async function listerConsommables(tx: Tx): Promise<ConsommableRow[]> {
   const rows = await tx<

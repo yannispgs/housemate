@@ -1,9 +1,9 @@
 /**
- * La forme humaine de l'export (SPEC § 14.1) : un Markdown lisible sans
- * HouseMate, une fois l'archive déchiffrée. Rangé par fiche — ce qu'on
- * cherche en cas de pépin (« quand a-t-on changé le filtre ? ») — puis ce qui
- * n'est rattaché à aucune fiche. La forme machine (le JSON) reste la
- * référence : celle-ci n'en est qu'une lecture.
+ * The human form of the export (SPEC § 14.1): a Markdown readable without
+ * HouseMate, once the archive is decrypted. Filed by fiche — what one
+ * looks for when something breaks (« when did we change the filter? ») — then what
+ * is attached to no fiche. The machine form (the JSON) remains the
+ * reference: this one is only a reading of it.
  */
 import { celsius } from "@/lib/data/fiche-vue";
 import type { Instantane, Json, Ligne } from "./instantane";
@@ -17,12 +17,12 @@ function texte(valeur: Json | undefined): string {
   return typeof valeur === "string" ? valeur : JSON.stringify(valeur);
 }
 
-/** Les lignes d'une table rattachées à `id` par la colonne `colonne`. */
+/** The rows of a table attached to `id` by the column `colonne`. */
 function de(lignes: readonly Ligne[], colonne: string, id: Json | undefined) {
   return lignes.filter(l => l[colonne] === id);
 }
 
-/** Les attributs d'une fiche, dans l'ordre saisi : `[{ libelle, type, valeur }]`. */
+/** A fiche's attributes, in the order entered: `[{ libelle, type, valeur }]`. */
 function attributs(valeur: Json | undefined): string[] {
   if (!Array.isArray(valeur)) {
     return [];
@@ -33,6 +33,16 @@ function attributs(valeur: Json | undefined): string[] {
 
     if (a.type === "temperature" && typeof v === "number") {
       return `- ${texte(a.libelle)} : ${celsius(v)}`;
+    }
+
+    if (a.type === "arrosage" && Array.isArray(v)) {
+      const periodes = (v as readonly Ligne[]).map(p => {
+        const every = p.every as Ligne;
+
+        return `${texte(p.du)}→${texte(p.au)} : ${texte(every.count)} ${texte(every.unit)}, ${texte(p.volume)}`;
+      });
+
+      return `- ${texte(a.libelle)} : ${periodes.join(" ; ")}`;
     }
 
     if (a.type === "nombre") {
@@ -96,7 +106,7 @@ function consommable(c: Ligne, remplacements: readonly Ligne[]): string[] {
   ];
 }
 
-/** Une intervention du carnet : ce qui a été fait ce jour-là, et son coût. */
+/** A log intervention: what was done that day, and its cost. */
 function intervention(i: Ligne, t: Instantane["tables"]): string[] {
   const entete = [
     texte(i.fait_le),
@@ -115,7 +125,7 @@ function intervention(i: Ligne, t: Instantane["tables"]): string[] {
     ...de(t.remplacements, "intervention_id", i.id).map(
       r => `  - remplacé : ${intitule(t.consommables, r.consommable_id)}`,
     ),
-    // Une complétion annulée ou corrigée depuis n'est plus faite.
+    // A completion cancelled or corrected since is no longer done.
     ...de(t.completions, "intervention_id", i.id)
       .filter(
         c => c.annulee !== true && !t.completions.some(v => v.corrige === c.id),

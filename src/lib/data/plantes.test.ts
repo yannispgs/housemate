@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  arrosageDe,
   attributsPlante,
+  avecArrosage,
   avecAttribut,
   avecPlantation,
   correspond,
@@ -10,6 +12,7 @@ import {
   situationPlante,
 } from "@/lib/data/plantes";
 import type { Attribut } from "@/lib/data/saisie";
+import type { PeriodeArrosage } from "@/lib/domain/arrosage";
 
 const texte = (libelle: string, valeur: string): Attribut => ({
   libelle,
@@ -160,5 +163,48 @@ describe("criteresPlantes et correspond", () => {
         correspond(s, { sorte: "emplacement", valeur: "Extérieur" }),
       ),
     ).toHaveLength(2);
+  });
+});
+
+describe("arrosage d'une plante (13/12/2026)", () => {
+  const ete: PeriodeArrosage = {
+    du: 5,
+    au: 10,
+    volume: "copieux",
+    every: { count: 3, unit: "day" },
+  };
+
+  it("lit les périodes, aucune sans l'attribut", () => {
+    expect(arrosageDe([texte("Espèce", "Citrus limon")])).toEqual([]);
+    expect(
+      arrosageDe([{ libelle: "Arrosage", type: "arrosage", valeur: [ete] }]),
+    ).toEqual([ete]);
+  });
+
+  it("ajoute l'attribut, le remplace à sa place, le retire sans période", () => {
+    const base = [
+      texte("Espèce", "Citrus limon"),
+      texte("Emplacement", "Véranda"),
+    ];
+    const avec = avecArrosage(base, [ete]);
+
+    expect(avec).toEqual([
+      ...base,
+      { libelle: "Arrosage", type: "arrosage", valeur: [ete] },
+    ]);
+    expect(avecArrosage(avec, [{ ...ete, du: 6 }])[2]).toEqual({
+      libelle: "Arrosage",
+      type: "arrosage",
+      valeur: [{ ...ete, du: 6 }],
+    });
+    expect(avecArrosage(avec, [])).toEqual(base);
+  });
+
+  it("⚠️ ne perd pas l'arrosage quand la plantation change", () => {
+    const avec = avecArrosage([], [ete]);
+
+    expect(
+      arrosageDe(avecPlantation(avec, { ...plantation([]), pot: "En pot" })),
+    ).toEqual([ete]);
   });
 });

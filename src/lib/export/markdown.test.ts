@@ -46,6 +46,18 @@ describe("enMarkdown", () => {
                 type: "temperature",
                 valeur: -5,
               },
+              {
+                libelle: "Arrosage",
+                type: "arrosage",
+                valeur: [
+                  {
+                    du: 5,
+                    au: 10,
+                    volume: "copieux",
+                    every: { count: 3, unit: "day" },
+                  },
+                ],
+              },
             ],
             archivee_le: null,
           },
@@ -189,6 +201,7 @@ describe("enMarkdown", () => {
         '- Options : ["gps"]',
         "- Puissance : 100 ch",
         "- Seuil de dégâts : −5\u00a0°C",
+        "- Arrosage : 5→10 : 3 day, copieux",
         "",
         "### Pièces jointes",
         "",

@@ -1,10 +1,11 @@
 /**
- * Les infos de base d'une fiche, selon sa nature (SPEC § 4.1, décisions du
- * 27/10/2026) : lesquelles, comment les lire du formulaire, et les échéances
- * qui en dérivent (§ 5.2) — la fin de garantie, le renouvellement d'un
- * document. Les champs libres (§ 4.2) viendront avec la maquette de la fiche.
+ * A fiche's basic info, by nature (SPEC § 4.1, decisions of
+ * 27/10/2026): which ones, how to read them from the form, and the échéances
+ * derived from them (§ 5.2) — end of warranty, renewal of a
+ * document. The free fields (§ 4.2) will come with the fiche's mockup.
  */
 import { z } from "zod";
+import { arrosageDe } from "@/lib/data/plantes";
 import {
   type Attribut,
   LIBELLE_DATE_ACHAT,
@@ -18,6 +19,14 @@ import {
 } from "@/lib/data/saisie";
 import type { Nature } from "@/lib/data/views";
 import {
+  appelleUnRappel,
+  masqueDePeriode,
+  type PeriodeArrosage,
+  touteLAnnee,
+  VOLUME_LABELS,
+} from "@/lib/domain/arrosage";
+import { toSerialised } from "@/lib/domain/month-mask";
+import {
   addYears,
   compare,
   fromISO,
@@ -25,7 +34,7 @@ import {
   toISO,
 } from "@/lib/domain/plain-date";
 
-/** `choix` : une valeur parmi `options`, gardée comme un texte. */
+/** `choix`: one value among `options`, kept as text. */
 export type TypeInfo =
   | "texte"
   | "date"
@@ -37,16 +46,16 @@ export type TypeInfo =
 
 interface BaseChamp {
   /**
-   * Le nom du champ de formulaire ; une durée en a deux, `…Nombre` et
-   * `…Unite`, un jour trois, `…Jour`, `…Mois` et `…Annee`.
+   * The form field's name; a duration has two, `…Nombre` and
+   * `…Unite`, a day three, `…Jour`, `…Mois` and `…Annee`.
    */
   readonly cle: string;
   readonly libelle: string;
-  /** Sous le champ : où trouver la valeur. */
+  /** Under the field: where to find the value. */
   readonly aide?: string;
 }
 
-/** Un `nombre` a son unité et son plafond ; un `choix`, ses valeurs. */
+/** A `nombre` has its unit and its ceiling; a `choix`, its values. */
 export type ChampInfo = BaseChamp &
   (
     | { readonly type: Exclude<TypeInfo, "nombre" | "choix"> }
@@ -57,7 +66,7 @@ export type ChampInfo = BaseChamp &
       }
   );
 
-/** Le type sous lequel un champ est gardé dans les attributs. */
+/** The type under which a field is kept in the attributes. */
 export const typeGarde = (type: TypeInfo) =>
   type === "choix" ? "texte" : type;
 
@@ -66,7 +75,7 @@ export const LIBELLE_NAISSANCE = "Date de naissance";
 
 export const LIBELLE_PREMIERE_IMMATRICULATION = "1re immatriculation";
 
-/** L'énergie d'un véhicule (case P.3), en clair plutôt qu'en code. */
+/** A vehicle's energy (box P.3), in plain words rather than a code. */
 export const ENERGIES = [
   "Essence",
   "Diesel",
@@ -84,7 +93,7 @@ const champ = (
   aide?: string,
 ): ChampInfo => ({ cle, libelle, type, aide });
 
-/** Les infos de chaque nature ; le lieu et le séjour n'en ont pas. */
+/** The infos of each nature; the place and the stay have none. */
 export const INFOS: Readonly<Record<Nature, readonly ChampInfo[]>> = {
   equipement: [
     champ("marque", "Marque", "texte"),
@@ -98,7 +107,7 @@ export const INFOS: Readonly<Record<Nature, readonly ChampInfo[]>> = {
     champ("variete", "Variété", "texte"),
     champ("miseEnTerre", "Date de mise en terre", "date"),
   ],
-  // Les cases de la carte grise (décision du 12/12/2026).
+  // The registration certificate's boxes (decision of 12/12/2026).
   vehicule: [
     champ("immatriculation", "Immatriculation", "texte", "Case A."),
     champ(
@@ -161,7 +170,7 @@ export const INFOS: Readonly<Record<Nature, readonly ChampInfo[]>> = {
 /* Lecture du formulaire                                                    */
 /* ------------------------------------------------------------------------ */
 
-/** Vide, ou seulement des espaces : absent. */
+/** Empty, or only spaces: absent. */
 const vide = (valeur: unknown) =>
   typeof valeur === "string" && valeur.trim() === "" ? undefined : valeur;
 
@@ -187,7 +196,7 @@ const unite = z.preprocess(
   z.enum(["month", "year"], { error: "Unité inconnue." }).default("year"),
 );
 
-/** « 12,50 € », « 1 200 » : la virgule, les espaces et le symbole tolérés. */
+/** « 12,50 € », « 1 200 »: comma, spaces and symbol tolerated. */
 const montant = z.preprocess(
   valeur =>
     typeof valeur === "string"
@@ -212,7 +221,7 @@ const entierFacultatif = (min: number, max: number, message: string) =>
       .optional(),
   );
 
-/** Le jour, le mois et l'année d'une naissance : ensemble, et possibles. */
+/** The day, month and year of a birth: together, and possible. */
 function jourValide(cle: string) {
   return (lu: Record<string, unknown>, ctx: z.RefinementCtx) => {
     const jour = lu[`${cle}Jour`] as number | undefined;
@@ -241,7 +250,7 @@ function jourValide(cle: string) {
       return;
     }
 
-    // Sans année, le 29 février reste possible.
+    // Without a year, 29 February remains possible.
     const date = new Date(Date.UTC(annee ?? 2000, mois - 1, jour));
 
     if (date.getUTCMonth() !== mois - 1) {
@@ -340,13 +349,13 @@ function attribut(
     return { libelle, type, valeur: valeur as number };
   }
 
-  // Un choix se garde comme un texte.
+  // A choice is kept as text.
   return type === "date"
     ? { libelle, type, valeur: valeur as string }
     : { libelle, type: "texte", valeur: valeur as string };
 }
 
-/** Les infos saisies pour une nature : les attributs remplis, ou les erreurs. */
+/** The infos entered for a nature: the filled attributes, or the errors. */
 export function lireInfos(
   nature: Nature,
   champs: Readonly<Record<string, unknown>>,
@@ -366,12 +375,12 @@ export function lireInfos(
 }
 
 /* ------------------------------------------------------------------------ */
-/* Sur la fiche                                                             */
+/* On the fiche                                                             */
 /* ------------------------------------------------------------------------ */
 
 const libelles = (nature: Nature) => new Set(INFOS[nature].map(c => c.libelle));
 
-/** Les infos de la nature, remplacées ; les autres attributs, gardés après elles. */
+/** The nature's infos, replaced; the other attributes, kept after them. */
 export function avecInfos(
   attributs: readonly Attribut[],
   nature: Nature,
@@ -382,7 +391,7 @@ export function avecInfos(
   return [...infos, ...attributs.filter(a => !siennes.has(a.libelle))];
 }
 
-/** Les attributs qui ne sont pas des infos de la nature. */
+/** The attributes that are not infos of the nature. */
 export function horsInfos(
   attributs: readonly Attribut[],
   nature: Nature,
@@ -392,7 +401,7 @@ export function horsInfos(
   return attributs.filter(a => !siennes.has(a.libelle));
 }
 
-/** Les infos d'une fiche, dans l'ordre de sa nature ; seulement les remplies. */
+/** A fiche's infos, in its nature's order; only the filled ones. */
 export function infosDe(
   attributs: readonly Attribut[],
   nature: Nature,
@@ -406,7 +415,7 @@ export function infosDe(
     .filter(a => a !== undefined);
 }
 
-/** Les valeurs d'une fiche, pour pré-remplir le formulaire de ses infos. */
+/** A fiche's values, to pre-fill its infos form. */
 export function valeursInfos(
   attributs: readonly Attribut[],
   nature: Nature,
@@ -427,7 +436,8 @@ export function valeursInfos(
     } else if (a?.type === "montant") {
       valeurs[cle] = String(a.valeur).replace(".", ",");
     } else if (a !== undefined) {
-      valeurs[cle] = String(a.valeur);
+      // Never the watering periods: no info field of any nature is one.
+      valeurs[cle] = String(a.valeur as string | number);
     }
   }
 
@@ -435,17 +445,17 @@ export function valeursInfos(
 }
 
 /* ------------------------------------------------------------------------ */
-/* Échéances dérivées (§ 5.2)                                               */
+/* Derived échéances (§ 5.2)                                                */
 /* ------------------------------------------------------------------------ */
 
-/** Le renouvellement d'un document : 3 mois, pour les délais de mairie. */
+/** A document's renewal: 3 months, for the town hall's delays. */
 export const PREAVIS_RENOUVELLEMENT_JOURS = 90;
 
 export type EcheanceDerivee = Omit<
   NouvelleEcheance,
   "ficheId" | "derniereFois" | "categorie"
 > & {
-  /** L'attribut source : c'est par lui que l'échéance retrouve sa fiche. */
+  /** The source attribute: through it the échéance finds its fiche. */
   readonly source: string;
 };
 
@@ -462,21 +472,21 @@ function dureeDe(attributs: readonly Attribut[], libelle: string) {
 }
 
 /*
- * Le contrôle technique (décision du 12/12/2026) : 4 ans après la 1re
- * immatriculation, puis 2 ans après la date réelle du dernier passé. Pas de
- * contre-visite : la date du contrôle et les défauts relevés suffisent.
+ * The technical inspection (decision of 12/12/2026): 4 years after the 1st
+ * registration, then 2 years after the actual date of the last one taken. No
+ * re-inspection: the inspection date and the defects noted are enough.
  */
 const PREMIER_CONTROLE_ANS = 4;
 const ENTRE_CONTROLES_ANS = 2;
 const PREAVIS_CONTROLE_JOURS = 60;
 
-/** Le titre d'un contrôle technique, à la création comme quand il suit sa fiche. */
+/** A technical inspection's title, at creation and when it follows its fiche. */
 const titreControle = (titre: string) => `Contrôle technique — ${titre}`;
 
 /**
- * Le contrôle suivant, si celui-ci est noté le `le` : 2 ans après le plus
- * récent des deux, car un contrôle plus ancien saisi après coup ne recule
- * pas le prochain.
+ * The next inspection, if this one is noted on `le`: 2 years after the most
+ * recent of the two, because an older inspection entered after the fact does not
+ * push the next one back.
  */
 export function prochainControle(
   le: PlainDate,
@@ -488,8 +498,8 @@ export function prochainControle(
 }
 
 /**
- * Les échéances que les infos d'une fiche appellent. Vide quand la source
- * manque : l'échéance existante est alors retirée.
+ * The échéances that a fiche's infos call for. Empty when the source
+ * is missing: the existing échéance is then withdrawn.
  */
 export function echeancesDerivees(
   nature: Nature,
@@ -512,7 +522,7 @@ export function echeancesDerivees(
               offset: duree,
               source: LIBELLE_DATE_ACHAT,
             },
-            // Comme le formulaire Garantie (§ 3.8d).
+            // Like the Garantie form (§ 3.8d).
             toleranceJours: 0,
             preavisJours: PREAVIS_GARANTIE_JOURS,
             tenue: "souple",
@@ -574,10 +584,72 @@ export function echeancesDerivees(
         ];
   }
 
+  if (nature === "plante") {
+    return echeancesArrosage(titre, attributs);
+  }
+
   return [];
 }
 
-/** La marque saisie, ramenée à celle du foyer qu'elle désigne : « bosch » → « Bosch ». */
+/*
+ * Watering (decision of 13/12/2026, option A): a period with an interval of
+ * at least 14 days gives birth to an « Arroser » reminder, with nothing to tick
+ * in the form. Two periods of a plant never share a month, so their first
+ * month tells them apart: it is their source.
+ */
+const sourceArrosage = (periode: PeriodeArrosage) => `Arrosage ${periode.du}`;
+
+/**
+ * One reminder per season (every May → October, every 3 days). A twelve-month
+ * period has no season: a plain interval, anchored on a fixed date so the
+ * series does not move with the day of the computation.
+ */
+const ANCRE_ARROSAGE_ANNEE_PLEINE = "2000-01-01";
+
+function recurrenceArrosage(
+  periode: PeriodeArrosage,
+): EcheanceDerivee["recurrence"] {
+  const source = sourceArrosage(periode);
+
+  if (touteLAnnee(periode)) {
+    return {
+      kind: "interval",
+      anchor: ANCRE_ARROSAGE_ANNEE_PLEINE,
+      every: periode.every,
+      source,
+    };
+  }
+
+  return {
+    kind: "seasonal",
+    every: periode.every,
+    season: toSerialised(masqueDePeriode(periode)),
+    startDay: 1,
+    source,
+  };
+}
+
+function echeancesArrosage(
+  titre: string,
+  attributs: readonly Attribut[],
+): EcheanceDerivee[] {
+  return arrosageDe(attributs)
+    .filter(appelleUnRappel)
+    .map(periode => ({
+      source: sourceArrosage(periode),
+      titre: `Arroser — ${titre} (${VOLUME_LABELS[periode.volume].toLowerCase()})`,
+      recurrence: recurrenceArrosage(periode),
+      // A missed watering is not made up: the next date is already there.
+      toleranceJours: 0,
+      preavisJours: 0,
+      tenue: "souple",
+      importance: "normal",
+      rappels: [],
+      notifier: null,
+    }));
+}
+
+/** The brand entered, brought back to the household's one it designates: « bosch » → « Bosch ». */
 export function avecMarqueConnue(
   infos: readonly Attribut[],
   connues: readonly string[],

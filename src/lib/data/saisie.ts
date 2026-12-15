@@ -1,12 +1,12 @@
 /**
- * Ce que la personne saisit pour ajouter une fiche, une échéance ou une
- * garantie, validé, puis traduit en lignes à enregistrer. Logique pure : les
- * champs arrivent du formulaire en texte, la base reçoit des valeurs sûres.
+ * What the person enters to add a fiche, an échéance or a
+ * warranty, validated, then translated into rows to save. Pure logic: the
+ * fields arrive from the form as text, the database receives safe values.
  *
- * Première version (décisions du foyer, 2026-10-13) : fiche vierge, échéance
- * aux quatre récurrences courantes, et garantie — qui crée d'un geste la fiche
- * de l'objet et l'échéance de fin de garantie, dérivée de la date d'achat
- * (§ 5.2) : 2 ans et un mois de préavis par défaut.
+ * First version (household decisions, 2026-10-13): blank fiche, échéance
+ * with the four common recurrences, and warranty — which creates in one gesture the
+ * object's fiche and the end-of-warranty échéance, derived from the purchase date
+ * (§ 5.2): 2 years and one month's notice by default.
  */
 import { z } from "zod";
 import {
@@ -19,6 +19,11 @@ import {
   serializeRecurrence,
 } from "@/lib/data/recurrence-json";
 import { NATURES } from "@/lib/data/views";
+import {
+  type PeriodeArrosage,
+  problemeDePeriodes,
+  VOLUMES,
+} from "@/lib/domain/arrosage";
 import type { Month } from "@/lib/domain/month";
 import {
   compare,
@@ -43,15 +48,15 @@ export type Attribut =
       readonly valeur: string;
     }
   | { readonly libelle: string; readonly type: "date"; readonly valeur: string }
-  /** Une température en °C : les seuils de gel d'une plante (§ 12.2). */
+  /** A temperature in °C: a plant's frost thresholds (§ 12.2). */
   | {
       readonly libelle: string;
       readonly type: "temperature";
       readonly valeur: number;
     }
   /**
-   * Un jour de l'année, l'année facultative : une date de naissance (§ 4.1,
-   * décision du 27/10/2026). Sans l'année, pas d'âge.
+   * A day of the year, the year optional: a birth date (§ 4.1,
+   * decision of 27/10/2026). Without the year, no age.
    */
   | {
       readonly libelle: string;
@@ -63,8 +68,8 @@ export type Attribut =
       };
     }
   /**
-   * Un nombre entier et son unité, qu'il garde pour s'afficher seul : la
-   * puissance d'un véhicule, « 5 CV », « 100 ch » (décision du 12/12/2026).
+   * A whole number and its unit, which it keeps to display on its own: a
+   * vehicle's power, « 5 CV », « 100 ch » (decision of 12/12/2026).
    */
   | {
       readonly libelle: string;
@@ -72,7 +77,7 @@ export type Attribut =
       readonly valeur: number;
       readonly unite: string;
     }
-  /** Un montant en euros, centimes compris (§ 4.1, décision du 27/10/2026). */
+  /** An amount in euros, cents included (§ 4.1, decision of 27/10/2026). */
   | {
       readonly libelle: string;
       readonly type: "montant";
@@ -85,13 +90,19 @@ export type Attribut =
         readonly count: number;
         readonly unit: "month" | "year";
       };
+    }
+  /** A plant's watering periods (decision of 13/12/2026). */
+  | {
+      readonly libelle: string;
+      readonly type: "arrosage";
+      readonly valeur: readonly PeriodeArrosage[];
     };
 
 /* ------------------------------------------------------------------------ */
 /* Champs                                                                   */
 /* ------------------------------------------------------------------------ */
 
-/** Un champ texte du formulaire : espaces retirés, vide = absent. */
+/** A form text field: spaces removed, empty = absent. */
 const texteFacultatif = z
   .string()
   .trim()
@@ -109,7 +120,7 @@ const titre = z
 
 const dateIso = z.iso.date({ error: "Date invalide." });
 
-/** Les défauts relevés d'un contrôle technique : vide = absent. */
+/** The defects noted at a technical inspection: empty = absent. */
 const defauts = z.preprocess(
   v => (typeof v === "string" && v.trim() === "" ? undefined : v),
   z.string().trim().max(2000, "2 000 caractères au plus.").optional(),
@@ -127,15 +138,15 @@ const unite = z.enum(["day", "week", "month", "year"], {
 });
 
 /* ------------------------------------------------------------------------ */
-/* Un mois ou une saison au lieu d'une date (décision du foyer, 2026-10-18)  */
+/* A month or a season instead of a date (household decision, 2026-10-18)    */
 /* ------------------------------------------------------------------------ */
 
 export const PRECISIONS = ["jour", "mois", "saison"] as const;
 export type Precision = (typeof PRECISIONS)[number];
 
 /**
- * Les saisons météorologiques, en mois entiers : l'hiver commence en
- * décembre et finit en février de l'année suivante.
+ * The meteorological seasons, in whole months: winter begins in
+ * December and ends in February of the following year.
  */
 export const SAISONS = {
   printemps: { libelle: "Printemps (mars à mai)", debut: 3, mois: 3 },
@@ -145,10 +156,10 @@ export const SAISONS = {
 } as const;
 export type Saison = keyof typeof SAISONS;
 
-/** Une année sans 29 février : la période d'une échéance annuelle. */
+/** A year without 29 February: the period of a yearly échéance. */
 const ANNEE_ORDINAIRE = 2027;
 
-/** Le premier et le dernier jour d'un mois ou d'une saison, cette année-là. */
+/** The first and last day of a month or a season, that year. */
 export function bornesPeriode(
   annee: number,
   periode: { readonly mois: number } | { readonly saison: Saison },
@@ -168,12 +179,12 @@ export function bornesPeriode(
 }
 
 /* ------------------------------------------------------------------------ */
-/* Catégories (§ 5.4)                                                       */
+/* Categories (§ 5.4)                                                       */
 /* ------------------------------------------------------------------------ */
 
 /**
- * Les thèmes de départ (décision du foyer, 2026-10-17). La liste s'enrichit à
- * l'usage : toute catégorie déjà employée par le foyer y est proposée.
+ * The starting themes (household decision, 2026-10-17). The list grows with
+ * use: any category already used by the household is offered in it.
  */
 export const CATEGORIES_DE_DEPART = [
   "Administratif",
@@ -190,7 +201,7 @@ export const CATEGORIES_DE_DEPART = [
 const cle = (categorie: string) =>
   categorie.trim().toLocaleLowerCase("fr").normalize("NFC");
 
-/** Une liste sans vides ni doublons de casse, dans l'ordre alphabétique. */
+/** A list without empties or case duplicates, in alphabetical order. */
 function sansDoublon(valeurs: readonly string[]): string[] {
   const parCle = new Map<string, string>();
 
@@ -203,14 +214,14 @@ function sansDoublon(valeurs: readonly string[]): string[] {
   return [...parCle.values()].sort((a, b) => a.localeCompare(b, "fr"));
 }
 
-/** Les catégories à proposer : celles de départ et celles déjà employées. */
+/** The categories to offer: the starting ones and those already used. */
 export function categoriesProposees(employees: readonly string[]): string[] {
   return sansDoublon([...CATEGORIES_DE_DEPART, ...employees]);
 }
 
 /**
- * Une saisie, ramenée à la valeur connue dont elle ne diffère que par la
- * casse ou les espaces.
+ * An entry, brought back to the known value it differs from only by
+ * case or spaces.
  */
 function valeurConnue(
   saisie: string | null,
@@ -224,8 +235,8 @@ function valeurConnue(
 }
 
 /**
- * Une catégorie saisie, ramenée à une catégorie connue quand elle n'en diffère
- * que par la casse ou les espaces : « cuisine », « Cuisine␣ » → « Cuisine ».
+ * An entered category, brought back to a known category when it differs from it
+ * only by case or spaces: « cuisine », « Cuisine␣ » → « Cuisine ».
  */
 export const categorieConnue = valeurConnue;
 
@@ -233,23 +244,23 @@ export const categorieConnue = valeurConnue;
 /* Marques                                                                  */
 /* ------------------------------------------------------------------------ */
 
-/** Les marques déjà saisies par le foyer, sans doublon de casse. */
+/** The brands already entered by the household, without case duplicates. */
 export const marquesConnues = sansDoublon;
 
-/** Une marque saisie, ramenée à la marque connue qu'elle désigne : « bosch » → « Bosch ». */
+/** An entered brand, brought back to the known brand it designates: « bosch » → « Bosch ». */
 export const marqueConnue = valeurConnue;
 
 export const SUGGESTIONS_MAX = 6;
 
-/** Pour comparer sans tenir compte de la casse ni des accents. */
+/** To compare regardless of case and accents. */
 const pli = (texte: string) =>
   texte.trim().normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("fr");
 
 /**
- * Les marques connues qui égalent ou contiennent la saisie, à mesure qu'on
- * l'écrit (décision du foyer, 2026-10-21), sans tenir compte de la casse ni
- * des accents : celle qui l'égale d'abord, puis celles qui commencent par
- * elle, puis les autres ; six au plus.
+ * The known brands that equal or contain the entry, as it is
+ * typed (household decision, 2026-10-21), regardless of case and
+ * accents: the one that equals it first, then those that start with
+ * it, then the others; six at most.
  */
 export function marquesSuggerees(
   saisie: string,
@@ -280,27 +291,27 @@ export function marquesSuggerees(
 }
 
 /* ------------------------------------------------------------------------ */
-/* Emplacements des plantes (§ 12.4)                                        */
+/* Plant locations (§ 12.4)                                                 */
 /* ------------------------------------------------------------------------ */
 
-/** Les emplacements à proposer : ceux de départ et ceux déjà employés. */
+/** The locations to offer: the starting ones and those already used. */
 export function emplacementsProposes(employes: readonly string[]): string[] {
   return sansDoublon([...EMPLACEMENTS_DE_DEPART, ...employes]);
 }
 
-/** Un emplacement saisi, ramené à celui qu'il désigne : « véranda » → « Véranda ». */
+/** An entered location, brought back to the one it designates: « véranda » → « Véranda ». */
 export const emplacementConnu = valeurConnue;
 
-/** En pot ou en terre : facultatif, vide = non renseigné. */
+/** Potted or in the ground: optional, empty = not given. */
 const potOuTerre = z
   .union([z.enum(POT_OU_TERRE), z.literal("")], { error: "Choix inconnu." })
   .optional()
   .transform((v): PotOuTerre | null => v || null);
 
 /**
- * Un seuil de température en °C, au dixième : facultatif, vide = non
- * renseigné. La virgule et le vrai signe moins sont acceptés. De −45 à
- * 60 °C, les bornes de la frise : une véranda en plein soleil monte à 60 °C.
+ * A temperature threshold in °C, to the tenth: optional, empty = not
+ * given. The comma and the true minus sign are accepted. From −45 to
+ * 60 °C, the frieze's bounds: a veranda in full sun reaches 60 °C.
  */
 const seuil = z.preprocess(
   v =>
@@ -325,8 +336,8 @@ const champsPlante = {
 };
 
 /**
- * Mort, dégâts, dégâts, mort, de bas en haut : au froid, la mort vient sous
- * les dégâts ; à la chaleur, au-dessus ; et le gel reste sous la chaleur.
+ * Death, damage, damage, death, from bottom to top: in the cold, death comes below
+ * damage; in the heat, above; and frost stays below heat.
  */
 function seuilsCoherents(
   s: {
@@ -337,8 +348,8 @@ function seuilsCoherents(
   },
   ctx: z.RefinementCtx,
 ): void {
-  // Strict, comme sur la frise : deux seuils égaux ne disent rien de plus
-  // qu'un seul.
+  // Strict, as on the frieze: two equal thresholds say nothing more
+  // than a single one.
   const avant = (a: number | null, b: number | null) =>
     a !== null && b !== null && a >= b;
 
@@ -359,7 +370,7 @@ function seuilsCoherents(
     });
   }
 
-  // Le haut du gel, le bas de la chaleur : l'un sous l'autre.
+  // The top of frost, the bottom of heat: one under the other.
   const froid = s.seuilDegats ?? s.seuilMort;
   const chaleur = s.seuilDegatsChaleur ?? s.seuilMortChaleur;
 
@@ -372,8 +383,37 @@ function seuilsCoherents(
   }
 }
 
-/** Ce qu'on dit d'une plante, à la création comme sur sa fiche. */
+/** What is said about a plant, at creation as on its fiche. */
 export const planteSaisie = z.object(champsPlante).superRefine(seuilsCoherents);
+
+/**
+ * A plant's watering periods (decision of 13/12/2026). The frieze only
+ * produces good ones; they are checked again: the server action can be called
+ * by any client.
+ */
+export const arrosageSaisie = z
+  .object({
+    periodes: z
+      .array(
+        z.object({
+          du: z.number().int().min(1).max(12),
+          au: z.number().int().min(1).max(12),
+          volume: z.enum(VOLUMES),
+          every: z.object({
+            count: z.number({ error: "Un intervalle est un nombre." }),
+            unit: z.enum(["day", "week"]),
+          }),
+        }),
+      )
+      .max(12, "Douze périodes au plus."),
+  })
+  .superRefine((s, ctx) => {
+    const probleme = problemeDePeriodes(s.periodes as PeriodeArrosage[]);
+
+    if (probleme !== null) {
+      ctx.addIssue({ code: "custom", message: probleme, path: ["periodes"] });
+    }
+  });
 
 /* ------------------------------------------------------------------------ */
 /* Fiche vierge                                                             */
@@ -388,10 +428,10 @@ export const ficheSaisie = z
   })
   .superRefine(seuilsCoherents);
 
-/** Renommer une fiche (§ 4.2, décision du 25/10/2026). */
+/** Rename a fiche (§ 4.2, decision of 25/10/2026). */
 export const titreSaisie = z.object({ titre });
 
-/** Changer le type et la catégorie d'une fiche (décision du 09/12/2026). */
+/** Change a fiche's type and category (decision of 09/12/2026). */
 export const reclassementSaisie = z.object({
   nature: z.enum(NATURES, { error: "Type inconnu." }),
   categorie: texteFacultatif,
@@ -410,13 +450,13 @@ export interface NouvelleFiche {
 /* Échéance                                                                 */
 /* ------------------------------------------------------------------------ */
 
-/** Les rappels qu'on peut ajouter d'un geste à une échéance (§ 6). */
+/** The reminders that can be added in one gesture to an échéance (§ 6). */
 export const RAPPELS_MAX = 5;
 
-/** Un rappel à la main : « X unités avant », et ses canaux. Vide : aucun. */
+/** A manual reminder: « X units before », and its channels. Empty: none. */
 const rappelSaisi = z.object({
   nombre: z
-    // Le vide d'abord : `entier` lirait "" comme 0, « le jour même ».
+    // Empty first: `entier` would read "" as 0, « the same day ».
     .union([z.literal(""), entier(0, 1000)])
     .optional()
     .transform(v => (v === "" ? undefined : v)),
@@ -432,9 +472,9 @@ type RappelSaisi = z.infer<typeof rappelSaisi>;
 const CHAMP_RAPPEL = /^rappel(\d)(Nombre|Unite|Email|Push)$/;
 
 /**
- * Les champs `rappel0Nombre`, `rappel0Unite`… du formulaire, regroupés en une
- * liste `rappels`, dans l'ordre de leur numéro. Le formulaire envoie des
- * champs à plat : deux champs du même nom n'en feraient qu'un.
+ * The form's `rappel0Nombre`, `rappel0Unite`… fields, grouped into one
+ * `rappels` list, in the order of their number. The form sends
+ * flat fields: two fields of the same name would make only one.
  */
 function regrouperRappels(champs: unknown): unknown {
   if (typeof champs !== "object" || champs === null) {
@@ -483,7 +523,7 @@ export const echeanceSaisie = z.preprocess(
       categorie: texteFacultatif,
       importance: z.enum(IMPORTANCES, { error: "Importance inconnue." }),
       tenue: z.enum(["souple", "ferme"], { error: "Tenue inconnue." }),
-      // Absente pour une échéance ferme : elle n'a pas de tolérance.
+      // Absent for a firm échéance: it has no tolerance.
       toleranceJours: entier(0, 365).optional(),
       preavisJours: entier(0, 3650),
       ficheId: z
@@ -493,29 +533,29 @@ export const echeanceSaisie = z.preprocess(
       motif: z.enum(["once", "interval", "annual", "sinceCompletion"], {
         error: "Récurrence inconnue.",
       }),
-      // Pour « N après la dernière fois » : la dernière fois, facultative.
-      // Pour les autres : la date de l'échéance, ou de la première occurrence.
+      // For « N after the last time »: the last time, optional.
+      // For the others: the échéance's date, or the first occurrence's.
       date: z
         .union([dateIso, z.literal("")])
         .optional()
         .transform(v => v || null),
       nombre: entier(1, 1000).optional(),
       unite: unite.optional(),
-      // « Régulièrement » : la première fois après un autre délai (§ 3.4c).
-      // La date est alors celle d'où l'on compte, pas la première fois.
+      // « Regularly »: the first time after a different delay (§ 3.4c).
+      // The date is then the one counted from, not the first time.
       premierSaut: z
         .literal("on")
         .optional()
         .transform(v => v === "on"),
-      // Laissé vide, le champ arrive en "" : absent, pas 0.
+      // Left empty, the field arrives as "": absent, not 0.
       premierNombre: z.preprocess(
         v => (v === "" ? undefined : v),
         entier(1, 1000).optional(),
       ),
       premierUnite: unite.optional(),
-      // « Une seule fois » et « chaque année » : un jour précis, ou un mois,
-      // ou une saison. Le mois et la saison font de toute la période le temps
-      // de le faire.
+      // « Once » and « every year »: a precise day, or a month,
+      // or a season. The month and the season make the whole period the time
+      // to do it.
       precision: z
         .enum(PRECISIONS, { error: "Précision inconnue." })
         .optional()
@@ -527,12 +567,12 @@ export const echeanceSaisie = z.preprocess(
         })
         .optional(),
       annee: entier(2000, 2200).optional(),
-      // Des rappels à la main, facultatifs (§ 6) : un mois avant pour ne pas
-      // oublier, puis la veille…
+      // Manual reminders, optional (§ 6): a month before so as not to
+      // forget, then the day before…
       rappels: z
         .array(rappelSaisi)
         .max(RAPPELS_MAX, `${RAPPELS_MAX} rappels au plus.`),
-      // L'exception push (§ 6) : vide, le tableau des réglages décide.
+      // The push exception (§ 6): empty, the settings table decides.
       notifier: z
         .enum(["", "oui", "non"], { error: "Choix inconnu." })
         .optional()
@@ -556,7 +596,7 @@ export const echeanceSaisie = z.preprocess(
           });
         }
 
-        // Une semaine et sept jours sont le même délai (§ 6).
+        // A week and seven days are the same delay (§ 6).
         if (delais.has(leadKey(rappel))) {
           ctx.addIssue({
             code: "custom",
@@ -598,8 +638,8 @@ export const echeanceSaisie = z.preprocess(
 export type EcheanceSaisie = z.infer<typeof echeanceSaisie>;
 
 /**
- * Une date pour un jour précis ; le mois ou la saison sinon, et l'année pour
- * une seule fois.
+ * A date for a precise day; the month or the season otherwise, and the year for
+ * a one-off.
  */
 function verifierPeriode(s: EcheanceSaisie, ctx: z.RefinementCtx): void {
   const periode = precisionDe(s);
@@ -637,14 +677,14 @@ function verifierPeriode(s: EcheanceSaisie, ctx: z.RefinementCtx): void {
   }
 }
 
-/** Seules « une seule fois » et « chaque année » se donnent par période. */
+/** Only « once » and « every year » are given by period. */
 function precisionDe(
   s: Pick<EcheanceSaisie, "motif" | "precision">,
 ): Precision {
   return s.motif === "once" || s.motif === "annual" ? s.precision : "jour";
 }
 
-/** La période choisie, l'année venue ; `null` pour un jour précis. */
+/** The chosen period, in the year it falls; `null` for a precise day. */
 function periodeDe(
   s: EcheanceSaisie,
 ): { readonly debut: PlainDate; readonly fin: PlainDate } | null {
@@ -654,8 +694,8 @@ function periodeDe(
     return null;
   }
 
-  // `superRefine` garantit le mois, la saison et, pour une seule fois,
-  // l'année : pas de valeur de repli, qui ne servirait jamais.
+  // `superRefine` guarantees the month, the season and, for a one-off,
+  // the year: no fallback value, which would never be used.
   type Requis<K extends keyof EcheanceSaisie> = NonNullable<EcheanceSaisie[K]>;
   const annee =
     s.motif === "once" ? (s.annee as Requis<"annee">) : ANNEE_ORDINAIRE;
@@ -669,9 +709,9 @@ function periodeDe(
 }
 
 /**
- * La tolérance : toute la période pour un mois ou une saison (on a jusqu'à
- * sa fin) ; aucune pour une échéance ferme, qui est en retard dès le
- * lendemain (décision du foyer, 2026-10-18) ; sinon celle saisie.
+ * The tolerance: the whole period for a month or a season (one has until
+ * its end); none for a firm échéance, which is late from the
+ * next day (household decision, 2026-10-18); otherwise the one entered.
  */
 function toleranceDe(s: EcheanceSaisie): number {
   const periode = periodeDe(s);
@@ -692,11 +732,11 @@ export interface NouvelleEcheance {
   readonly tenue: "souple" | "ferme";
   readonly importance: (typeof IMPORTANCES)[number];
   readonly ficheId: string | null;
-  /** « N après la dernière fois » : la dernière fois, à enregistrer comme fait. */
+  /** « N after the last time »: the last time, to record as done. */
   readonly derniereFois: string | null;
-  /** Les rappels ajoutés à la main. */
+  /** The reminders added by hand. */
   readonly rappels: readonly Reminder[];
-  /** Mon exception push : notifier toujours, jamais, ou selon le tableau. */
+  /** My push exception: always notify, never, or according to the table. */
   readonly notifier: boolean | null;
 }
 
@@ -705,8 +745,8 @@ function rappelsDe(s: EcheanceSaisie): Reminder[] {
 }
 
 function recurrenceDe(s: EcheanceSaisie): ScheduledRecurrence {
-  // `superRefine` garantit une date, ou une période, hors « depuis la
-  // dernière fois ». Une période commence le premier jour.
+  // `superRefine` guarantees a date, or a period, except for « since the
+  // last time ». A period starts on the first day.
   const date = periodeDe(s)?.debut ?? fromISO(s.date ?? "1970-01-01");
   const every = { count: s.nombre ?? 1, unit: s.unite ?? "day" } as Duration;
 
@@ -714,14 +754,14 @@ function recurrenceDe(s: EcheanceSaisie): ScheduledRecurrence {
     case "once":
       return { kind: "once", on: date };
     case "interval":
-      // La première occurrence tombe à la date choisie, puis tous les N ;
-      // avec un premier saut, à la date choisie plus ce saut.
+      // The first occurrence falls on the chosen date, then every N;
+      // with a first jump, on the chosen date plus that jump.
       return s.premierSaut
         ? {
             kind: "interval",
             anchor: date,
             every,
-            // `superRefine` garantit les deux avec le premier saut.
+            // `superRefine` guarantees both with the first jump.
             firstAfter: {
               count: s.premierNombre,
               unit: s.premierUnite,
@@ -736,10 +776,10 @@ function recurrenceDe(s: EcheanceSaisie): ScheduledRecurrence {
 }
 
 /**
- * Les rangs des rappels d'une échéance « une seule fois » qui tomberaient
- * aujourd'hui ou avant : ils ne préviendraient de rien, la saisie les refuse
- * (§ 6). Pour une échéance qui revient, un rappel passé vaudra pour les
- * suivantes.
+ * The ranks of the reminders of a « once » échéance that would fall
+ * today or before: they would warn of nothing, the entry refuses them
+ * (§ 6). For a recurring échéance, a past reminder will count for the
+ * following ones.
  */
 export function rappelsDejaPasses(
   s: EcheanceSaisie,
@@ -765,9 +805,9 @@ export const RAPPEL_PASSE =
   "Ce rappel tomberait aujourd'hui ou avant : choisis un délai plus court.";
 
 /**
- * Les erreurs des rappels, tels que le formulaire les contient à l'instant :
- * de quoi les montrer pendant la saisie, avant l'envoi. Le reste peut être
- * encore incomplet (pas de nom) : seules comptent celles des rappels.
+ * The errors of the reminders, as the form holds them at this moment:
+ * enough to show them while typing, before sending. The rest may be
+ * still incomplete (no name): only those of the reminders count.
  */
 export function erreursDesRappels(
   champs: Readonly<Record<string, unknown>>,
@@ -794,7 +834,7 @@ export function erreursDesRappels(
 export function nouvelleEcheance(s: EcheanceSaisie): NouvelleEcheance {
   return {
     titre: s.titre,
-    // Liée à une fiche, elle en hérite la catégorie (§ 5.4) : rien à garder.
+    // Linked to a fiche, it inherits its category (§ 5.4): nothing to keep.
     categorie: s.ficheId === null ? s.categorie : null,
     recurrence: serializeRecurrence(recurrenceDe(s)),
     toleranceJours: toleranceDe(s),
@@ -815,8 +855,8 @@ export function nouvelleEcheance(s: EcheanceSaisie): NouvelleEcheance {
 export const remplacementSaisie = z.object({
   consommableId: z.uuid({ error: "Consommable inconnu." }),
   le: dateIso,
-  // Facultatif : sans lui, la donnée manquante est signalée (§ 5.3). ⚠️ Le
-  // vide se lit AVANT la conversion en nombre, qui en ferait 0 km.
+  // Optional: without it, the missing datum is flagged (§ 5.3). ⚠️ The
+  // empty is read BEFORE the conversion to a number, which would make it 0 km.
   compteur: z.preprocess(
     v => (v === "" || v === undefined ? null : v),
     entier(0, 10_000_000).nullable(),
@@ -825,7 +865,7 @@ export const remplacementSaisie = z.object({
 
 export type RemplacementSaisie = z.infer<typeof remplacementSaisie>;
 
-/** Un remplacement ne peut pas être daté du futur. */
+/** A replacement cannot be dated in the future. */
 export function remplacementValide(
   saisie: RemplacementSaisie,
   today: PlainDate,
@@ -834,9 +874,9 @@ export function remplacementValide(
 }
 
 /**
- * « Fait » sur un contrôle technique (décision du 14/12/2026) : la date du
- * passage, souvent antérieure, les défauts relevés, et la date limite que
- * l'écran montrait — pour ne rien cocher d'autre si elle a changé.
+ * « Done » on a technical inspection (decision of 14/12/2026): the date of the
+ * inspection, often earlier, the defects noted, and the deadline that the
+ * screen showed — so as to tick nothing else if it changed.
  */
 export const controleSaisie = z.object({
   echeanceId: z.uuid({ error: "Échéance inconnue." }),
@@ -846,10 +886,10 @@ export const controleSaisie = z.object({
 });
 
 /**
- * Un entretien à suivre (§ 5.3, décision du 12/12/2026) : ce qui se remplace
- * sur un véhicule ou un équipement, tous les tant de kilomètres et/ou tous
- * les tant de mois. Le dernier remplacement est facultatif : sans lui, pas
- * de prochain annoncé avant le premier noté.
+ * A maintenance to follow (§ 5.3, decision of 12/12/2026): what is replaced
+ * on a vehicle or an equipment, every so many kilometres and/or every so
+ * many months. The last replacement is optional: without it, no next one is
+ * announced before the first one noted.
  */
 export const entretienSaisie = z
   .object({
@@ -864,7 +904,7 @@ export const entretienSaisie = z
       entier(1, 100).nullable(),
     ),
     dureeUnite: z.enum(["month", "year"], { error: "Unité inconnue." }),
-    // ⚠️ Le vide se lit AVANT la conversion en nombre, qui en ferait 0 km.
+    // ⚠️ The empty is read BEFORE the conversion to a number, which would make it 0 km.
     le: z.preprocess(
       v => (v === "" || v === undefined ? null : v),
       dateIso.nullable(),
@@ -898,7 +938,7 @@ export const entretienSaisie = z
 
 export type EntretienSaisie = z.infer<typeof entretienSaisie>;
 
-/** La durée de vie d'un entretien saisi. */
+/** The lifespan of an entered maintenance. */
 export function dureeDeVie(s: EntretienSaisie): {
   readonly compteur: number | null;
   readonly temps: {
@@ -915,20 +955,20 @@ export function dureeDeVie(s: EntretienSaisie): {
   };
 }
 
-/** Les natures qui ont un carnet d'entretien (§ 5.3) : on peut y en ajouter. */
+/** The natures that have a maintenance log (§ 5.3): some can be added to it. */
 export function avecEntretien(nature: string): boolean {
   return nature === "vehicule" || nature === "equipement";
 }
 
-/** Le dernier remplacement d'un entretien, s'il est connu, n'est pas futur. */
+/** A maintenance's last replacement, if known, is not in the future. */
 export function entretienValide(s: EntretienSaisie, today: PlainDate): boolean {
   return s.le === null || compare(fromISO(s.le), today) <= 0;
 }
 
 /**
- * Une intervention du carnet (§ 5.3) : une date, le compteur et le coût
- * facultatifs, et au moins une ligne — un consommable remplacé, une échéance
- * faite ou une ligne libre.
+ * A log intervention (§ 5.3): a date, the counter and the cost
+ * optional, and at least one line — a consumable replaced, an échéance
+ * done or a free line.
  */
 export const interventionSaisie = z
   .object({
@@ -938,7 +978,7 @@ export const interventionSaisie = z
       v => (v === "" || v === undefined ? null : v),
       entier(0, 10_000_000).nullable(),
     ),
-    // « 89,90 » s'écrit avec une virgule en France ; arrondi au centime.
+    // « 89,90 » is written with a comma in France; rounded to the cent.
     cout: z.preprocess(
       v =>
         v === "" || v === undefined
@@ -952,8 +992,8 @@ export const interventionSaisie = z
         .nullable(),
     ),
     consommables: z.array(z.uuid({ error: "Consommable inconnu." })),
-    // Chacune avec l'occurrence que le formulaire montrait, et pour un
-    // contrôle technique, les défauts relevés.
+    // Each with the occurrence the form showed, and for a technical
+    // inspection, the defects noted.
     echeances: z.array(
       z.object({
         id: z.uuid({ error: "Échéance inconnue." }),
@@ -974,7 +1014,7 @@ export const interventionSaisie = z
     { error: "Coche ou ajoute au moins une ligne.", path: ["lignes"] },
   );
 
-/** Ce que le formulaire d'une intervention envoie, tel quel. */
+/** What an intervention form sends, as is. */
 export interface ChampsIntervention {
   readonly ficheId: string;
   readonly le: string;
@@ -991,32 +1031,32 @@ export interface ChampsIntervention {
 
 export type InterventionSaisie = z.infer<typeof interventionSaisie>;
 
-/** L'état du formulaire « Noter une intervention », tel qu'à l'envoi. */
+/** The state of the « Noter une intervention » form, as at sending. */
 export interface FormulaireIntervention {
   readonly ficheId: string;
   readonly le: string;
-  /** Le jour à Paris quand le formulaire s'est ouvert, AAAA-MM-JJ. */
+  /** The day in Paris when the form opened, YYYY-MM-DD. */
   readonly aujourdhui: string;
   readonly compteur: string;
   readonly cout: string;
   readonly consommables: readonly string[];
-  /** Les échéances proposées, avec l'occurrence affichée. */
+  /** The proposed échéances, with the occurrence displayed. */
   readonly proposees: readonly { id: string; occurrence: string }[];
   readonly cochees: readonly string[];
-  /** Parmi les proposées, les contrôles techniques. */
+  /** Among the proposed ones, the technical inspections. */
   readonly controles: readonly string[];
-  /** Les défauts relevés, pour le contrôle technique coché. */
+  /** The defects noted, for the ticked technical inspection. */
   readonly defauts: string;
   readonly libres: readonly string[];
-  /** La ligne libre en cours de saisie, pas encore ajoutée. */
+  /** The free line being typed, not yet added. */
   readonly libre: string;
 }
 
 /**
- * Ce que le formulaire envoie. Une échéance ne part qu'à la date du jour,
- * sauf un contrôle technique (`interventionValide`), avec l'occurrence
- * affichée et, pour un contrôle, ses défauts ; une ligne tapée sans
- * « Ajouter » compte aussi, une fois.
+ * What the form sends. An échéance goes only on today's date,
+ * except a technical inspection (`interventionValide`), with the occurrence
+ * displayed and, for an inspection, its defects; a line typed without
+ * « Ajouter » counts too, once.
  */
 export function champsIntervention(
   f: FormulaireIntervention,
@@ -1048,13 +1088,13 @@ export function champsIntervention(
 }
 
 /**
- * Ce qui ne va pas dans une intervention, au regard du jour ; `null` si elle
- * peut s'enregistrer. Pas de date future. Et une échéance ne se coche qu'à
- * la date du jour : cocher l'occurrence en cours à une date passée la
- * validerait sans qu'elle ait été faite, et décalerait toute la suite sans
- * montrer la conséquence d'abord (SPEC § 3.3, saisie rétroactive à venir).
- * Seule exception, un contrôle technique (`controles`) : le formulaire montre
- * le prochain avant l'envoi (décision du 12/12/2026).
+ * What is wrong in an intervention, with regard to the day; `null` if it
+ * can be saved. No future date. And an échéance is ticked only on
+ * today's date: ticking the current occurrence on a past date would
+ * validate it without it having been done, and shift the whole series without
+ * showing the consequence first (SPEC § 3.3, retroactive entry to come).
+ * The only exception, a technical inspection (`controles`): the form shows
+ * the next one before sending (decision of 12/12/2026).
  */
 export function interventionValide(
   saisie: InterventionSaisie,
@@ -1073,17 +1113,17 @@ export function interventionValide(
 }
 
 /* ------------------------------------------------------------------------ */
-/* Garantie : la fiche de l'objet et sa fin de garantie                     */
+/* Warranty: the object's fiche and its end of warranty                     */
 /* ------------------------------------------------------------------------ */
 
 export const GARANTIE_PAR_DEFAUT = { count: 2, unit: "year" } as const;
 export const PREAVIS_GARANTIE_JOURS = 30;
 
-/** La source d'une fin de garantie : l'échéance la suit (§ 5.2). */
+/** The source of an end of warranty: the échéance follows it (§ 5.2). */
 export const LIBELLE_DATE_ACHAT = "Date d'achat";
 export const LIBELLE_DUREE_GARANTIE = "Durée de garantie";
 
-/** Le titre d'une fin de garantie, à la création comme quand elle suit sa fiche. */
+/** An end of warranty's title, at creation and when it follows its fiche. */
 export const titreGarantie = (titre: string) => `Fin de garantie — ${titre}`;
 
 export const garantieSaisie = z.object({
@@ -1098,7 +1138,7 @@ export const garantieSaisie = z.object({
 
 export type GarantieSaisie = z.infer<typeof garantieSaisie>;
 
-/** Une date d'achat ne peut pas être dans le futur. */
+/** A purchase date cannot be in the future. */
 export function achatValide(saisie: GarantieSaisie, today: PlainDate): boolean {
   return compare(fromISO(saisie.dateAchat), today) <= 0;
 }
@@ -1129,11 +1169,11 @@ export function nouvelleGarantie(s: GarantieSaisie): {
       categorie: s.categorie,
       attributs,
     },
-    // Une garantie : souple, pour mémoire, sans « Reporter » (§ 3.8d), et
-    // dérivée de la date d'achat (§ 5.2).
+    // A warranty: soft, for memory, without « Reporter » (§ 3.8d), and
+    // derived from the purchase date (§ 5.2).
     echeance: {
       titre: titreGarantie(s.titre),
-      // Liée à l'objet : elle en hérite la catégorie (§ 5.4).
+      // Linked to the object: it inherits its category (§ 5.4).
       categorie: null,
       recurrence: {
         kind: "derived",
@@ -1158,8 +1198,8 @@ export type Resultat<T> =
   | { readonly ok: false; readonly erreurs: Readonly<Record<string, string>> };
 
 /**
- * Valide les champs d'un formulaire ; une erreur par champ, en français. Dans
- * une liste, une erreur par élément : `rappels.1` pour le deuxième rappel.
+ * Validates a form's fields; one error per field, in French. In
+ * a list, one error per element: `rappels.1` for the second reminder.
  */
 export function lire<T>(
   schema: z.ZodType<T>,
