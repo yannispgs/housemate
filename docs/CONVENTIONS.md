@@ -68,8 +68,8 @@ official docs of each tool (Next.js in `node_modules/next/dist/docs/`).
 - ⚠️ The Biome `a11y` category stays **on**: never disable it. Colour-blind
   safe palette, a table view for every frieze, touch targets ≥ 44 px.
 - 2 spaces, double quotes, semicolons, 80 columns; no error or warning left.
-- Components `PascalCase.tsx`, other modules `kebab-case.ts`; identifiers in
-  English, comments in English (existing French comments stay until the line
+- Components `PascalCase.tsx`, other modules `kebab-case.ts`; identifiers
+  follow the French domain vocabulary, comments are in English (existing French comments stay until the line
   is touched); JSDoc on exported APIs.
 - Owner's style rules:
   1. never an inline `return`: braces, newline, indent (Biome enforces);
