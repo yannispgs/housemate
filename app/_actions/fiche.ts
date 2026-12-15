@@ -43,8 +43,8 @@ function rafraichir(ficheId: string): void {
 }
 
 /**
- * Renommer une fiche (§ 4.2, décision du 25/10/2026). Rend `null` si c'est
- * enregistré, sinon ce qui ne va pas.
+ * Rename a fiche (§ 4.2, decision of 25/10/2026). Returns `null` if it is
+ * saved, otherwise what is wrong.
  */
 export async function renommer(
   ficheId: string,
@@ -64,7 +64,7 @@ export async function renommer(
   const fait = await enMonNom(async tx => {
     const renommee = await renommerFiche(tx, id.data, saisie.valeur.titre);
 
-    // Une échéance dérivée porte le nom de sa fiche : elle le suit.
+    // A derived échéance carries its fiche's name: it follows it.
     if (renommee) {
       await deriver(tx, id.data);
     }
@@ -82,9 +82,9 @@ export async function renommer(
 }
 
 /**
- * Changer le type et la catégorie d'une fiche (décision du 09/12/2026) : ce
- * qui découlait de l'ancien type s'arrête, sans rien effacer. Rend `null` si
- * c'est enregistré, sinon ce qui ne va pas.
+ * Change a fiche's type and category (decision of 09/12/2026): what
+ * followed from the old type stops, nothing is erased. Returns `null` if
+ * it is saved, otherwise what is wrong.
  */
 export async function reclasser(
   ficheId: string,
@@ -103,15 +103,15 @@ export async function reclasser(
 
   const { nature, categorie } = saisie.valeur;
   const fait = await enMonNom(async tx => {
-    // « cuisine » rejoint « Cuisine », comme à la création (§ 5.4).
+    // « cuisine » joins « Cuisine », as at creation (§ 5.4).
     const connue = categorieConnue(
       categorie,
       categoriesProposees(await listerCategories(tx)),
     );
     const reclassee = await reclasserFiche(tx, id.data, nature, connue);
 
-    // La garantie d'un équipement, le renouvellement d'un document : ils
-    // s'arrêtent ou reviennent avec le type.
+    // An equipment's warranty, a document's renewal: they stop or come back
+    // with the type.
     if (reclassee) {
       await deriver(tx, id.data);
     }
@@ -128,7 +128,7 @@ export async function reclasser(
   return null;
 }
 
-/** Les champs de la section « Plantation », tels que saisis. */
+/** The « Plantation » section's fields, as entered. */
 export interface ChampsPlantation {
   readonly potOuTerre: string;
   readonly emplacement: string;
@@ -139,9 +139,9 @@ export interface ChampsPlantation {
 }
 
 /**
- * En pot ou en terre, l'emplacement et les seuils de gel et de chaleur d'une
- * plante (§ 12.2, § 12.4). Un emplacement qui ne diffère d'un connu que par la casse
- * est ramené à celui-ci.
+ * Potted or in the ground, the location and the frost and heat thresholds of a
+ * plant (§ 12.2, § 12.4). A location that differs from a known one only by case
+ * is brought back to it.
  */
 export async function situer(
   ficheId: string,
@@ -215,8 +215,8 @@ export async function arroser(
 }
 
 /**
- * Archiver une fiche qui a des données (§ 4.5) : elle quitte la vue
- * courante, ses échéances s'arrêtent, rien n'est effacé.
+ * Archive a fiche that has data (§ 4.5): it leaves the current view,
+ * its échéances stop, nothing is erased.
  */
 export async function archiver(ficheId: string): Promise<string | null> {
   const id = z.uuid().safeParse(ficheId);
@@ -230,7 +230,7 @@ export async function archiver(ficheId: string): Promise<string | null> {
   return null;
 }
 
-/** Remettre une fiche archivée dans la vue courante. */
+/** Put an archived fiche back in the current view. */
 export async function restaurer(ficheId: string): Promise<string | null> {
   const id = z.uuid().safeParse(ficheId);
 
@@ -244,8 +244,8 @@ export async function restaurer(ficheId: string): Promise<string | null> {
 }
 
 /**
- * Supprimer une fiche vide (décision du foyer, 07/12/2026). Une fiche qui a
- * des données ne se supprime pas : on propose de l'archiver.
+ * Delete an empty fiche (household decision, 07/12/2026). A fiche that has
+ * data is not deleted: archiving is offered.
  */
 export async function supprimer(ficheId: string): Promise<string | null> {
   const id = z.uuid().safeParse(ficheId);
@@ -270,9 +270,9 @@ export async function supprimer(ficheId: string): Promise<string | null> {
 }
 
 /**
- * Les infos de base d'une fiche (§ 4.1, décisions du 27/10/2026), et les
- * échéances qui en dérivent. Rend `null` si c'est enregistré, sinon les
- * erreurs par champ (`formulaire` : la fiche elle-même).
+ * A fiche's basic info (§ 4.1, decisions of 27/10/2026), and the
+ * échéances derived from it. Returns `null` if saved, otherwise the
+ * errors per field (`formulaire`: the fiche itself).
  */
 export async function renseigner(
   ficheId: string,

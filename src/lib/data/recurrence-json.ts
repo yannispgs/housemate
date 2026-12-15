@@ -1,12 +1,12 @@
 /**
- * Une récurrence telle qu'elle est stockée en base (`app.echeances.recurrence`,
- * JSON), et sa traduction vers le type du domaine. Les dates y sont écrites
- * « AAAA-MM-JJ » : lisibles, et comparables à l'œil.
+ * A recurrence as stored in the database (`app.echeances.recurrence`,
+ * JSON), and its translation to the domain type. Dates are written there
+ * « YYYY-MM-DD »: readable, and comparable by eye.
  *
- * Première version (décision du foyer, 2026-10-13) : les quatre motifs
- * courants — une seule fois, intervalle, date annuelle, depuis la dernière
- * fois — et la dérivée d'une date, pour les garanties. Le moteur sait les neuf ; une récurrence d'un autre motif est
- * refusée à la lecture plutôt qu'interprétée de travers.
+ * First version (household decision, 2026-10-13): the four common
+ * patterns — once, interval, yearly date, since the last time — and the
+ * derivation from a date, for warranties. The engine knows all nine; a recurrence of another pattern is
+ * refused on reading rather than misread. Seasonal (watering) came later.
  */
 import { z } from "zod";
 import { isMonth, type Month } from "@/lib/domain/month";
@@ -22,15 +22,15 @@ const duration = z.object({
 });
 
 export const recurrenceJson = z.discriminatedUnion("kind", [
-  // `source` : l'attribut de la fiche dont l'échéance est le calcul (§ 5.2,
-  // décision du 27/10/2026) ; elle le suit quand il change.
+  // `source`: the fiche attribute the échéance is the computation of (§ 5.2,
+  // decision of 27/10/2026); it follows it when it changes.
   z.object({
     kind: z.literal("once"),
     on: isoDate,
     source: z.string().optional(),
   }),
-  // `firstAfter` : un premier saut différent des suivants (§ 3.4c, décision
-  // du 12/12/2026) — 4 ans, puis tous les 2 ans.
+  // `firstAfter`: a first jump different from the following ones (§ 3.4c,
+  // decision of 12/12/2026) — 4 years, then every 2 years.
   z.object({
     kind: z.literal("interval"),
     anchor: isoDate,
@@ -44,8 +44,8 @@ export const recurrenceJson = z.discriminatedUnion("kind", [
     month: z.number().int().refine(isMonth),
     day: z.number().int().min(1).max(31),
   }),
-  // `firstOn` : la première fois, tant que rien n'est fait — le contrôle
-  // technique, dérivé de la 1re immatriculation (décision du 12/12/2026).
+  // `firstOn`: the first time, while nothing is done — the technical
+  // inspection, derived from the 1st registration (decision of 12/12/2026).
   z.object({
     kind: z.literal("sinceCompletion"),
     after: duration,
@@ -61,8 +61,8 @@ export const recurrenceJson = z.discriminatedUnion("kind", [
     startDay: z.number().int().min(1).max(31),
     source: z.string().optional(),
   }),
-  // 5 — dérivée d'une date : la fin de garantie, date d'achat + durée
-  // (décision du foyer, 2026-10-13). Le décalage peut être négatif (§ 3.4a).
+  // 5 — derived from a date: the end of a warranty, purchase date + duration
+  // (household decision, 2026-10-13). The offset may be negative (§ 3.4a).
   z.object({
     kind: z.literal("derived"),
     sourceDate: isoDate,
@@ -79,7 +79,7 @@ export const recurrenceJson = z.discriminatedUnion("kind", [
 
 export type RecurrenceJson = z.infer<typeof recurrenceJson>;
 
-/** Le JSON stocké, vers le type du domaine ; `null` s'il n'est pas lisible. */
+/** The stored JSON, to the domain type; `null` if it is not readable. */
 export function parseRecurrence(value: unknown): ScheduledRecurrence | null {
   const parsed = recurrenceJson.safeParse(value);
 
@@ -100,7 +100,7 @@ export function parseRecurrence(value: unknown): ScheduledRecurrence | null {
         ...(r.firstAfter && { firstAfter: r.firstAfter as Duration }),
       };
     case "annual":
-      // `isMonth` l'a vérifié ci-dessus.
+      // `isMonth` checked it above.
       return { kind: "annual", month: r.month as Month, day: r.day };
     case "sinceCompletion":
       return {
@@ -124,7 +124,7 @@ export function parseRecurrence(value: unknown): ScheduledRecurrence | null {
   }
 }
 
-/** Le type du domaine, vers le JSON à stocker. */
+/** The domain type, to the JSON to store. */
 export function serializeRecurrence(
   recurrence: ScheduledRecurrence,
 ): RecurrenceJson {

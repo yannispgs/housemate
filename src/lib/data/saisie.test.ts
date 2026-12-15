@@ -36,7 +36,7 @@ import {
 } from "@/lib/data/saisie";
 import { fromISO } from "@/lib/domain/plain-date";
 
-/** Un champ à `undefined` est absent du formulaire. */
+/** A field set to `undefined` is absent from the form. */
 const echeance = (champs: Record<string, string | undefined>) =>
   lire(
     echeanceSaisie,
@@ -180,7 +180,7 @@ describe("fiche vierge", () => {
     expect(
       lire(planteSaisie, { seuilDegats: "10", seuilDegatsChaleur: "10" }),
     ).toMatchObject(erreurs);
-    // Un côté réduit à son seuil de mort compte aussi.
+    // A side reduced to its death threshold counts too.
     expect(
       lire(planteSaisie, { seuilMort: "20", seuilMortChaleur: "15" }),
     ).toMatchObject(erreurs);
@@ -253,7 +253,7 @@ describe("échéance, un mois ou une saison au lieu d'une date", () => {
       valeur({ precision: "saison", saison: "hiver", annee: "2027" }),
     ).toMatchObject({
       recurrence: { kind: "once", on: "2027-12-01" },
-      // 31 + 31 + 29 jours (2028 est bissextile), moins le premier.
+      // 31 + 31 + 29 days (2028 is a leap year), minus the first.
       toleranceJours: 90,
     });
   });
@@ -442,8 +442,8 @@ describe("échéance, rappels à la main", () => {
       return r.valeur;
     };
     const aujourdhui = fromISO("2026-10-25");
-    // Le 1er novembre : une semaine avant tombe aujourd'hui, six jours avant
-    // demain, un mois avant est passé.
+    // On 1 November: a week before falls today, six days before
+    // tomorrow, a month before is past.
     const trois = {
       rappel0Nombre: "1",
       rappel0Unite: "week",
@@ -523,7 +523,7 @@ describe("échéance", () => {
       premierUnite: "year",
     });
 
-    // La date reste l'ancre : c'est le premier saut qui diffère.
+    // The date remains the anchor: it is the first jump that differs.
     expect(r.ok && nouvelleEcheance(r.valeur).recurrence).toEqual({
       kind: "interval",
       anchor: "2022-03-14",
@@ -670,13 +670,13 @@ describe("garantie — la fiche de l'objet et sa fin de garantie", () => {
 
     expect(r.ok && nouvelleGarantie(r.valeur).echeance).toEqual({
       titre: "Fin de garantie — Balance",
-      // Liée à l'objet : elle en hérite la catégorie (§ 5.4).
+      // Linked to the object: it inherits its category (§ 5.4).
       categorie: null,
       recurrence: {
         kind: "derived",
         sourceDate: "2026-10-13",
         offset: { count: 2, unit: "year" },
-        // Elle suit la date d'achat de sa fiche.
+        // It follows its fiche's purchase date.
         source: "Date d'achat",
       },
       toleranceJours: 0,
@@ -1112,7 +1112,7 @@ describe("marques : proposées à mesure qu'on les écrit", () => {
 
 describe("erreurs des rappels pendant la saisie", () => {
   const aujourdhui = fromISO("2026-10-25");
-  // Le formulaire tel qu'il s'ouvre : pas encore de nom.
+  // The form as it opens: no name yet.
   const formulaire = {
     importance: "normal",
     tenue: "souple",
@@ -1229,7 +1229,7 @@ describe("intervention du carnet (§ 5.3)", () => {
       echeances: [{ id: FICHE, occurrence: "2026-03-03" }],
     });
 
-    // Le 03/03 saisi le 10/03 : l'occurrence en cours serait validée à tort.
+    // The 03/03 entered on 10/03: the current occurrence would wrongly be validated.
     expect(
       lue.ok && interventionValide(lue.valeur, fromISO("2026-03-10"), []),
     ).toBe("Une échéance ne se coche ici qu'à la date du jour.");
@@ -1237,7 +1237,7 @@ describe("intervention du carnet (§ 5.3)", () => {
       lue.ok && interventionValide(lue.valeur, fromISO("2026-03-03"), []),
     ).toBeNull();
 
-    // Sans échéance, une date passée reste possible.
+    // Without an échéance, a past date remains possible.
     const sansEcheance = lire(interventionSaisie, base);
 
     expect(
@@ -1331,7 +1331,7 @@ describe("intervention du carnet (§ 5.3)", () => {
       expect(champsIntervention(controle).echeances).toEqual([
         { id: "e1", occurrence: "2026-03-01", note: "Usure des pneus AV" },
       ]);
-      // Les défauts ne vont qu'au contrôle ; vides, ils ne partent pas.
+      // Defects go only to the inspection; empty, they are not sent.
       expect(
         champsIntervention({ ...controle, le: "2026-03-03" }).echeances,
       ).toEqual([

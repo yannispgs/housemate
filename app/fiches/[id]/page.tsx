@@ -62,11 +62,11 @@ import { intervenir, remplacer } from "../../_actions/entretien";
 export const metadata: Metadata = { title: "Fiche" };
 
 /**
- * ⚠️ Écran provisoire : la fiche n'est pas encore dessinée dans Claude
- * Design (`a-dessiner.md`, § 2.1). Titre renommable, plantation d'une
- * plante, attributs, pièces jointes, carnet d'entretien (une ligne par consommable),
- * échéances liées ; un tap sur l'une d'elles ouvre sa carte dans une modale ;
- * en pied, supprimer (vide) ou archiver. La frise viendra avec sa maquette.
+ * ⚠️ Provisional screen: the fiche is not yet drawn in Claude
+ * Design (`a-dessiner.md`, § 2.1). Renamable title, a plant's
+ * planting, attributes, attachments, maintenance log (one line per consumable),
+ * linked échéances; a tap on one opens its card in a modal;
+ * at the bottom, delete (empty) or archive. The frieze will come with its mockup.
  */
 export default async function Page({
   params,
@@ -116,13 +116,13 @@ export default async function Page({
   const plante = fiche.nature === "plante";
   const sectionPlante = plantation(fiche.attributs);
   const periodesArrosage = arrosageDe(fiche.attributs);
-  // Ceux d'une plante ont leur propre section, modifiable (§ 12.4).
+  // A plant's own are in their own, editable section (§ 12.4).
   const informations = plante
     ? fiche.attributs.filter(a => !LIBELLES_PLANTATION.includes(a.libelle))
     : fiche.attributs;
-  // Les infos de base de sa nature, modifiables (§ 4.1).
+  // The basic infos of its nature, editable (§ 4.1).
   const avecInfos = INFOS[fiche.nature].length > 0;
-  // Un véhicule ou un équipement vivant : on y ajoute des entretiens.
+  // A living vehicle or equipment: maintenance can be added to it.
   const entretenue = fiche.archiveeLe === null && avecEntretien(fiche.nature);
 
   return (
@@ -131,7 +131,7 @@ export default async function Page({
       subtitle={
         <TypeFiche
           ficheId={fiche.id}
-          // Archivée, ce qui découle de son type est déjà arrêté.
+          // Archived, what follows from its type is already stopped.
           modifiable={fiche.archiveeLe === null}
           nature={fiche.nature}
           categorie={fiche.categorie}
@@ -256,9 +256,9 @@ export default async function Page({
           jour={jour}
           intervention={{
             ficheId: fiche.id,
-            // Un compteur au plan, un relevé, ou une entrée du carnet notée
-            // au compteur. Sans aucun des trois, la fiche n'a pas encore de
-            // compteur connu (la nature de la fiche le dira, #52).
+            // A counter on the plan, a reading, or a log entry noted
+            // at the counter. With none of the three, the fiche has no known
+            // counter yet (the fiche's nature will tell, #52).
             auCompteur:
               consommablesDuCarnet.some(
                 c => c.dureeKm !== null || c.releves.length > 0,
@@ -267,10 +267,10 @@ export default async function Page({
               id: c.id,
               intitule: c.intitule,
             })),
-            // Seules celles qui ont une occurrence à cocher, avec elle :
-            // l'enregistrement refuse si elle a changé entre-temps. Un
-            // contrôle technique se coche même en avance, et dit quand il a
-            // été passé pour la dernière fois.
+            // Only those with an occurrence to tick, along with it: saving
+            // refuses if it changed meanwhile. A technical inspection
+            // can be ticked even early, and says when it was last
+            // taken.
             echeances: rows
               .filter(r => carnet.echeances.includes(r.id))
               .flatMap(r => {

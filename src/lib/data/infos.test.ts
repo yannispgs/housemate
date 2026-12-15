@@ -397,8 +397,8 @@ describe("echeancesDerivees", () => {
       {
         source: "1re immatriculation",
         titre: "Contrôle technique — La Clio",
-        // 4 ans après — 2028 est bissextile, le 29 février tient ; puis
-        // 2 ans après le dernier passé.
+        // 4 years after — 2028 is a leap year, 29 February holds; then
+        // 2 years after the last one taken.
         recurrence: {
           kind: "sinceCompletion",
           after: { count: 2, unit: "year" },
@@ -433,7 +433,7 @@ describe("le contrôle technique", () => {
     expect(prochainControle(d("2025-11-20"), d("2023-11-02"))).toEqual(
       d("2027-11-20"),
     );
-    // Un contrôle plus ancien saisi après coup ne recule pas le prochain.
+    // An older inspection entered after the fact does not push the next one back.
     expect(prochainControle(d("2021-11-10"), d("2025-11-20"))).toEqual(
       d("2027-11-20"),
     );

@@ -204,7 +204,7 @@ describe("la récurrence d'une période (saison de 3 semaines)", () => {
     expect(nextOccurrence(recurrence, { from: fromISO("2026-05-02") })).toEqual(
       fromISO("2026-05-22"),
     );
-    // Hors saison : la saison suivante recommence le 1er mai.
+    // Out of season: the next season starts again on 1 May.
     expect(nextOccurrence(recurrence, { from: fromISO("2026-11-15") })).toEqual(
       fromISO("2027-05-01"),
     );

@@ -1,8 +1,8 @@
 /**
- * Une plante en pot ou en terre, et son emplacement (SPEC § 12.4, décisions
- * du 25/10/2026) : deux attributs de la fiche, montrés en label et servant
- * de filtre dans l'inventaire. Et ses seuils de gel (§ 12.2), qui décident
- * de la veille du soir, et de chaleur (décision du 10/12/2026). Logique pure.
+ * A potted or in-ground plant, and its location (SPEC § 12.4, decisions
+ * of 25/10/2026): two attributes of the fiche, shown as a label and used
+ * as a filter in the inventory. And its frost thresholds (§ 12.2), which decide
+ * the evening watch, and its heat thresholds (decision of 10/12/2026). Pure logic.
  */
 
 import type { Attribut } from "@/lib/data/saisie";
@@ -16,7 +16,7 @@ export const LIBELLE_SEUIL_DEGATS_CHALEUR = "Seuil de dégâts (chaleur)";
 export const LIBELLE_SEUIL_MORT_CHALEUR = "Seuil de mort (chaleur)";
 export const LIBELLE_ARROSAGE = "Arrosage";
 
-/** Les libellés que la section « Plantation » de la fiche tient elle-même. */
+/** The labels that the fiche's « Plantation » section holds itself. */
 export const LIBELLES_PLANTATION: readonly string[] = [
   LIBELLE_POT,
   LIBELLE_EMPLACEMENT,
@@ -30,7 +30,7 @@ export const LIBELLES_PLANTATION: readonly string[] = [
 export const POT_OU_TERRE = ["En pot", "En terre"] as const;
 export type PotOuTerre = (typeof POT_OU_TERRE)[number];
 
-/** Proposés d'office ; une pièce saisie une fois s'y ajoute. */
+/** Offered by default; a room entered once is added to them. */
 export const EMPLACEMENTS_DE_DEPART = ["Extérieur", "Véranda"] as const;
 
 export interface SituationPlante {
@@ -46,7 +46,7 @@ function texte(attributs: readonly Attribut[], libelle: string): string | null {
   return attribut?.type === "texte" ? attribut.valeur : null;
 }
 
-/** Ce que les attributs disent de la plante ; une valeur inconnue est ignorée. */
+/** What the attributes say about the plant; an unknown value is ignored. */
 export function situationPlante(
   attributs: readonly Attribut[],
 ): SituationPlante {
@@ -59,8 +59,8 @@ export function situationPlante(
 }
 
 /**
- * Les seuils d'une plante. Au gel (§ 12.2) : dégâts, qui déclenche l'alerte ;
- * mort, qui en dit la gravité. À la chaleur, les mêmes, vers le haut.
+ * A plant's thresholds. For frost (§ 12.2): damage, which triggers the alert;
+ * death, which tells how serious it is. For heat, the same, upward.
  */
 export interface SeuilsPlante {
   readonly seuilDegats: number | null;
@@ -69,7 +69,7 @@ export interface SeuilsPlante {
   readonly seuilMortChaleur: number | null;
 }
 
-/** Tout ce que la section « Plantation » d'une fiche dit de la plante. */
+/** Everything a fiche's « Plantation » section says about the plant. */
 export type Plantation = SituationPlante & SeuilsPlante;
 
 function temperature(
@@ -94,7 +94,7 @@ export function plantation(attributs: readonly Attribut[]): Plantation {
   return { ...situationPlante(attributs), ...seuilsPlante(attributs) };
 }
 
-/** « En pot · Véranda », ou ce qui en est connu ; vide sinon. */
+/** « En pot · Véranda », or what is known of it; empty otherwise. */
 export function labelsPlante(situation: SituationPlante): string[] {
   return [situation.pot, situation.emplacement].filter(
     (v): v is string => v !== null,
@@ -102,10 +102,10 @@ export function labelsPlante(situation: SituationPlante): string[] {
 }
 
 /**
- * Les attributs avec ce libellé remplacé par la valeur (en texte), à la même
- * place ; ajouté à la fin s'il manquait, retiré si la valeur est `null`.
+ * The attributes with this label replaced by the value (as text), in the same
+ * place; appended if it was missing, removed if the value is `null`.
  */
-/** L'attribut `libelle` remplacé à sa place, ajouté à la fin, ou retiré. */
+/** The `libelle` attribute replaced in place, appended, or removed. */
 function remplacer(
   attributs: readonly Attribut[],
   libelle: string,
@@ -126,7 +126,7 @@ function remplacer(
   });
 }
 
-/** Les attributs d'une plante nouvelle, dans l'ordre de la fiche. */
+/** The attributes of a new plant, in the fiche's order. */
 export function avecAttribut(
   attributs: readonly Attribut[],
   libelle: string,
@@ -151,7 +151,7 @@ function avecTemperature(
   );
 }
 
-/** Les attributs d'une fiche, avec ce que dit la section « Plantation ». */
+/** A fiche's attributes, with what the « Plantation » section says. */
 export function avecPlantation(
   attributs: readonly Attribut[],
   plante: Plantation,
@@ -206,14 +206,14 @@ export function attributsPlante(plante: Plantation): Attribut[] {
 /* Filtre de l'inventaire                                                   */
 /* ------------------------------------------------------------------------ */
 
-/** Un critère du menu « Plantes » : en pot / en terre, ou un emplacement. */
+/** A criterion of the « Plantes » menu: potted / in the ground, or a location. */
 export type CriterePlante =
   | { readonly sorte: "pot"; readonly valeur: PotOuTerre }
   | { readonly sorte: "emplacement"; readonly valeur: string };
 
 /**
- * Les critères à proposer, en deux groupes : en pot / en terre, puis les
- * emplacements réellement employés, dans l'ordre alphabétique.
+ * The criteria to offer, in two groups: potted / in the ground, then the
+ * locations actually used, in alphabetical order.
  */
 export function criteresPlantes(
   situations: readonly SituationPlante[],

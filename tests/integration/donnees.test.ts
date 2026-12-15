@@ -68,9 +68,9 @@ import {
 import { DIRECT_URL } from "./env";
 
 /**
- * La couche de données de l'app (src/lib/data/store.ts) contre la base
- * locale : tout passe par `commeMembre`, donc sous la RLS du rôle
- * `authenticated`, comme en production.
+ * The app's data layer (src/lib/data/store.ts) against the local
+ * database: everything goes through `commeMembre`, so under the RLS of the
+ * `authenticated` role, as in production.
  */
 const owner = postgres(DIRECT_URL, { max: 1, onnotice: () => {} });
 
@@ -191,7 +191,7 @@ describe("lecture au nom d'un membre", () => {
       destinataire: "Moi",
       completions: [],
     });
-    // Le libellé dépend de qui regarde (§ 7.3) : pas de surnom donné ici.
+    // The label depends on who looks (§ 7.3): no nickname given here.
     expect(vueParConjoint?.destinataire).toBe("Un membre");
   });
 
@@ -476,7 +476,7 @@ describe("ajouts", () => {
           seuilMortChaleur: null,
         }),
       ).toBe(true);
-      // Ce n'est pas une plante : rien ne change.
+      // This is not a plant: nothing changes.
       expect(
         await modifierPlante(tx, garage, { ...VIERGE, pot: "En pot" }),
       ).toBe(false);
@@ -644,7 +644,7 @@ describe("rappels (§ 6)", () => {
       preavisJours: "30",
       motif: "once",
       date: "2026-12-01",
-      // Un mois avant pour ne pas l'oublier, puis la veille.
+      // A month before so as not to forget it, then the day before.
       rappel0Nombre: "1",
       rappel0Unite: "month",
       rappel0Email: "on",
@@ -781,8 +781,8 @@ describe("supprimer ou archiver une fiche (§ 4.5)", () => {
           'souple', ${id}, ${conjoint.id})`,
     );
 
-    // Elle ne lui paraît pas vide : on lui propose d'archiver, pas un
-    // « Supprimer » voué à l'échec.
+    // To them it does not look empty: archiving is offered, not a
+    // « Supprimer » doomed to fail.
     expect(
       await commeMembre(sql(), conjoint.compte, tx => lireFiche(tx, id)),
     ).toMatchObject({ vide: false, echeances: [] });
@@ -868,7 +868,7 @@ describe("supprimer ou archiver une fiche (§ 4.5)", () => {
     await commeMembre(sql(), moi.compte, tx => archiverFiche(tx, id));
 
     expect(await titres(conjoint)).not.toContain("Huiler l'établi");
-    // Rien n'est dit de l'archivage d'une fiche d'un autre foyer.
+    // Nothing is said about archiving another household's fiche.
     expect(
       await commeMembre(
         sql(),
@@ -1081,7 +1081,7 @@ describe("plan d'entretien (§ 5.3)", () => {
       });
     });
 
-    // Vu par l'autre membre du foyer.
+    // Seen by the household's other member.
     const plan = await commeMembre(sql(), conjoint.compte, tx =>
       lirePlanEntretien(tx, ficheId),
     );
@@ -1129,7 +1129,7 @@ describe("plan d'entretien (§ 5.3)", () => {
       remplacements: [{ le: fromISO("2026-01-10"), compteur: null }],
     });
 
-    // Devenue purement kilométrique.
+    // Now purely mileage-based.
     await commeMembre(sql(), moi.compte, tx =>
       modifierDureeDeVie(tx, id, { compteur: 90_000, temps: null }),
     );
@@ -1245,7 +1245,7 @@ describe("plan d'entretien (§ 5.3)", () => {
         ),
       );
 
-    // Souple et 7,5 % par défaut.
+    // Soft and 7.5 % by default.
     expect(await tenues()).toEqual({
       Balais: ["souple", 0.075],
       Courroie: ["souple", 0.075],
@@ -1256,7 +1256,7 @@ describe("plan d'entretien (§ 5.3)", () => {
         reglerEntretien(tx, ficheId, { tenue: "ferme", seuil: 0.15 }),
       ),
     ).toBe(true);
-    // La courroie hérite ; les balais gardent leur tenue propre.
+    // The belt inherits; the wipers keep their own hold.
     expect(await tenues()).toEqual({
       Balais: ["souple", 0.15],
       Courroie: ["ferme", 0.15],
@@ -1322,7 +1322,7 @@ describe("plan d'entretien (§ 5.3)", () => {
 
     await commeMembre(sql(), conjoint.compte, async tx => {
       await remplacerConsommable(tx, id, fromISO("2026-10-17"), 90_200);
-      // Sans kilométrage : le remplacement seul, sans relevé.
+      // Without mileage: the replacement alone, without a reading.
       await remplacerConsommable(tx, id, fromISO("2026-10-18"), null);
     });
 
@@ -1337,7 +1337,7 @@ describe("plan d'entretien (§ 5.3)", () => {
       { le: fromISO("2026-10-17"), valeur: 90_200 },
     ]);
 
-    // Un autre foyer ne remplace rien.
+    // Another household replaces nothing.
     await expect(
       commeMembre(sql(), voisin.compte, tx =>
         remplacerConsommable(tx, id, fromISO("2026-10-17"), 1),
@@ -1389,13 +1389,13 @@ describe("plan d'entretien (§ 5.3)", () => {
       return rows.map(r => r.id as string);
     });
 
-    // Son auteur garde le carnet, sans pouvoir la cocher dans une
-    // intervention que tous liront.
+    // Its author keeps the log, without being able to tick it in an
+    // intervention that everyone will read.
     expect(
       await commeMembre(sql(), moi.compte, tx => lireCarnet(tx, ficheId)),
     ).toEqual({ entretien: true, echeances: [], controles: [], entrees: [] });
 
-    // Faite : sa complétion ne rejoint pas l'historique non plus.
+    // Done: its completion does not join the history either.
     await commeMembre(sql(), moi.compte, tx =>
       completer(
         tx,
@@ -1469,7 +1469,7 @@ describe("plan d'entretien (§ 5.3)", () => {
       );
       await annulerCompletions(tx, [annulee]);
     });
-    // Archivée : son historique reste au carnet.
+    // Archived: its history stays in the log.
     await owner`update app.echeances set archivee_le = now() where id = ${revision}`;
 
     expect(vide).toEqual({
@@ -1572,7 +1572,7 @@ describe("plan d'entretien (§ 5.3)", () => {
       { ...ligne, genre: "libre", libelle: "Plaquettes AR", intervention },
       { ...ligne, genre: "echeance", libelle: "Révision", intervention },
     ]);
-    // Le kilométrage est aussi un relevé, et chaque remplacement compte.
+    // Mileage is also a reading, and every replacement counts.
     expect(plan.releves).toEqual([
       { le: fromISO("2026-03-03"), valeur: 45_000 },
     ]);
@@ -1581,7 +1581,7 @@ describe("plan d'entretien (§ 5.3)", () => {
       [{ le: fromISO("2026-03-03"), compteur: 45_000 }],
     ]);
 
-    // Un autre foyer n'en voit rien.
+    // Another household sees none of it.
     expect(
       await commeMembre(sql(), voisin.compte, tx => lireCarnet(tx, ficheId)),
     ).toEqual({ entretien: false, echeances: [], controles: [], entrees: [] });
@@ -1610,7 +1610,7 @@ describe("plan d'entretien (§ 5.3)", () => {
     );
     const [controle] = avant.controles;
 
-    // Un carnet, même vide : le contrôle technique est de l'entretien.
+    // A log, even empty: the technical inspection is maintenance.
     expect(avant).toEqual({
       entretien: true,
       echeances: [controle],
@@ -1651,7 +1651,7 @@ describe("plan d'entretien (§ 5.3)", () => {
         note: "Usure des pneus AV",
       },
     ]);
-    // Le suivant, 2 ans après le contrôle réel.
+    // The next one, 2 years after the actual inspection.
     const ct = echeances.find(e => e.id === controle);
 
     expect(ct && situer(ct, fromISO("2026-12-13"))?.occurrence).toMatchObject({
@@ -1681,7 +1681,7 @@ describe("plan d'entretien (§ 5.3)", () => {
     const avant = await commeMembre(sql(), moi.compte, listerEcheances);
     const ct = avant.find(e => e.ficheId === ficheId);
 
-    // Seule l'échéance dérivée de la 1re immatriculation en est un.
+    // Only the échéance derived from the 1st registration is one.
     expect(ct?.controle).toBe(true);
     expect(avant.filter(e => e.controle).map(e => e.id)).toContain(ct?.id);
     expect(avant.filter(e => !e.controle && "controle" in e)).toEqual([]);
@@ -1703,7 +1703,7 @@ describe("plan d'entretien (§ 5.3)", () => {
     expect(carnet.entrees).toMatchObject([
       { le: "2025-01-20", note: "Usure des pneus AV" },
     ]);
-    // Le suivant, 2 ans après le contrôle réel, et non après la saisie.
+    // The next one, 2 years after the actual inspection, not after the entry.
     expect(
       suivi && situer(suivi, fromISO("2026-12-14"))?.occurrence,
     ).toMatchObject({ due: fromISO("2027-01-20") });
@@ -1766,7 +1766,7 @@ describe("plan d'entretien (§ 5.3)", () => {
         noterIntervention(tx, intervention),
       ),
     ).rejects.toThrow(/row-level security/);
-    // Rien n'est resté de ces essais.
+    // Nothing was left of these trials.
     expect(
       (await commeMembre(sql(), moi.compte, tx => lireCarnet(tx, ficheId)))
         .entrees,
@@ -1777,8 +1777,8 @@ describe("plan d'entretien (§ 5.3)", () => {
 describe("remplissage d'une preview", () => {
   const TODAY = fromISO("2026-10-15");
 
-  // La facture fictive n'est référencée qu'une fois par base (clé unique) :
-  // chaque test remplit un nouveau foyer de la même base locale.
+  // The fictitious invoice is referenced only once per database (unique key):
+  // each test fills a new household of the same local database.
   beforeEach(async () => {
     await owner`delete from app.pieces_jointes where cle = ${FACTURE_FICTIVE.cle}`;
   });
@@ -1793,7 +1793,7 @@ describe("remplissage d'une preview", () => {
     ).toEqual({ fiches: 14, echeances: 20, consommables: 3 });
 
     expect(await commeMembre(sql(), conjoint.compte, foyerVide)).toBe(false);
-    // ⚠️ Le foyer voisin n'en voit rien.
+    // ⚠️ The neighbouring household sees none of it.
     expect(await commeMembre(sql(), voisin.compte, foyerVide)).toBe(true);
   });
 
@@ -1810,13 +1810,13 @@ describe("remplissage d'une preview", () => {
     const fiches = await commeMembre(sql(), moi.compte, listerFiches);
     const accueil = homeDeadlines(echeances, TODAY, consommables);
 
-    // Un consommable en préavis à l'accueil, un autre loin dans À venir.
+    // A consumable in notice on the home screen, another far off in « À venir ».
     expect(accueil.find(v => v.title === "Vidange")).toMatchObject({
       state: "en préavis",
       verb: "Fait",
       tenure: "ferme",
     });
-    // Souple malgré la voiture ferme : en retard, sans monter.
+    // Soft despite the firm car: late, without rising.
     expect(accueil.find(v => v.title === "Essuie-glaces")).toMatchObject({
       state: "en retard",
       importance: "normal",
@@ -1826,9 +1826,9 @@ describe("remplissage d'une preview", () => {
       upcomingItems(echeances, TODAY, consommables).map(i => i.title),
     ).toContain("Courroie de distribution");
 
-    // Accueil : rang 1 (critique à faire), rang 3 (à faire), rang 4 (préavis).
-    // Une ferme en retard monte d'elle-même à critique (§ 3.8a) : le rang 1
-    // compte alors les radiateurs comme le détecteur.
+    // Home screen: rank 1 (critical to do), rank 3 (to do), rank 4 (notice).
+    // A late firm one rises by itself to critical (§ 3.8a): rank 1
+    // then counts the radiators like the detector.
     expect(accueil[0]?.importance).toBe("critique");
     expect(
       accueil.filter(v => v.importance === "critique").map(v => v.title),
@@ -1836,12 +1836,12 @@ describe("remplissage d'une preview", () => {
     expect(accueil.map(v => v.state)).toEqual(
       expect.arrayContaining(["en retard", "due", "en préavis"]),
     );
-    // À venir, Récap.
+    // « À venir », summary.
     expect(upcomingItems(echeances, TODAY).length).toBeGreaterThan(0);
     const { coming, done } = recap(echeances, TODAY);
     expect(coming.length).toBeGreaterThan(0);
     expect(done.length).toBeGreaterThan(0);
-    // Fiche : informations, pièces jointes, échéances.
+    // Fiche: information, attachments, échéances.
     const id = (titre: string) => fiches.find(f => f.titre === titre)?.id ?? "";
     const laveLinge = await commeMembre(sql(), moi.compte, tx =>
       lireFiche(tx, id("Le lave-linge")),
@@ -1903,7 +1903,7 @@ describe("catégories (§ 5.4)", () => {
       }),
     );
     const id = await commeMembre(sql(), moi.compte, tx =>
-      // Une catégorie passée pour une échéance liée n'est pas gardée.
+      // A category passed for a linked échéance is not kept.
       creerEcheance(tx, echeanceDe(ficheId, "Ignorée")),
     );
     const categorieDe = async () =>
@@ -1996,7 +1996,7 @@ describe("infos de base (§ 4.1)", () => {
     },
   ];
 
-  /** Les échéances de la fiche, archivées comprises. */
+  /** The fiche's échéances, archived ones included. */
   const echeancesDeFiche = (ficheId: string) =>
     owner`
       select titre, recurrence, preavis_jours, importance, tenue,
@@ -2038,7 +2038,7 @@ describe("infos de base (§ 4.1)", () => {
         archivee: false,
       },
     ]);
-    // Les autres attributs sont gardés, après les infos.
+    // The other attributes are kept, after the infos.
     expect(
       (await commeMembre(sql(), moi.compte, tx => lireFiche(tx, tele)))
         ?.attributs,
@@ -2047,7 +2047,7 @@ describe("infos de base (§ 4.1)", () => {
       { libelle: "Couleur", type: "texte", valeur: "Noire" },
     ]);
 
-    // Un préavis réglé à la main reste ; la date et le nom suivent la fiche.
+    // A notice set by hand stays; the date and the name follow the fiche.
     await owner`update app.echeances set preavis_jours = 60 where fiche_id = ${tele}`;
     await commeMembre(sql(), moi.compte, async tx => {
       await modifierInfos(tx, tele, achat("2025-04-01", 3));
@@ -2067,7 +2067,7 @@ describe("infos de base (§ 4.1)", () => {
       }),
     ]);
 
-    // Plus de durée : plus de garantie à suivre.
+    // No more duration: no more warranty to follow.
     await commeMembre(sql(), moi.compte, tx =>
       modifierInfos(tx, tele, achat("2025-04-01", 3).slice(0, 2)),
     );
@@ -2090,7 +2090,7 @@ describe("infos de base (§ 4.1)", () => {
 
     await owner`update app.echeances set preavis_jours = 60 where fiche_id = ${tele}`;
 
-    // Le conjoint en fait un véhicule, rangé au garage.
+    // The spouse makes it a vehicle, put away in the garage.
     await commeMembre(sql(), conjoint.compte, async tx => {
       expect(await reclasserFiche(tx, tele, "vehicule", "Garage")).toBe(true);
       await deriver(tx, tele);
@@ -2107,8 +2107,8 @@ describe("infos de base (§ 4.1)", () => {
       }),
     );
 
-    // Redevenue un équipement, elle reprend sa garantie, avec son préavis
-    // réglé à la main : pas une neuve.
+    // Back to being an equipment, it takes its warranty back, with its notice
+    // set by hand: not a new one.
     await commeMembre(sql(), moi.compte, async tx => {
       await reclasserFiche(tx, tele, "equipement", null);
       await deriver(tx, tele);
@@ -2118,14 +2118,14 @@ describe("infos de base (§ 4.1)", () => {
       expect.objectContaining({ preavis_jours: 60, archivee: false }),
     ]);
 
-    // Archivée, la fiche garde son type.
+    // Archived, the fiche keeps its type.
     await owner`update app.fiches set archivee_le = now() where id = ${tele}`;
     await commeMembre(sql(), moi.compte, async tx => {
       expect(await reclasserFiche(tx, tele, "lieu", null)).toBe(false);
     });
     await owner`update app.fiches set archivee_le = null where id = ${tele}`;
 
-    // Un voisin n'y touche pas.
+    // A neighbour does not touch it.
     await commeMembre(sql(), voisin.compte, async tx => {
       expect(await reclasserFiche(tx, tele, "lieu", null)).toBe(false);
     });
@@ -2207,7 +2207,7 @@ describe("infos de base (§ 4.1)", () => {
         importance: "important",
       }),
     ]);
-    // Un renouvellement n'est pas de l'entretien : pas de carnet.
+    // A renewal is not maintenance: no log.
     expect(
       await commeMembre(sql(), moi.compte, tx => lireCarnet(tx, passeport)),
     ).toEqual({ entretien: false, echeances: [], controles: [], entrees: [] });
@@ -2310,7 +2310,7 @@ describe("infos de base (§ 4.1)", () => {
       (await echeancesDeFiche(twingo as string)).map(e => e.titre),
     ).toEqual(["Renouveler le contrôle technique"]);
 
-    // La date corrigée déplace la première fois.
+    // The corrected date moves the first time.
     await commeMembre(sql(), moi.compte, tx =>
       modifierInfos(tx, clio as string, immatriculee("2022-06-15")),
     );
@@ -2362,7 +2362,7 @@ describe("anniversaires, par membre (§ 4.1)", () => {
     });
   }
 
-  /** Les rappels de la fiche, de tous les membres, archivés compris. */
+  /** The fiche's reminders, from all members, archived ones included. */
   const rappels = (ficheId: string) =>
     owner`
       select m.auth_user_id as compte, e.titre, e.recurrence, e.preavis_jours,
@@ -2381,7 +2381,7 @@ describe("anniversaires, par membre (§ 4.1)", () => {
     await commeMembre(sql(), moi.compte, async tx => {
       expect(await choisirAnniversaire(tx, mamie, "cadeau")).toBe("fait");
       expect(await lireAnniversaire(tx, mamie)).toBe("cadeau");
-      // Un rappel d'anniversaire n'est pas de l'entretien : pas de carnet.
+      // A birthday reminder is not maintenance: no log.
       expect(await lireCarnet(tx, mamie)).toEqual({
         entretien: false,
         echeances: [],
@@ -2441,7 +2441,7 @@ describe("anniversaires, par membre (§ 4.1)", () => {
     await commeMembre(sql(), moi.compte, async tx => {
       expect(await choisirAnniversaire(tx, mamie, null)).toBe("fait");
       expect(await lireAnniversaire(tx, mamie)).toBeNull();
-      // Déjà sans rappel : rien à faire.
+      // Already without a reminder: nothing to do.
       expect(await choisirAnniversaire(tx, mamie, null)).toBe("fait");
     });
 
@@ -2494,7 +2494,7 @@ describe("anniversaires, par membre (§ 4.1)", () => {
 
     expect(await titresVus(moi)).toEqual([]);
     expect(await titresVus(conjoint)).toEqual([]);
-    // Rien n'est effacé : le choix de chacun reste.
+    // Nothing is erased: everyone's choice stays.
     expect((await rappels(mamie)).map(r => r.archivee)).toEqual([false, false]);
 
     await commeMembre(sql(), conjoint.compte, async tx => {
@@ -2515,8 +2515,8 @@ describe("anniversaires, par membre (§ 4.1)", () => {
       );
     }
 
-    // Le conjoint corrige la date, puis le nom : le rappel privé de l'autre
-    // membre suit, sans qu'il le voie.
+    // The spouse corrects the date, then the name: the other member's
+    // private reminder follows, without them seeing it.
     await commeMembre(sql(), conjoint.compte, async tx => {
       await modifierInfos(tx, mamie, nee(21, 4));
       await renommerFiche(tx, mamie, "Mamie Jo");
@@ -2536,7 +2536,7 @@ describe("anniversaires, par membre (§ 4.1)", () => {
       }),
     ]);
 
-    // Un voisin n'y peut rien, même en appelant la fonction directement.
+    // A neighbour can do nothing, even by calling the function directly.
     await commeMembre(
       sql(),
       voisin.compte,
@@ -2547,7 +2547,7 @@ describe("anniversaires, par membre (§ 4.1)", () => {
       expect.objectContaining({ archivee: false }),
     ]);
 
-    // La date retirée : les rappels s'arrêtent, les choix sont oubliés.
+    // The date removed: the reminders stop, the choices are forgotten.
     await commeMembre(sql(), moi.compte, tx => modifierInfos(tx, mamie, []));
 
     expect(await rappels(mamie)).toEqual([
@@ -2570,7 +2570,7 @@ describe("anniversaires, par membre (§ 4.1)", () => {
       );
     }
 
-    // L'auteur la cache au conjoint (une surprise), puis la renomme.
+    // The author hides it from the spouse (a surprise), then renames it.
     await owner`
       update app.fiches set masque_pour = ${conjoint.id}
       where id = ${mamie}`;
@@ -2664,7 +2664,7 @@ describe("anniversaires, par membre (§ 4.1)", () => {
     await commeMembre(sql(), conjoint.compte, tx =>
       choisirAnniversaire(tx, mamie, "cadeau"),
     );
-    // Celui de Papi, réglé à la main.
+    // Papi's, set by hand.
     await owner`
       update app.echeances set preavis_jours = 10
       where fiche_id = ${papi}`;
@@ -2682,7 +2682,7 @@ describe("anniversaires, par membre (§ 4.1)", () => {
         preavisJours: 21,
         importance: "important",
       });
-      // Une seconde fois : la ligne existe, elle est mise à jour.
+      // A second time: the row exists, it is updated.
       await reglerAnniversaires(tx, {
         cadeau: { preavisJours: 28, importance: "important" },
         simple: { preavisJours: 0, importance: "memoire" },
@@ -2695,7 +2695,7 @@ describe("anniversaires, par membre (§ 4.1)", () => {
         preavis_jours: 28,
         importance: "important",
       }),
-      // Ceux du conjoint ne bougent pas.
+      // The spouse's do not move.
       expect.objectContaining({
         compte: conjoint.compte,
         preavis_jours: 60,
@@ -2712,7 +2712,7 @@ describe("anniversaires, par membre (§ 4.1)", () => {
       simple: { preavisJours: 1, importance: "memoire" },
     });
 
-    // Un nouveau choix prend les réglages du moment.
+    // A new choice takes the settings of the moment.
     await commeMembre(sql(), moi.compte, tx =>
       choisirAnniversaire(tx, mamie, "simple"),
     );
@@ -2749,7 +2749,7 @@ describe("un entretien à suivre (12/12/2026)", () => {
       suivreEntretien(tx, { ...VIDANGE, ficheId }),
     );
 
-    // Vu par l'autre membre du foyer.
+    // Seen by the household's other member.
     const plan = await commeMembre(sql(), conjoint.compte, tx =>
       lirePlanEntretien(tx, ficheId),
     );
@@ -2875,7 +2875,7 @@ describe("migration 0022 : le contrôle technique des véhicules (12/12/2026)", 
       );
 
     await migrer();
-    // Rejouée, elle n'en ajoute pas une seconde.
+    // Replayed, it does not add a second one.
     await migrer();
     const lues = await owner<
       { fiche: string; titre: string; recurrence: unknown; foyer: boolean }[]
@@ -2899,8 +2899,8 @@ describe("migration 0022 : le contrôle technique des véhicules (12/12/2026)", 
       },
     ]);
 
-    // Ce qu'elle ajoute est ce que l'application aurait dérivé : rien ne
-    // bouge quand la fiche est dérivée de nouveau.
+    // What it adds is what the application would have derived: nothing
+    // moves when the fiche is derived again.
     await commeMembre(sql(), moi.compte, tx =>
       deriver(tx, fiches[0] as string),
     );

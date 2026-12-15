@@ -1,4 +1,4 @@
-/** L'affichage d'un attribut de fiche : « 13 octobre 2026 », « 2 ans ». */
+/** How a fiche attribute is displayed: « 13 octobre 2026 », « 2 ans ». */
 import type { Attribut } from "@/lib/data/saisie";
 import { libellePlage, rythme, VOLUME_LABELS } from "@/lib/domain/arrosage";
 import type { PlainDate } from "@/lib/domain/plain-date";
@@ -12,7 +12,7 @@ const LONG = new Intl.DateTimeFormat("fr-FR", {
 
 const DEGRES = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
 
-/** « −5 °C », avec un vrai signe moins, et sans passage à la ligne avant « °C ». */
+/** « −5 °C », with a real minus sign, and no line break before « °C ». */
 export function celsius(valeur: number): string {
   return `${DEGRES.format(valeur).replace("-", "−")}\u00a0°C`;
 }
@@ -23,7 +23,7 @@ const JOUR_MOIS = new Intl.DateTimeFormat("fr-FR", {
   timeZone: "UTC",
 });
 
-/** L'âge atteint au jour donné, d'après une naissance complète. */
+/** The age reached on the given day, from a complete birth date. */
 export function age(
   naissance: { jour: number; mois: number; annee: number },
   aujourdhui: PlainDate,
@@ -60,7 +60,7 @@ export function valeurAffichee(
       return LONG.format(new Date(`${attribut.valeur}T00:00:00Z`));
     case "jour": {
       const { jour, mois, annee } = attribut.valeur;
-      // Une année bissextile : le 29 février s'écrit même sans année.
+      // A leap year: 29 February is written even without a year.
       const date = new Date(Date.UTC(annee ?? 2000, mois - 1, jour));
 
       if (annee === null) {
@@ -72,7 +72,7 @@ export function valeurAffichee(
           ? null
           : age({ jour, mois, annee }, aujourdhui);
 
-      // Une naissance à venir (2062 pour 1962) : pas d'âge négatif.
+      // An upcoming birth (2062 for 1962): no negative age.
       if (ans === null || ans < 0) {
         return LONG.format(date);
       }
