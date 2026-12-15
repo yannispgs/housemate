@@ -12,6 +12,7 @@ import {
 } from "@/lib/data/infos";
 import type { Attribut } from "@/lib/data/saisie";
 import { NATURES } from "@/lib/data/views";
+import type { PeriodeArrosage } from "@/lib/domain/arrosage";
 import { fromISO } from "@/lib/domain/plain-date";
 
 const tele: Attribut[] = [
@@ -277,6 +278,89 @@ describe("echeancesDerivees", () => {
         tele[2] as Attribut,
       ]),
     ).toEqual([]);
+  });
+
+  describe("l'arrosage d'une plante (13/12/2026, option A)", () => {
+    const arrosage = (valeur: PeriodeArrosage[]): Attribut[] => [
+      { libelle: "Arrosage", type: "arrosage", valeur },
+    ];
+    const ete: PeriodeArrosage = {
+      du: 5,
+      au: 10,
+      volume: "copieux",
+      every: { count: 3, unit: "week" },
+    };
+
+    it("⚠️ fait naître un rappel « Arroser » par période d'au moins 14 jours", () => {
+      expect(
+        echeancesDerivees("plante", "Citronnier", arrosage([ete])),
+      ).toEqual([
+        {
+          source: "Arrosage 5",
+          titre: "Arroser — Citronnier (copieux)",
+          recurrence: {
+            kind: "seasonal",
+            every: { count: 3, unit: "week" },
+            season: [0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0],
+            startDay: 1,
+            source: "Arrosage 5",
+          },
+          toleranceJours: 0,
+          preavisJours: 0,
+          tenue: "souple",
+          importance: "normal",
+          rappels: [],
+          notifier: null,
+        },
+      ]);
+    });
+
+    it("ne fait pas naître de rappel sous 14 jours : on s'en souvient", () => {
+      expect(
+        echeancesDerivees(
+          "plante",
+          "Citronnier",
+          arrosage([{ ...ete, every: { count: 13, unit: "day" } }]),
+        ),
+      ).toEqual([]);
+    });
+
+    it("prend un rappel par période, chacune avec sa source", () => {
+      const hiver: PeriodeArrosage = {
+        du: 11,
+        au: 4,
+        volume: "leger",
+        every: { count: 4, unit: "week" },
+      };
+
+      expect(
+        echeancesDerivees("plante", "Citronnier", arrosage([ete, hiver])).map(
+          e => [e.source, e.titre],
+        ),
+      ).toEqual([
+        ["Arrosage 5", "Arroser — Citronnier (copieux)"],
+        ["Arrosage 11", "Arroser — Citronnier (léger)"],
+      ]);
+    });
+
+    it("⚠️ une période de douze mois est un intervalle à date fixe", () => {
+      const [rappel] = echeancesDerivees(
+        "plante",
+        "Cactus",
+        arrosage([{ ...ete, du: 1, au: 12 }]),
+      );
+
+      expect(rappel?.recurrence).toEqual({
+        kind: "interval",
+        anchor: "2000-01-01",
+        every: { count: 3, unit: "week" },
+        source: "Arrosage 1",
+      });
+    });
+
+    it("n'en dérive pas d'une plante sans arrosage", () => {
+      expect(echeancesDerivees("plante", "Cactus", [])).toEqual([]);
+    });
   });
 
   it("fait renouveler un document trois mois avant son expiration", () => {

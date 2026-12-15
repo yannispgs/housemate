@@ -37,6 +37,22 @@ describe("valeurAffichee", () => {
     ],
     [{ libelle: "Montant", type: "montant", valeur: 12.5 }, "12,50\u00a0€"],
     [
+      {
+        libelle: "Arrosage",
+        type: "arrosage",
+        valeur: [
+          {
+            du: 5,
+            au: 10,
+            volume: "copieux",
+            every: { count: 3, unit: "day" },
+          },
+          { du: 11, au: 4, volume: "leger", every: { count: 3, unit: "week" } },
+        ],
+      },
+      "Mai → octobre : tous les 3 jours, copieux ; Novembre → avril : toutes les 3 semaines, léger",
+    ],
+    [
       { libelle: "Puissance", type: "nombre", valeur: 1200, unite: "ch" },
       "1\u202f200 ch",
     ],

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import postgres from "postgres";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { FACTURE_FICTIVE, jeuFictif } from "@/lib/data/jeu-fictif";
+import { parseRecurrence } from "@/lib/data/recurrence-json";
 import { foyerVide, remplirFoyer } from "@/lib/data/remplissage";
 import {
   type Attribut,
@@ -38,6 +39,7 @@ import {
   listerFiches,
   listerFichesArchivees,
   listerMarques,
+  modifierArrosage,
   modifierDureeDeVie,
   modifierInfos,
   modifierPlante,
@@ -59,6 +61,10 @@ import {
 import { homeDeadlines, recap, situer, upcomingItems } from "@/lib/data/views";
 import { etatConsommable } from "@/lib/domain/entretien";
 import { fromISO } from "@/lib/domain/plain-date";
+import {
+  nextOccurrence,
+  type ScheduledRecurrence,
+} from "@/lib/domain/recurrence";
 import { DIRECT_URL } from "./env";
 
 /**
@@ -495,6 +501,107 @@ describe("ajouts", () => {
     ]);
     expect(emplacements).toEqual(["Salon"]);
     expect(deLeurCote).not.toContain("Salon");
+  });
+
+  it("⚠️ règle l'arrosage d'une plante : un rappel par période d'au moins 14 jours", async () => {
+    const [plante, garage] = await commeMembre(sql(), moi.compte, tx =>
+      Promise.all([
+        creerFiche(tx, {
+          nature: "plante",
+          titre: "Le citronnier",
+          categorie: null,
+          attributs: [],
+        }),
+        creerFiche(tx, {
+          nature: "lieu",
+          titre: "Garage",
+          categorie: null,
+          attributs: [],
+        }),
+      ]),
+    );
+    const ete = {
+      du: 5,
+      au: 10,
+      volume: "copieux",
+      every: { count: 3, unit: "week" },
+    } as const;
+    const hiver = {
+      du: 11,
+      au: 4,
+      volume: "leger",
+      every: { count: 10, unit: "day" },
+    } as const;
+    const rappels = () =>
+      owner<
+        { titre: string; recurrence: unknown; archivee: boolean }[]
+      >`select titre, recurrence, archivee_le is not null as archivee
+        from app.echeances where fiche_id = ${plante} order by cree_le`;
+
+    // Summer every 3 weeks: one reminder; winter every 10 days: none.
+    await commeMembre(sql(), conjoint.compte, async tx => {
+      expect(await modifierArrosage(tx, plante, [ete, hiver])).toBe(true);
+      // Not a plant: nothing changes.
+      expect(await modifierArrosage(tx, garage, [ete])).toBe(false);
+    });
+    expect(
+      await commeMembre(sql(), voisin.compte, tx =>
+        modifierArrosage(tx, plante, []),
+      ),
+    ).toBe(false);
+
+    const [rappel, ...autres] = await rappels();
+
+    expect(autres).toEqual([]);
+    expect(rappel).toEqual({
+      titre: "Arroser — Le citronnier (copieux)",
+      recurrence: expect.objectContaining({
+        kind: "seasonal",
+        source: "Arrosage 5",
+      }),
+      archivee: false,
+    });
+    expect(
+      nextOccurrence(
+        parseRecurrence(rappel?.recurrence) as ScheduledRecurrence,
+        { from: fromISO("2026-12-15") },
+      ),
+    ).toEqual(fromISO("2027-05-01"));
+    expect(
+      (await commeMembre(sql(), moi.compte, tx => lireFiche(tx, plante)))
+        ?.attributs,
+    ).toEqual([
+      { libelle: "Arrosage", type: "arrosage", valeur: [ete, hiver] },
+    ]);
+
+    // Another interval: the same reminder, updated (not a second one).
+    await commeMembre(sql(), moi.compte, tx =>
+      modifierArrosage(tx, plante, [
+        { ...ete, every: { count: 4, unit: "week" } },
+      ]),
+    );
+
+    expect(await rappels()).toEqual([
+      expect.objectContaining({
+        recurrence: expect.objectContaining({
+          every: { count: 4, unit: "week" },
+        }),
+        archivee: false,
+      }),
+    ]);
+
+    // No more watering: the reminder stops, nothing is erased.
+    await commeMembre(sql(), moi.compte, tx =>
+      modifierArrosage(tx, plante, []),
+    );
+
+    expect(await rappels()).toEqual([
+      expect.objectContaining({ archivee: true }),
+    ]);
+    expect(
+      (await commeMembre(sql(), moi.compte, tx => lireFiche(tx, plante)))
+        ?.attributs,
+    ).toEqual([]);
   });
 
   it("crée une échéance « depuis la dernière fois » avec sa dernière fois", async () => {

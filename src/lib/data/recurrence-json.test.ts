@@ -33,6 +33,26 @@ const quatre: readonly ScheduledRecurrence[] = [
     sourceDate: fromISO("2026-10-13"),
     offset: { count: 2, unit: "year" },
   },
+  // A plant's watering, May to October (13/12/2026).
+  {
+    kind: "seasonal",
+    every: { count: 3, unit: "week" },
+    season: [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+    ],
+    startDay: 1,
+  },
 ];
 
 describe("récurrence stockée", () => {

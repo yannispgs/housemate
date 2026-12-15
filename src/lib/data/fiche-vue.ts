@@ -1,5 +1,6 @@
 /** L'affichage d'un attribut de fiche : « 13 octobre 2026 », « 2 ans ». */
 import type { Attribut } from "@/lib/data/saisie";
+import { libellePlage, rythme, VOLUME_LABELS } from "@/lib/domain/arrosage";
 import type { PlainDate } from "@/lib/domain/plain-date";
 
 const LONG = new Intl.DateTimeFormat("fr-FR", {
@@ -82,6 +83,13 @@ export function valeurAffichee(
       return `${ENTIER.format(attribut.valeur)} ${attribut.unite}`;
     case "montant":
       return EUROS.format(attribut.valeur);
+    case "arrosage":
+      return attribut.valeur
+        .map(
+          p =>
+            `${libellePlage(p)} : ${rythme(p.every)}, ${VOLUME_LABELS[p.volume].toLowerCase()}`,
+        )
+        .join(" ; ");
     case "duree": {
       const [un, plusieurs] = UNITES[attribut.valeur.unit];
 

@@ -35,6 +35,16 @@ function attributs(valeur: Json | undefined): string[] {
       return `- ${texte(a.libelle)} : ${celsius(v)}`;
     }
 
+    if (a.type === "arrosage" && Array.isArray(v)) {
+      const periodes = (v as readonly Ligne[]).map(p => {
+        const every = p.every as Ligne;
+
+        return `${texte(p.du)}→${texte(p.au)} : ${texte(every.count)} ${texte(every.unit)}, ${texte(p.volume)}`;
+      });
+
+      return `- ${texte(a.libelle)} : ${periodes.join(" ; ")}`;
+    }
+
     if (a.type === "nombre") {
       return `- ${texte(a.libelle)} : ${texte(v)} ${texte(a.unite)}`;
     }

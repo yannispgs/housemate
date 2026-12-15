@@ -19,6 +19,11 @@ import {
   serializeRecurrence,
 } from "@/lib/data/recurrence-json";
 import { NATURES } from "@/lib/data/views";
+import {
+  type PeriodeArrosage,
+  problemeDePeriodes,
+  VOLUMES,
+} from "@/lib/domain/arrosage";
 import type { Month } from "@/lib/domain/month";
 import {
   compare,
@@ -85,6 +90,12 @@ export type Attribut =
         readonly count: number;
         readonly unit: "month" | "year";
       };
+    }
+  /** A plant's watering periods (decision of 13/12/2026). */
+  | {
+      readonly libelle: string;
+      readonly type: "arrosage";
+      readonly valeur: readonly PeriodeArrosage[];
     };
 
 /* ------------------------------------------------------------------------ */
@@ -374,6 +385,35 @@ function seuilsCoherents(
 
 /** Ce qu'on dit d'une plante, à la création comme sur sa fiche. */
 export const planteSaisie = z.object(champsPlante).superRefine(seuilsCoherents);
+
+/**
+ * A plant's watering periods (decision of 13/12/2026). The frieze only
+ * produces good ones; they are checked again: the server action can be called
+ * by any client.
+ */
+export const arrosageSaisie = z
+  .object({
+    periodes: z
+      .array(
+        z.object({
+          du: z.number().int().min(1).max(12),
+          au: z.number().int().min(1).max(12),
+          volume: z.enum(VOLUMES),
+          every: z.object({
+            count: z.number({ error: "Un intervalle est un nombre." }),
+            unit: z.enum(["day", "week"]),
+          }),
+        }),
+      )
+      .max(12, "Douze périodes au plus."),
+  })
+  .superRefine((s, ctx) => {
+    const probleme = problemeDePeriodes(s.periodes as PeriodeArrosage[]);
+
+    if (probleme !== null) {
+      ctx.addIssue({ code: "custom", message: probleme, path: ["periodes"] });
+    }
+  });
 
 /* ------------------------------------------------------------------------ */
 /* Fiche vierge                                                             */

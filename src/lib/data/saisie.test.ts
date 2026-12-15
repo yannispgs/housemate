@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   achatValide,
+  arrosageSaisie,
   avecEntretien,
   CATEGORIES_DE_DEPART,
   categorieConnue,
@@ -1352,6 +1353,45 @@ describe("intervention du carnet (§ 5.3)", () => {
       expect(champsIntervention({ ...formulaire, libre: " " }).libres).toEqual([
         "Plaquettes AR",
       ]);
+    });
+  });
+});
+
+describe("arrosageSaisie (13/12/2026)", () => {
+  const ete = {
+    du: 5,
+    au: 10,
+    volume: "copieux",
+    every: { count: 3, unit: "day" },
+  };
+
+  it("accepte des périodes, ou aucune", () => {
+    expect(lire(arrosageSaisie, { periodes: [ete] }).ok).toBe(true);
+    expect(lire(arrosageSaisie, { periodes: [] }).ok).toBe(true);
+  });
+
+  it.each([
+    ["un mois hors de 1 à 12", [{ ...ete, du: 13 }]],
+    ["un volume inconnu", [{ ...ete, volume: "diluvien" }]],
+    ["une unité inconnue", [{ ...ete, every: { count: 3, unit: "year" } }]],
+    ["un intervalle nul", [{ ...ete, every: { count: 0, unit: "day" } }]],
+    ["un mois dans deux périodes", [ete, { ...ete, du: 10, au: 11 }]],
+  ])("⚠️ refuse %s", (_, periodes) => {
+    expect(lire(arrosageSaisie, { periodes }).ok).toBe(false);
+  });
+
+  it("refuse plus de douze périodes", () => {
+    expect(lire(arrosageSaisie, { periodes: Array(13).fill(ete) }).ok).toBe(
+      false,
+    );
+  });
+
+  it("dit ce qui ne va pas, en français", () => {
+    expect(
+      lire(arrosageSaisie, { periodes: [ete, { ...ete, du: 10, au: 11 }] }),
+    ).toEqual({
+      ok: false,
+      erreurs: { periodes: "Octobre est dans deux périodes d'arrosage." },
     });
   });
 });

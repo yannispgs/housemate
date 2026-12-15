@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { avecMarqueConnue, lireInfos } from "@/lib/data/infos";
 import {
+  arrosageSaisie,
   categorieConnue,
   categoriesProposees,
   emplacementConnu,
@@ -21,6 +22,7 @@ import {
   listerCategories,
   listerEmplacements,
   listerMarques,
+  modifierArrosage,
   modifierInfos,
   modifierPlante,
   natureDeFiche,
@@ -29,6 +31,7 @@ import {
   restaurerFiche,
   supprimerFiche,
 } from "@/lib/data/store";
+import type { PeriodeArrosage } from "@/lib/domain/arrosage";
 
 const INTROUVABLE = "Fiche introuvable.";
 
@@ -167,6 +170,39 @@ export async function situer(
         emplacementsProposes(await listerEmplacements(tx)),
       ),
     }),
+  );
+
+  if (!fait) {
+    return INTROUVABLE;
+  }
+
+  rafraichir(id.data);
+
+  return null;
+}
+
+/**
+ * A plant's watering periods (decision of 13/12/2026): the « Arroser »
+ * reminders follow, one per period with an interval of 14 days or more.
+ * Returns `null` when saved, otherwise what is wrong.
+ */
+export async function arroser(
+  ficheId: string,
+  periodes: unknown,
+): Promise<string | null> {
+  const id = z.uuid().safeParse(ficheId);
+  const saisie = lire(arrosageSaisie, { periodes });
+
+  if (!id.success) {
+    return INTROUVABLE;
+  }
+
+  if (!saisie.ok) {
+    return Object.values(saisie.erreurs)[0] ?? "Saisie invalide.";
+  }
+
+  const fait = await enMonNom(tx =>
+    modifierArrosage(tx, id.data, saisie.valeur.periodes as PeriodeArrosage[]),
   );
 
   if (!fait) {

@@ -10,6 +10,7 @@
  */
 import { z } from "zod";
 import { isMonth, type Month } from "@/lib/domain/month";
+import { fromSerialised, toSerialised } from "@/lib/domain/month-mask";
 import { fromISO, toISO } from "@/lib/domain/plain-date";
 import type { Duration, ScheduledRecurrence } from "@/lib/domain/recurrence";
 
@@ -35,6 +36,8 @@ export const recurrenceJson = z.discriminatedUnion("kind", [
     anchor: isoDate,
     every: duration,
     firstAfter: duration.optional(),
+    // A plant's watering all year round: an interval, but derived.
+    source: z.string().optional(),
   }),
   z.object({
     kind: z.literal("annual"),
@@ -47,6 +50,15 @@ export const recurrenceJson = z.discriminatedUnion("kind", [
     kind: z.literal("sinceCompletion"),
     after: duration,
     firstOn: isoDate.optional(),
+    source: z.string().optional(),
+  }),
+  // 3 — an interval within a season: a plant's watering (decision of
+  // 13/12/2026). `season`: twelve 0s or 1s, January first.
+  z.object({
+    kind: z.literal("seasonal"),
+    every: duration,
+    season: z.array(z.number().int().min(0).max(1)).length(12),
+    startDay: z.number().int().min(1).max(31),
     source: z.string().optional(),
   }),
   // 5 — dérivée d'une date : la fin de garantie, date d'achat + durée
@@ -96,6 +108,13 @@ export function parseRecurrence(value: unknown): ScheduledRecurrence | null {
         after: r.after as Duration,
         ...(r.firstOn && { firstOn: fromISO(r.firstOn) }),
       };
+    case "seasonal":
+      return {
+        kind: "seasonal",
+        every: r.every as Duration,
+        season: fromSerialised(r.season),
+        startDay: r.startDay,
+      };
     case "derived":
       return {
         kind: "derived",
@@ -136,6 +155,13 @@ export function serializeRecurrence(
         kind: "derived",
         sourceDate: toISO(recurrence.sourceDate),
         offset: recurrence.offset,
+      };
+    case "seasonal":
+      return {
+        kind: "seasonal",
+        every: recurrence.every,
+        season: toSerialised(recurrence.season),
+        startDay: recurrence.startDay,
       };
     default:
       throw new Error(

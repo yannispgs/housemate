@@ -4,7 +4,9 @@
  * de filtre dans l'inventaire. Et ses seuils de gel (§ 12.2), qui décident
  * de la veille du soir, et de chaleur (décision du 10/12/2026). Logique pure.
  */
+
 import type { Attribut } from "@/lib/data/saisie";
+import type { PeriodeArrosage } from "@/lib/domain/arrosage";
 
 export const LIBELLE_POT = "Pot ou terre";
 export const LIBELLE_EMPLACEMENT = "Emplacement";
@@ -12,6 +14,7 @@ export const LIBELLE_SEUIL_DEGATS = "Seuil de dégâts";
 export const LIBELLE_SEUIL_MORT = "Seuil de mort";
 export const LIBELLE_SEUIL_DEGATS_CHALEUR = "Seuil de dégâts (chaleur)";
 export const LIBELLE_SEUIL_MORT_CHALEUR = "Seuil de mort (chaleur)";
+export const LIBELLE_ARROSAGE = "Arrosage";
 
 /** Les libellés que la section « Plantation » de la fiche tient elle-même. */
 export const LIBELLES_PLANTATION: readonly string[] = [
@@ -21,6 +24,7 @@ export const LIBELLES_PLANTATION: readonly string[] = [
   LIBELLE_SEUIL_MORT,
   LIBELLE_SEUIL_DEGATS_CHALEUR,
   LIBELLE_SEUIL_MORT_CHALEUR,
+  LIBELLE_ARROSAGE,
 ];
 
 export const POT_OU_TERRE = ["En pot", "En terre"] as const;
@@ -168,6 +172,29 @@ export function avecPlantation(
   return seuils.reduce<Attribut[]>(
     (acc, [libelle, valeur]) => avecTemperature(acc, libelle, valeur),
     situes,
+  );
+}
+
+/** A plant's watering periods; none if it has none. */
+export function arrosageDe(
+  attributs: readonly Attribut[],
+): readonly PeriodeArrosage[] {
+  const attribut = attributs.find(a => a.libelle === LIBELLE_ARROSAGE);
+
+  return attribut?.type === "arrosage" ? attribut.valeur : [];
+}
+
+/** The attributes with these watering periods; no period, no attribute. */
+export function avecArrosage(
+  attributs: readonly Attribut[],
+  periodes: readonly PeriodeArrosage[],
+): Attribut[] {
+  return remplacer(
+    attributs,
+    LIBELLE_ARROSAGE,
+    periodes.length === 0
+      ? null
+      : { libelle: LIBELLE_ARROSAGE, type: "arrosage", valeur: periodes },
   );
 }
 

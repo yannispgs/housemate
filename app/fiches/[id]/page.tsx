@@ -5,6 +5,7 @@ import { z } from "zod";
 import { AjouterPiece } from "@/components/ajout/AjouterPiece";
 import { CarnetEntretien } from "@/components/CarnetEntretien";
 import { AnniversaireFiche } from "@/components/fiche/AnniversaireFiche";
+import { ArrosageFiche } from "@/components/fiche/ArrosageFiche";
 import { EcheancesFiche } from "@/components/fiche/EcheancesFiche";
 import { FinDeFiche } from "@/components/fiche/FinDeFiche";
 import { InfosFiche } from "@/components/fiche/InfosFiche";
@@ -19,6 +20,7 @@ import { reperesDuCarnet } from "@/lib/data/carnet";
 import { valeurAffichee } from "@/lib/data/fiche-vue";
 import { horsInfos, INFOS, infosDe, valeursInfos } from "@/lib/data/infos";
 import {
+  arrosageDe,
   LIBELLES_PLANTATION,
   labelsPlante,
   plantation,
@@ -113,6 +115,7 @@ export default async function Page({
   const consommablesDuCarnet = consommables.filter(c => c.ficheId === fiche.id);
   const plante = fiche.nature === "plante";
   const sectionPlante = plantation(fiche.attributs);
+  const periodesArrosage = arrosageDe(fiche.attributs);
   // Ceux d'une plante ont leur propre section, modifiable (§ 12.4).
   const informations = plante
     ? fiche.attributs.filter(a => !LIBELLES_PLANTATION.includes(a.libelle))
@@ -156,6 +159,15 @@ export default async function Page({
           ficheId={fiche.id}
           plantation={sectionPlante}
           emplacements={emplacementsProposes(emplacements)}
+        />
+      )}
+
+      {plante && (
+        <ArrosageFiche
+          // Another version of the fiche resets the form.
+          key={JSON.stringify(periodesArrosage)}
+          ficheId={fiche.id}
+          periodes={periodesArrosage}
         />
       )}
 

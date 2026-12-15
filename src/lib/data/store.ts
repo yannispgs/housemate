@@ -25,6 +25,7 @@ import {
   LIBELLE_PREMIERE_IMMATRICULATION,
 } from "@/lib/data/infos";
 import {
+  avecArrosage,
   avecAttribut,
   avecPlantation,
   LIBELLE_EMPLACEMENT,
@@ -46,6 +47,7 @@ import type {
   FicheRow,
   Nature,
 } from "@/lib/data/views";
+import type { PeriodeArrosage } from "@/lib/domain/arrosage";
 import {
   type Consommable,
   PART_DU_PREAVIS,
@@ -566,6 +568,35 @@ export async function modifierPlante(
     update app.fiches
     set attributs = ${tx.json(attributs as unknown as postgres.JSONValue)}
     where id = ${id}`;
+
+  return true;
+}
+
+/**
+ * A visible plant's watering periods (decision of 13/12/2026). The « Arroser »
+ * reminders that follow are brought back in line by `deriver`.
+ * Returns `false` if the fiche is not a visible plant.
+ */
+export async function modifierArrosage(
+  tx: Tx,
+  id: string,
+  periodes: readonly PeriodeArrosage[],
+): Promise<boolean> {
+  const [fiche] = await tx<{ attributs: Attribut[] }[]>`
+    select attributs from app.fiches
+    where id = ${id} and nature = 'plante'
+    for update`;
+
+  if (fiche === undefined) {
+    return false;
+  }
+
+  const attributs = avecArrosage(fiche.attributs, periodes);
+  await tx`
+    update app.fiches
+    set attributs = ${tx.json(attributs as unknown as postgres.JSONValue)}
+    where id = ${id}`;
+  await deriver(tx, id);
 
   return true;
 }

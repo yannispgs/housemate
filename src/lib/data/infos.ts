@@ -5,6 +5,7 @@
  * document. Les champs libres (§ 4.2) viendront avec la maquette de la fiche.
  */
 import { z } from "zod";
+import { arrosageDe } from "@/lib/data/plantes";
 import {
   type Attribut,
   LIBELLE_DATE_ACHAT,
@@ -17,6 +18,14 @@ import {
   titreGarantie,
 } from "@/lib/data/saisie";
 import type { Nature } from "@/lib/data/views";
+import {
+  appelleUnRappel,
+  masqueDePeriode,
+  type PeriodeArrosage,
+  touteLAnnee,
+  VOLUME_LABELS,
+} from "@/lib/domain/arrosage";
+import { toSerialised } from "@/lib/domain/month-mask";
 import {
   addYears,
   compare,
@@ -574,7 +583,69 @@ export function echeancesDerivees(
         ];
   }
 
+  if (nature === "plante") {
+    return echeancesArrosage(titre, attributs);
+  }
+
   return [];
+}
+
+/*
+ * Watering (decision of 13/12/2026, option A): a period with an interval of
+ * at least 14 days gives birth to an « Arroser » reminder, with nothing to tick
+ * in the form. Two periods of a plant never share a month, so their first
+ * month tells them apart: it is their source.
+ */
+const sourceArrosage = (periode: PeriodeArrosage) => `Arrosage ${periode.du}`;
+
+/**
+ * One reminder per season (every May → October, every 3 days). A twelve-month
+ * period has no season: a plain interval, anchored on a fixed date so the
+ * series does not move with the day of the computation.
+ */
+const ANCRE_ARROSAGE_ANNEE_PLEINE = "2000-01-01";
+
+function recurrenceArrosage(
+  periode: PeriodeArrosage,
+): EcheanceDerivee["recurrence"] {
+  const source = sourceArrosage(periode);
+
+  if (touteLAnnee(periode)) {
+    return {
+      kind: "interval",
+      anchor: ANCRE_ARROSAGE_ANNEE_PLEINE,
+      every: periode.every,
+      source,
+    };
+  }
+
+  return {
+    kind: "seasonal",
+    every: periode.every,
+    season: toSerialised(masqueDePeriode(periode)),
+    startDay: 1,
+    source,
+  };
+}
+
+function echeancesArrosage(
+  titre: string,
+  attributs: readonly Attribut[],
+): EcheanceDerivee[] {
+  return arrosageDe(attributs)
+    .filter(appelleUnRappel)
+    .map(periode => ({
+      source: sourceArrosage(periode),
+      titre: `Arroser — ${titre} (${VOLUME_LABELS[periode.volume].toLowerCase()})`,
+      recurrence: recurrenceArrosage(periode),
+      // A missed watering is not made up: the next date is already there.
+      toleranceJours: 0,
+      preavisJours: 0,
+      tenue: "souple",
+      importance: "normal",
+      rappels: [],
+      notifier: null,
+    }));
 }
 
 /** La marque saisie, ramenée à celle du foyer qu'elle désigne : « bosch » → « Bosch ». */
