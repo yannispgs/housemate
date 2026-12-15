@@ -45,7 +45,7 @@ official docs of each tool (Next.js in `node_modules/next/dist/docs/`).
   edit an applied one (checksum refused): fix forward.
 - Auth: Neon Auth, six-digit code. The allow-list is the blocking
   `user.before_create` webhook (fails closed); `send.otp` delivers codes via
-  Brevo to allow-listed addresses only. Verify every webhook signature
+  Brevo (household domain) to allow-listed addresses only. Verify every webhook signature
   (Ed25519).
 - Files: R2, EU jurisdiction, one private bucket per environment, no `r2.dev`,
   no custom domain; short-lived signed URLs after an authorisation check;
@@ -69,7 +69,7 @@ official docs of each tool (Next.js in `node_modules/next/dist/docs/`).
   safe palette, a table view for every frieze, touch targets ≥ 44 px.
 - 2 spaces, double quotes, semicolons, 80 columns; no error or warning left.
 - Components `PascalCase.tsx`, other modules `kebab-case.ts`; identifiers in
-  English; JSDoc on exported APIs.
+  English, comments in French (current practice); JSDoc on exported APIs.
 - Owner's style rules:
   1. never an inline `return`: braces, newline, indent (Biome enforces);
   2. `x => …`, no parentheses around a single parameter (Biome enforces);
@@ -89,12 +89,12 @@ official docs of each tool (Next.js in `node_modules/next/dist/docs/`).
 - Before each merge: every check green on an up-to-date branch, a read-only
   subagent review with its findings fixed, the full e2e suite green on the
   last commit, captures when the owner asked to see the change, nobody using
-  production. One merge at a time, waiting for the production deploy.
+  production. No approval, no bypass. One merge at a time, waiting for the production deploy.
 - PR title in Conventional Commits, in English. Description in French, from
   the user's point of view by screen (« Aucun changement visible » if
   internal), ending with a « Plan de test » (manual scenarios, expected
   results, edge cases). A production migration carries its SQL down script.
-- A PR touching CI/CD or tooling configuration (`.github/**`, `biome.json`,
+- A PR touching CI/CD or tooling configuration (`.github/workflows/**`, `.github/actions/**`, `biome.json`,
   `tsconfig*`, `package.json` scripts/deps, test configs, release-please,
   Sonar/Codecov) starts with `⚠️ Touche la CI/CD — passe voir les fichiers
   modifiés` and gets the `configuration` label. Tests alone do not.
@@ -121,9 +121,10 @@ official docs of each tool (Next.js in `node_modules/next/dist/docs/`).
   Cloudflare, domain attached/removed by `pr-preview-domain.yml`.
 - One Neon branch per PR from `seed`, deleted on close; additions merged into
   `seed` on merge. ⚠️ At most 9 remote branches besides `main`: count before
-  pushing one.
+  pushing one; delete the remote branch of a PR closed unmerged (owner).
 - The preview auth cookie is scoped to `.preview.house-mate.app` (Preview
-  environment only); never `.house-mate.app`.
+  environment only); production and local keep host-only cookies; never
+  `.house-mate.app`.
 
 ## 11. Testing
 
@@ -137,8 +138,9 @@ Test where the risk lives. Never a hosted project, never a mocked DB driver.
   Neon-like Postgres (`yarn db:up`, `yarn db:migrate`, `yarn db:verify`),
   `tests/integration/**`, serial. Asserts: RLS denies `anon` on every table;
   authenticated CRUD; a fiche with data is never deletable, only archived,
-  so every foreign key to `app.fiches` stays `NO ACTION`; échéances are never
-  deletable; completions are append-only; the attachments bucket is private.
+  even when that data is hidden from the caller (23503), so every foreign key
+  to `app.fiches` stays `NO ACTION`; échéances are never deletable (zero
+  rows, not an error); completions are append-only; the attachments bucket is private.
   Users are simulated with JWT claims inside the transaction; writes use the
   least-privileged production role.
 - **E2E (`yarn test:e2e`)**: a few Playwright journeys against the app built
@@ -146,10 +148,15 @@ Test where the risk lives. Never a hosted project, never a mocked DB driver.
   `@critical` journeys run per PR on WebKit and Chromium; the full suite
   (`yarn test:e2e:full`, `e2e-full.yml`) runs on every PR and push to `main`
   and gates merges. New scenarios are untagged; promote to `@critical` only
-  when needed.
+  when needed. Fixtures come from the fictional `seed.sql`, never real
+  household data. Journeys to keep: login (happy, invalid code, anonymous
+  redirect), the fiche lifecycle, and one full completion cycle including a
+  retroactive completion whose consequence shows before validation.
 - **Coverage (`yarn test:coverage`)**: unit + integration on `src/lib/**`,
-  target 100 %. UI and request glue are excluded. Untestable branches get
-  `/* c8 ignore */` with a one-line reason; pure logic stuck in glue is
+  target 100 %. UI and request glue are excluded. Trigger a branch for real
+  (constraint violation, not-found) when possible; `/* c8 ignore */`, with a
+  one-line reason, only for channel glue, defensive DB-error guards and
+  defensive `?? null` / `|| …` fallbacks; pure logic stuck in glue is
   extracted to its own module.
 - No snapshot, per-component, perf or visual-regression tests.
 
@@ -157,7 +164,8 @@ Test where the risk lives. Never a hosted project, never a mocked DB driver.
 
 - Store UTC (`timestamptz`, `new Date().toISOString()`); show in local time,
   `"fr-FR"`, never from `toISOString()` / `getUTC*()`.
-- File under a day with `localDay(instant)` (`src/lib/domain/time.ts`); a day
+- File under a day with `localDay(instant)` (`src/lib/domain/time.ts`);
+  `<input type="date">` gives a local day, so compare local with local. A day
   read back is parsed as local midday (`"2026-07-28T12:00:00"`, no `Z`).
 - Format client-side only (`"use client"` components fed by hooks), never in
   a Server Component.
