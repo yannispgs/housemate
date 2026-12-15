@@ -436,7 +436,8 @@ export function valeursInfos(
     } else if (a?.type === "montant") {
       valeurs[cle] = String(a.valeur).replace(".", ",");
     } else if (a !== undefined) {
-      valeurs[cle] = String(a.valeur);
+      // Never the watering periods: no info field of any nature is one.
+      valeurs[cle] = String(a.valeur as string | number);
     }
   }
 

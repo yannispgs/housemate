@@ -167,13 +167,18 @@ export function ArrosageFiche({
           choisir={
             edition
               ? (ligne, m) => {
-                  const volume = VOLUMES.find(v => VOLUME_LABELS[v] === ligne);
+                  const volume =
+                    VOLUMES.find(v => VOLUME_LABELS[v] === ligne) ?? null;
 
                   // Tapping a green cell removes the month.
                   setMois(
-                    mois.map((x, k) =>
-                      k === m ? (x === volume ? null : (volume ?? null)) : x,
-                    ),
+                    mois.map((x, k) => {
+                      if (k !== m) {
+                        return x;
+                      }
+
+                      return x === volume ? null : volume;
+                    }),
                   );
                 }
               : undefined
