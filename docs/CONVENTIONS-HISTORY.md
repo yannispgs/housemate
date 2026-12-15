@@ -464,3 +464,6 @@ server's.
   identifiers are French. Existing French comments are not rewritten in bulk.
   Review: one pass; if it leads to fixes, a second pass limited to the
   surface those fixes touched.
+- _2026-12-15_ — Comments rule refined (owner): every file a change touches
+  gets all its French comments translated in that change; the untouched rest
+  is translated in one sweep around 2027-01-15.
