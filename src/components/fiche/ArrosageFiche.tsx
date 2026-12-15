@@ -43,21 +43,31 @@ function LignePeriode({
 }>) {
   const titre = `${libellePlage(periode)} · ${VOLUME_LABELS[periode.volume].toLowerCase()}`;
   const { every } = periode;
-  const valide = Number.isInteger(every.count) && every.count >= 1;
+  // The raw text is kept apart: an emptied field must stay empty.
+  const [saisie, setSaisie] = useState(String(every.count));
+  const probleme = problemeDePeriodes([periode]);
+  const debut = every.count === 1 ? "Chaque" : "Tous les";
 
   return (
     <li className="flex flex-col gap-2">
       <span className="text-[15px] text-ink">{titre}</span>
       <span className="flex items-center gap-2.5">
         <span className="flex-none text-[13.5px] text-ink-secondary">
-          Tous les
+          {every.unit === "week" && every.count !== 1 ? "Toutes les" : debut}
         </span>
         <input
           type="number"
           inputMode="numeric"
           min={1}
-          value={Number.isNaN(every.count) ? "" : every.count}
-          onChange={e => changer({ ...every, count: Number(e.target.value) })}
+          value={saisie}
+          onChange={e => {
+            setSaisie(e.target.value);
+            changer({
+              ...every,
+              count:
+                e.target.value === "" ? Number.NaN : Number(e.target.value),
+            });
+          }}
           aria-label={`Intervalle, ${titre}`}
           className={NOMBRE}
         />
@@ -72,13 +82,15 @@ function LignePeriode({
           aria-label={`Unité, ${titre}`}
           className={LISTE}
         >
-          <option value="day">jours</option>
-          <option value="week">semaines</option>
+          <option value="day">{every.count === 1 ? "jour" : "jours"}</option>
+          <option value="week">
+            {every.count === 1 ? "semaine" : "semaines"}
+          </option>
         </select>
       </span>
       <span className="text-[12.5px] text-ink-muted">
-        {!valide && "Un nombre entier, 1 au moins."}
-        {valide &&
+        {probleme}
+        {probleme === null &&
           (appelleUnRappel(periode)
             ? `Rappel « Arroser » ${rythme(every)}.`
             : "Sans rappel : en dessous de 14 jours, on s'en souvient.")}
