@@ -10,7 +10,8 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# Nothing here writes to the repository.
+# Nothing here writes to the repository. Only coverage-aikido adds an OIDC
+# token (Aikido's sign-in).
 permissions:
   contents: read
 
@@ -164,3 +165,34 @@ jobs:
           fail_ci_if_error: true
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+      - name: Keep the report for the Aikido upload
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: coverage-lcov
+          path: coverage/lcov.info
+          retention-days: 1
+
+  coverage-aikido:
+    name: Coverage → Aikido
+    # Its own job so that only this one gets an OIDC token (Aikido signs in
+    # with it: no secret to store), not the job that runs the tests.
+    needs: coverage
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout source code
+        # The action sends the list of source files alongside the report.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Fetch the coverage report
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-lcov
+          path: coverage
+      - name: Upload coverage to Aikido
+        # Feeds the « Aikido Security: code coverage » PR check; the upload on
+        # main gives it the base to compare new code against.
+        uses: AikidoSec/code-coverage-github-action@e0637ab96a560c1ab11671c41a4a4668075bae0e # v2.1.1
+        with:
+          file-paths: coverage/lcov.info
