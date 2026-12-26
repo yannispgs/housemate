@@ -240,6 +240,26 @@ describe("enMarkdown", () => {
     );
   });
 
+  it("donne les pesées en kilos, pas dans l'unité du compteur", () => {
+    const md = enMarkdown(
+      tables({
+        fiches: [{ id: "f1", titre: "Noisette", nature: "animal" }],
+        releves: [
+          {
+            id: "v1",
+            fiche_id: "f1",
+            le: "2026-09-01",
+            valeur: 2350,
+            attribut: "poids",
+          },
+        ],
+      }),
+      "2026-10-22",
+    );
+
+    expect(md).toContain("- 2026-09-01 : 2,35\u00a0kg (poids)");
+  });
+
   it("signale les archives, et garde les échéances sans fiche", () => {
     const md = enMarkdown(
       tables({

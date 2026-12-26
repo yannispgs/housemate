@@ -55,6 +55,7 @@ import {
   type TenueConsommable,
 } from "@/lib/domain/entretien";
 import { fromISO, type PlainDate, toISO } from "@/lib/domain/plain-date";
+import type { Pesee } from "@/lib/domain/poids";
 import type { Duration } from "@/lib/domain/recurrence";
 import type { Reminder, ReminderUnit } from "@/lib/domain/reminders";
 import { soinDeSource } from "@/lib/domain/soins";
@@ -1389,6 +1390,41 @@ export async function noterReleve(
   await tx`
     insert into app.releves (fiche_id, le, valeur)
     values (${ficheId}, ${toISO(le)}, ${valeur})`;
+}
+
+/**
+ * A pet's weighing, in grams: a reading of its own series, apart from the
+ * mileage. Returns `false`, and writes nothing, if the fiche is not a living,
+ * visible pet.
+ */
+export async function noterPesee(
+  tx: Tx,
+  ficheId: string,
+  le: PlainDate,
+  grammes: number,
+): Promise<boolean> {
+  const rows = await tx`
+    insert into app.releves (fiche_id, attribut, le, valeur)
+    select id, 'poids', ${toISO(le)}, ${grammes}
+    from app.fiches
+    where id = ${ficheId} and nature = 'animal' and archivee_le is null
+    returning id`;
+
+  return rows.length === 1;
+}
+
+/**
+ * A visible fiche's weighings, oldest first. Nothing is ever erased: of two
+ * weighings on the same day, the last one entered corrects the other.
+ */
+export async function lirePesees(tx: Tx, ficheId: string): Promise<Pesee[]> {
+  const rows = await tx<{ jour: string; valeur: number }[]>`
+    select distinct on (le) to_char(le, 'YYYY-MM-DD') as jour, valeur
+    from app.releves
+    where fiche_id = ${ficheId} and attribut = 'poids'
+    order by le, ajoute_le desc`;
+
+  return rows.map(r => ({ le: fromISO(r.jour), grammes: r.valeur }));
 }
 
 export interface PlanEntretien {

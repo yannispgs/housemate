@@ -39,7 +39,7 @@ import type { SoinSuivi } from "@/lib/domain/soins";
 import { IMPORTANCES } from "@/lib/ui/deadline";
 
 /* ------------------------------------------------------------------------ */
-/* Attributs de fiche (§ 4.2)                                               */
+/* Attributes of a fiche (§ 4.2)                                            */
 /* ------------------------------------------------------------------------ */
 
 export type Attribut =
@@ -886,6 +886,35 @@ export function remplacementValide(
 }
 
 /**
+ * A pet's weighing: its date, and the weight typed in kilograms (« 2,35 » or
+ * « 2.35 »), read as whole grams — the unit of the database.
+ */
+export const peseeSaisie = z.object({
+  ficheId: z.uuid({ error: "Fiche inconnue." }),
+  le: dateIso,
+  // ⚠️ Rounded BEFORE the bounds: 0,0004 kg would otherwise be saved as 0 g.
+  poids: z.preprocess(
+    v => String(v).replace(",", ".").replaceAll(/\s/g, ""),
+    z.coerce
+      .number({ error: "Un poids en kilos est attendu." })
+      .transform(kg => Math.round(kg * 1000))
+      .pipe(
+        z
+          .number()
+          .min(1, "Un poids supérieur à zéro est attendu.")
+          .max(200_000, "200 kg au plus."),
+      ),
+  ),
+});
+
+export type PeseeSaisie = z.infer<typeof peseeSaisie>;
+
+/** A weighing cannot be dated in the future. */
+export function peseeValide(saisie: PeseeSaisie, today: PlainDate): boolean {
+  return compare(fromISO(saisie.le), today) <= 0;
+}
+
+/**
  * « Done » on a technical inspection (decision of 14/12/2026): the date of the
  * inspection, often earlier, the defects noted, and the deadline that the
  * screen showed — so as to tick nothing else if it changed.
@@ -1202,7 +1231,7 @@ export function nouvelleGarantie(s: GarantieSaisie): {
 }
 
 /* ------------------------------------------------------------------------ */
-/* Lecture du formulaire                                                    */
+/* Reading the form                                                         */
 /* ------------------------------------------------------------------------ */
 
 export type Resultat<T> =

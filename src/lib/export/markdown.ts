@@ -6,6 +6,7 @@
  * reference: this one is only a reading of it.
  */
 import { celsius } from "@/lib/data/fiche-vue";
+import { enKilos } from "@/lib/domain/poids";
 import type { Instantane, Json, Ligne } from "./instantane";
 import { cheminDePiece } from "./pieces";
 
@@ -137,6 +138,16 @@ function intervention(i: Ligne, t: Instantane["tables"]): string[] {
   ];
 }
 
+/** A reading: the counter as is, a weighing (kept in grams) in kilograms. */
+function releve(r: Ligne): string {
+  const valeur =
+    r.attribut === "poids" && typeof r.valeur === "number"
+      ? enKilos(r.valeur)
+      : texte(r.valeur);
+
+  return `- ${texte(r.le)} : ${valeur} (${texte(r.attribut)})`;
+}
+
 function section(titre: string, lignes: readonly string[]): string[] {
   return lignes.length === 0 ? [] : ["", titre, "", ...lignes];
 }
@@ -182,9 +193,7 @@ function fiche(f: Ligne, t: Instantane["tables"]): string[] {
       de(t.releves, "fiche_id", f.id)
         .slice()
         .sort((a, b) => texte(a.le).localeCompare(texte(b.le)))
-        .map(
-          r => `- ${texte(r.le)} : ${texte(r.valeur)} (${texte(r.attribut)})`,
-        ),
+        .map(releve),
     ),
   ];
 }
