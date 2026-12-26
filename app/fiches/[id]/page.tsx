@@ -12,6 +12,7 @@ import { FinDeFiche } from "@/components/fiche/FinDeFiche";
 import { InfosFiche } from "@/components/fiche/InfosFiche";
 import { PlantationFiche } from "@/components/fiche/PlantationFiche";
 import { PoidsFiche } from "@/components/fiche/PoidsFiche";
+import { SoinsFiche } from "@/components/fiche/SoinsFiche";
 import { TitreFiche } from "@/components/fiche/TitreFiche";
 import { TypeFiche } from "@/components/fiche/TypeFiche";
 import { GraphiqueKilometrage } from "@/components/GraphiqueKilometrage";
@@ -35,6 +36,7 @@ import {
   marquesConnues,
 } from "@/lib/data/saisie";
 import { enMonNom } from "@/lib/data/server";
+import { especeDe, LIBELLES_SUIVI, soinsDe } from "@/lib/data/soins";
 import {
   lireAnniversaire,
   lireCarnet,
@@ -45,6 +47,7 @@ import {
   listerCategories,
   listerConsommables,
   listerEcheances,
+  listerEcheancesSoins,
   listerEmplacements,
   listerMarques,
 } from "@/lib/data/store";
@@ -83,6 +86,7 @@ export default async function Page({
   }
 
   await connection();
+  const today = aujourdhuiAParis();
   const [
     fiche,
     emplacements,
@@ -95,6 +99,7 @@ export default async function Page({
     consommables,
     categories,
     pesees,
+    echeancesSoins,
   ] = await enMonNom(tx =>
     Promise.all([
       lireFiche(tx, id.data),
@@ -108,6 +113,7 @@ export default async function Page({
       listerConsommables(tx),
       listerCategories(tx),
       lirePesees(tx, id.data),
+      listerEcheancesSoins(tx, id.data, today),
     ]),
   );
 
@@ -115,7 +121,6 @@ export default async function Page({
     notFound();
   }
 
-  const today = aujourdhuiAParis();
   const jour = { iso: toISO(today), court: shortDate(today) };
   const actions = { cocher, annuler, remplacer, controler, soigner };
   const echeances = echeancesDeFiche(rows, fiche.id, today);
@@ -124,10 +129,15 @@ export default async function Page({
   const animal = fiche.nature === "animal";
   const sectionPlante = plantation(fiche.attributs);
   const periodesArrosage = arrosageDe(fiche.attributs);
-  // A plant's own are in their own, editable section (§ 12.4).
-  const informations = plante
-    ? fiche.attributs.filter(a => !LIBELLES_PLANTATION.includes(a.libelle))
-    : fiche.attributs;
+  // A plant's own are in their own, editable section (§ 12.4), like a pet's
+  // followed care.
+  const enSection = [
+    ...(plante ? LIBELLES_PLANTATION : []),
+    ...(animal ? LIBELLES_SUIVI : []),
+  ];
+  const informations = fiche.attributs.filter(
+    a => !enSection.includes(a.libelle),
+  );
   // The basic infos of its nature, editable (§ 4.1).
   const avecInfos = INFOS[fiche.nature].length > 0;
   // A living vehicle or equipment: maintenance can be added to it.
@@ -250,6 +260,17 @@ export default async function Page({
           releves={plan.releves}
           reperes={reperesDuCarnet(carnet.entrees)}
           aujourdhui={jour.iso}
+        />
+      )}
+
+      {animal && (
+        <SoinsFiche
+          ficheId={fiche.id}
+          espece={especeDe(fiche.attributs)}
+          soins={soinsDe(fiche.attributs)}
+          echeances={echeancesSoins}
+          aujourdhui={jour.iso}
+          modifiable={fiche.archiveeLe === null}
         />
       )}
 

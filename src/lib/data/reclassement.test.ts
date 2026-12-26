@@ -139,3 +139,52 @@ describe("l'arrosage d'une plante qui change de type (13/12/2026)", () => {
     ]);
   });
 });
+
+describe("un animal qui change de type (14/12/2026)", () => {
+  const noisette: Attribut[] = [
+    { libelle: "Espèce", type: "texte", valeur: "Lapin" },
+    { libelle: "Naissance", type: "mois", valeur: "2020-06" },
+    {
+      libelle: "Soins suivis",
+      type: "soins",
+      valeur: [
+        {
+          cle: "vaccin",
+          every: { count: 1, unit: "year" },
+          premier: "2027-05-03",
+        },
+      ],
+    },
+  ];
+  const enCours = ["Vaccin — Noisette"];
+
+  it("annonce les soins qui s'arrêtent", () => {
+    expect(
+      consequencesDuReclassement(
+        "animal",
+        "lieu",
+        "Noisette",
+        noisette,
+        enCours,
+      ),
+    ).toEqual([
+      "« Vaccin — Noisette » s'arrête.",
+      "Ses infos (Espèce, Naissance, Soins suivis) restent visibles, en lecture seule.",
+      "Rien n'est effacé : tout revient si elle redevient « Animal ».",
+    ]);
+  });
+
+  it("ne dit pas en lecture seule l'espèce, qu'une plante a aussi", () => {
+    expect(
+      consequencesDuReclassement(
+        "animal",
+        "plante",
+        "Noisette",
+        noisette,
+        enCours,
+      ),
+    ).toContain(
+      "Ses infos (Naissance, Soins suivis) restent visibles, en lecture seule.",
+    );
+  });
+});

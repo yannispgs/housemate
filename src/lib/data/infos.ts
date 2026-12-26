@@ -17,6 +17,11 @@ import {
   type Resultat,
   titreGarantie,
 } from "@/lib/data/saisie";
+import {
+  LIBELLE_ESPECE,
+  LIBELLE_NAISSANCE_ANIMAL,
+  soinsDe,
+} from "@/lib/data/soins";
 import type { Nature } from "@/lib/data/views";
 import {
   appelleUnRappel,
@@ -33,21 +38,31 @@ import {
   type PlainDate,
   toISO,
 } from "@/lib/domain/plain-date";
+import {
+  type CleSoin,
+  ESPECES,
+  SOIN_LABELS,
+  sourceSoin,
+} from "@/lib/domain/soins";
 
-/** `choix`: one value among `options`, kept as text. */
+/**
+ * `choix`: one value among `options`, kept as text. `naissance`: a month and a
+ * year, the day if it is known; kept as a `date` with the day, else as a `mois`.
+ */
 export type TypeInfo =
   | "texte"
   | "date"
   | "duree"
   | "montant"
   | "jour"
+  | "naissance"
   | "nombre"
   | "choix";
 
 interface BaseChamp {
   /**
    * The form field's name; a duration has two, `…Nombre` and
-   * `…Unite`, a day three, `…Jour`, `…Mois` and `…Annee`.
+   * `…Unite`, a day or a birth three, `…Jour`, `…Mois` and `…Annee`.
    */
   readonly cle: string;
   readonly libelle: string;
@@ -66,9 +81,14 @@ export type ChampInfo = BaseChamp &
       }
   );
 
-/** The type under which a field is kept in the attributes. */
-export const typeGarde = (type: TypeInfo) =>
-  type === "choix" ? "texte" : type;
+/** Whether an attribute is of a type under which a field is kept. */
+function estGarde(type: TypeInfo, garde: Attribut["type"]): boolean {
+  if (type === "naissance") {
+    return garde === "date" || garde === "mois";
+  }
+
+  return garde === (type === "choix" ? "texte" : type);
+}
 
 export const LIBELLE_EXPIRATION = "Date d'expiration";
 export const LIBELLE_NAISSANCE = "Date de naissance";
@@ -148,7 +168,18 @@ export const INFOS: Readonly<Record<Nature, readonly ChampInfo[]>> = {
     ),
   ],
   animal: [
-    champ("naissance", "Naissance", "date"),
+    {
+      cle: "espece",
+      libelle: LIBELLE_ESPECE,
+      type: "choix",
+      options: ESPECES,
+    },
+    champ(
+      "naissance",
+      LIBELLE_NAISSANCE_ANIMAL,
+      "naissance",
+      "Le jour est facultatif.",
+    ),
     champ("veterinaire", "Vétérinaire", "texte"),
     champ("puce", "N° de puce", "texte"),
   ],
@@ -167,7 +198,7 @@ export const INFOS: Readonly<Record<Nature, readonly ChampInfo[]>> = {
 };
 
 /* ------------------------------------------------------------------------ */
-/* Lecture du formulaire                                                    */
+/* Reading the form                                                         */
 /* ------------------------------------------------------------------------ */
 
 /** Empty, or only spaces: absent. */
@@ -263,9 +294,43 @@ function jourValide(cle: string) {
   };
 }
 
+/** A pet's birth: the month and the year together, the day optional. */
+function naissanceValide(cle: string) {
+  return (lu: Record<string, unknown>, ctx: z.RefinementCtx) => {
+    const jour = lu[`${cle}Jour`] as number | undefined;
+    const mois = lu[`${cle}Mois`] as number | undefined;
+    const annee = lu[`${cle}Annee`] as number | undefined;
+
+    if (jour === undefined && mois === undefined && annee === undefined) {
+      return;
+    }
+
+    if (mois === undefined || annee === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: [`${cle}Mois`],
+        message: "Le mois et l'année sont nécessaires.",
+      });
+
+      return;
+    }
+
+    if (
+      jour !== undefined &&
+      new Date(Date.UTC(annee, mois - 1, jour)).getUTCMonth() !== mois - 1
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: [`${cle}Jour`],
+        message: "Ce jour n'existe pas.",
+      });
+    }
+  };
+}
+
 function schema(nature: Nature) {
   const forme: Record<string, z.ZodType> = {};
-  const jours: string[] = [];
+  const verifications: ReturnType<typeof jourValide>[] = [];
 
   for (const c of INFOS[nature]) {
     const { cle } = c;
@@ -281,7 +346,7 @@ function schema(nature: Nature) {
         vide,
         z.enum(c.options, { error: "Valeur inconnue." }).optional(),
       );
-    } else if (c.type === "jour") {
+    } else if (c.type === "jour" || c.type === "naissance") {
       forme[`${cle}Jour`] = entierFacultatif(1, 31, "Un jour entre 1 et 31.");
       forme[`${cle}Mois`] = entierFacultatif(1, 12, "Un mois entre 1 et 12.");
       forme[`${cle}Annee`] = entierFacultatif(
@@ -289,7 +354,9 @@ function schema(nature: Nature) {
         2100,
         "Une année entre 1900 et 2100.",
       );
-      jours.push(cle);
+      verifications.push(
+        c.type === "jour" ? jourValide(cle) : naissanceValide(cle),
+      );
     } else if (c.type === "duree") {
       forme[`${cle}Nombre`] = nombre;
       forme[`${cle}Unite`] = unite;
@@ -299,11 +366,13 @@ function schema(nature: Nature) {
   }
 
   return z.object(forme).superRefine((lu, ctx) => {
-    for (const cle of jours) {
-      jourValide(cle)(lu, ctx);
+    for (const verifier of verifications) {
+      verifier(lu, ctx);
     }
   });
 }
+
+const deuxChiffres = (n: number) => String(n).padStart(2, "0");
 
 function attribut(
   c: ChampInfo,
@@ -319,6 +388,21 @@ function attribut(
     return jour === undefined
       ? null
       : { libelle, type, valeur: { jour, mois, annee } };
+  }
+
+  if (type === "naissance") {
+    const jour = lu[`${cle}Jour`] as number | undefined;
+    const mois = lu[`${cle}Mois`] as number | undefined;
+
+    if (mois === undefined) {
+      return null;
+    }
+
+    const debut = `${lu[`${cle}Annee`]}-${deuxChiffres(mois)}`;
+
+    return jour === undefined
+      ? { libelle, type: "mois", valeur: debut }
+      : { libelle, type: "date", valeur: `${debut}-${deuxChiffres(jour)}` };
   }
 
   if (type === "duree") {
@@ -408,9 +492,7 @@ export function infosDe(
 ): Attribut[] {
   return INFOS[nature]
     .map(c =>
-      attributs.find(
-        a => a.libelle === c.libelle && a.type === typeGarde(c.type),
-      ),
+      attributs.find(a => a.libelle === c.libelle && estGarde(c.type, a.type)),
     )
     .filter(a => a !== undefined);
 }
@@ -422,10 +504,17 @@ export function valeursInfos(
 ): Record<string, string> {
   const valeurs: Record<string, string> = {};
 
-  for (const { cle, libelle } of INFOS[nature]) {
+  for (const { cle, libelle, type } of INFOS[nature]) {
     const a = attributs.find(x => x.libelle === libelle);
 
-    if (a?.type === "jour") {
+    if (type === "naissance") {
+      if (a?.type === "date" || a?.type === "mois") {
+        const [annee = "", mois, jour] = a.valeur.split("-");
+        valeurs[`${cle}Jour`] = jour === undefined ? "" : String(Number(jour));
+        valeurs[`${cle}Mois`] = String(Number(mois));
+        valeurs[`${cle}Annee`] = annee;
+      }
+    } else if (a?.type === "jour") {
       valeurs[`${cle}Jour`] = String(a.valeur.jour);
       valeurs[`${cle}Mois`] = String(a.valeur.mois);
       valeurs[`${cle}Annee`] =
@@ -588,6 +677,10 @@ export function echeancesDerivees(
     return echeancesArrosage(titre, attributs);
   }
 
+  if (nature === "animal") {
+    return echeancesSoins(titre, attributs);
+  }
+
   return [];
 }
 
@@ -649,6 +742,38 @@ function echeancesArrosage(
     }));
 }
 
+/** A care's notice, in days: an appointment to make, a product to buy. */
+const PREAVIS_SOIN_JOURS: Readonly<Record<CleSoin, number>> = {
+  vaccin: 30,
+  griffes: 3,
+  vermifuge: 7,
+  antiparasitaire: 3,
+};
+
+/** A pet's followed care (decision of 14/12/2026): one échéance each. */
+function echeancesSoins(
+  titre: string,
+  attributs: readonly Attribut[],
+): EcheanceDerivee[] {
+  return soinsDe(attributs).map(({ cle, every, premier }) => ({
+    source: sourceSoin(cle),
+    titre: `${SOIN_LABELS[cle]} — ${titre}`,
+    recurrence: {
+      kind: "sinceCompletion",
+      after: every,
+      firstOn: premier,
+      source: sourceSoin(cle),
+    },
+    toleranceJours: 0,
+    preavisJours: PREAVIS_SOIN_JOURS[cle],
+    // A late vaccine starts its protocol over; the rest can wait a little.
+    tenue: cle === "vaccin" ? "ferme" : "souple",
+    importance: cle === "vaccin" ? "important" : "normal",
+    rappels: [],
+    notifier: null,
+  }));
+}
+
 /** The brand entered, brought back to the household's one it designates: « bosch » → « Bosch ». */
 export function avecMarqueConnue(
   infos: readonly Attribut[],
@@ -656,7 +781,7 @@ export function avecMarqueConnue(
 ): Attribut[] {
   return infos.map(a =>
     a.libelle === "Marque" && a.type === "texte"
-      ? // Jamais `null` : seule une saisie absente l'est.
+      ? // Never `null`: only a missing entry is.
         { ...a, valeur: marqueConnue(a.valeur, connues) as string }
       : a,
   );

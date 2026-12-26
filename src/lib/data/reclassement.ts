@@ -1,25 +1,33 @@
 /**
- * Changer le type d'une fiche (décision du 09/12/2026) : ce qui découle de
- * l'ancien type s'arrête, et on l'annonce avant d'enregistrer. Rien n'est
- * effacé : tout revient si la fiche reprend son type, échéances dérivées
- * comprises, avec leurs complétions.
+ * Changing a fiche's type (decision of 09/12/2026): what follows from the old
+ * type stops, and it is announced before saving. Nothing is erased: everything
+ * comes back if the fiche takes its type back, derived échéances included,
+ * with their completions.
  */
 import {
   echeancesDerivees,
+  INFOS,
   infosDe,
   LIBELLE_NAISSANCE,
 } from "@/lib/data/infos";
 import { LIBELLES_PLANTATION } from "@/lib/data/plantes";
 import type { Attribut } from "@/lib/data/saisie";
+import { LIBELLES_SUIVI } from "@/lib/data/soins";
 import { NATURE_LABELS, type Nature } from "@/lib/data/views";
 
-/** Ce que le passage de `ancienne` à `nouvelle` arrête, phrase par phrase. */
+/** The labels that a type holds in a section of its own, out of its infos. */
+const SECTIONS: Readonly<Partial<Record<Nature, readonly string[]>>> = {
+  plante: LIBELLES_PLANTATION,
+  animal: LIBELLES_SUIVI,
+};
+
+/** What going from `ancienne` to `nouvelle` stops, sentence by sentence. */
 export function consequencesDuReclassement(
   ancienne: Nature,
   nouvelle: Nature,
   titre: string,
   attributs: readonly Attribut[],
-  /** Les titres de ses échéances en cours : on n'annonce que celles-là. */
+  /** The titles of its current échéances: only those are announced. */
   enCours: readonly string[],
 ): string[] {
   if (ancienne === nouvelle) {
@@ -41,22 +49,23 @@ export function consequencesDuReclassement(
     );
   }
 
-  // Chaque type dérive les siennes, d'une source à lui : en changer les
-  // arrête toutes. Un renouvellement saisi à la main, lui, continue.
+  // Each type derives its own, from a source of its own: changing it stops
+  // them all. A renewal entered by hand goes on.
   for (const derivee of echeancesDerivees(ancienne, titre, attributs)) {
     if (enCours.includes(derivee.titre)) {
       phrases.push(`« ${derivee.titre} » s'arrête.`);
     }
   }
 
-  // Aucun libellé n'est commun à deux types : toutes passent en lecture seule.
-  const plantation =
-    ancienne === "plante"
-      ? attributs.filter(a => LIBELLES_PLANTATION.includes(a.libelle))
-      : [];
-  const perdues = [...infosDe(attributs, ancienne), ...plantation].map(
-    a => a.libelle,
-  );
+  // They become read-only, except a label the new type has too (« Espèce »,
+  // of a plant and of a pet): it stays editable.
+  const section = SECTIONS[ancienne] ?? [];
+  const perdues = [
+    ...infosDe(attributs, ancienne),
+    ...attributs.filter(a => section.includes(a.libelle)),
+  ]
+    .map(a => a.libelle)
+    .filter(libelle => !INFOS[nouvelle].some(c => c.libelle === libelle));
 
   if (perdues.length > 0) {
     phrases.push(

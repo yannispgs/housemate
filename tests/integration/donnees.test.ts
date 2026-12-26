@@ -1829,7 +1829,7 @@ describe("remplissage d'une preview", () => {
       await commeMembre(sql(), moi.compte, tx =>
         remplirFoyer(tx, jeuFictif(TODAY)),
       ),
-    ).toEqual({ fiches: 14, echeances: 20, consommables: 3 });
+    ).toEqual({ fiches: 16, echeances: 25, consommables: 3 });
 
     expect(await commeMembre(sql(), conjoint.compte, foyerVide)).toBe(false);
     // ⚠️ The neighbouring household sees none of it.

@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * Les infos de base d'une nature (SPEC § 4.1, décisions du 27/10/2026), toutes
- * facultatives : à la création d'une fiche comme sur la fiche. ⚠️ Provisoire :
- * pas encore dessiné dans Claude Design.
+ * A nature's basic infos (SPEC § 4.1, decisions of 27/10/2026), all optional:
+ * when creating a fiche as well as on it. ⚠️ Provisional: not yet drawn in
+ * Claude Design.
  */
 import { type ChampInfo, INFOS } from "@/lib/data/infos";
 import type { Nature } from "@/lib/data/views";
@@ -16,21 +16,29 @@ const MOIS = Array.from({ length: 12 }, (_, i) =>
   ),
 );
 
-/** Un jour et un mois, l'année en plus si on la connaît. */
+/**
+ * A day, a month and a year. A birthday can do without the year; a pet's
+ * birth (`jourFacultatif`), without the day.
+ */
 function Jour({
   cle,
   libelle,
+  aide,
+  jourFacultatif = false,
   valeurs,
   erreurs,
 }: Readonly<{
   cle: string;
   libelle: string;
+  aide?: string;
+  jourFacultatif?: boolean;
   valeurs: Readonly<Record<string, string>>;
   erreurs: Readonly<Record<string, string>>;
 }>) {
   return (
     <Champ
       libelle={libelle}
+      aide={aide}
       erreur={
         erreurs[`${cle}Jour`] ?? erreurs[`${cle}Mois`] ?? erreurs[`${cle}Annee`]
       }
@@ -45,7 +53,7 @@ function Jour({
           placeholder="Jour"
           defaultValue={valeurs[`${cle}Jour`]}
           className={NOMBRE}
-          aria-label={`${libelle} : jour`}
+          aria-label={`${libelle} : jour${jourFacultatif ? ", facultatif" : ""}`}
         />
         <select
           name={`${cle}Mois`}
@@ -69,7 +77,7 @@ function Jour({
           placeholder="Année"
           defaultValue={valeurs[`${cle}Annee`]}
           className={`${NOMBRE} w-24`}
-          aria-label={`${libelle} : année, facultative`}
+          aria-label={`${libelle} : année${jourFacultatif ? "" : ", facultative"}`}
         />
       </span>
     </Champ>
@@ -81,11 +89,13 @@ function Saisie({
   valeurs,
   erreurs,
   marques,
+  surChoix,
 }: Readonly<{
   champ: ChampInfo;
   valeurs: Readonly<Record<string, string>>;
   erreurs: Readonly<Record<string, string>>;
   marques: readonly string[];
+  surChoix?: (cle: string, valeur: string) => void;
 }>) {
   const { cle, libelle, type, aide } = champ;
 
@@ -99,9 +109,16 @@ function Saisie({
     );
   }
 
-  if (type === "jour") {
+  if (type === "jour" || type === "naissance") {
     return (
-      <Jour cle={cle} libelle={libelle} valeurs={valeurs} erreurs={erreurs} />
+      <Jour
+        cle={cle}
+        libelle={libelle}
+        aide={aide}
+        jourFacultatif={type === "naissance"}
+        valeurs={valeurs}
+        erreurs={erreurs}
+      />
     );
   }
 
@@ -139,7 +156,12 @@ function Saisie({
   if (champ.type === "choix") {
     return (
       <Champ libelle={libelle} aide={aide} erreur={erreurs[cle]}>
-        <select name={cle} defaultValue={valeurs[cle] ?? ""} className={LISTE}>
+        <select
+          name={cle}
+          defaultValue={valeurs[cle] ?? ""}
+          onChange={event => surChoix?.(cle, event.target.value)}
+          className={LISTE}
+        >
           <option value="">—</option>
           {champ.options.map(o => (
             <option key={o} value={o}>
@@ -203,11 +225,14 @@ export function ChampsInfos({
   valeurs = {},
   erreurs = {},
   marques = [],
+  surChoix,
 }: Readonly<{
   nature: Nature;
   valeurs?: Readonly<Record<string, string>>;
   erreurs?: Readonly<Record<string, string>>;
   marques?: readonly string[];
+  /** A choice changed, for what depends on it (a pet's species). */
+  surChoix?: (cle: string, valeur: string) => void;
 }>) {
   return INFOS[nature].map(champ => (
     <Saisie
@@ -216,6 +241,7 @@ export function ChampsInfos({
       valeurs={valeurs}
       erreurs={erreurs}
       marques={marques}
+      surChoix={surChoix}
     />
   ));
 }
