@@ -301,4 +301,15 @@ describe("premierSoin", () => {
     expect(decoche("2027-12-14")).toBe("2027-12-14");
     expect(decoche("2026-01-05")).toBe(jour);
   });
+
+  it("⚠️ saisi à la main et en retard, le reste", () => {
+    expect(
+      premierSoin(
+        saisi,
+        echeance({ prochaine: "2026-01-05" }),
+        undefined,
+        jour,
+      ),
+    ).toBe("2026-01-05");
+  });
 });
