@@ -2,6 +2,7 @@
 import type { Attribut } from "@/lib/data/saisie";
 import { libellePlage, rythme, VOLUME_LABELS } from "@/lib/domain/arrosage";
 import type { PlainDate } from "@/lib/domain/plain-date";
+import { rythmeSoin, SOIN_LABELS } from "@/lib/domain/soins";
 
 const LONG = new Intl.DateTimeFormat("fr-FR", {
   day: "numeric",
@@ -34,6 +35,12 @@ export function age(
 
   return aujourdhui.year - naissance.annee - (passe ? 0 : 1);
 }
+
+const MOIS_ANNEE = new Intl.DateTimeFormat("fr-FR", {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
 
 const EUROS = new Intl.NumberFormat("fr-FR", {
   style: "currency",
@@ -89,6 +96,12 @@ export function valeurAffichee(
           p =>
             `${libellePlage(p)} : ${rythme(p.every)}, ${VOLUME_LABELS[p.volume].toLowerCase()}`,
         )
+        .join(" ; ");
+    case "mois":
+      return MOIS_ANNEE.format(new Date(`${attribut.valeur}-01T00:00:00Z`));
+    case "soins":
+      return attribut.valeur
+        .map(s => `${SOIN_LABELS[s.cle]} : ${rythmeSoin(s.every)}`)
         .join(" ; ");
     case "duree": {
       const [un, plusieurs] = UNITES[attribut.valeur.unit];

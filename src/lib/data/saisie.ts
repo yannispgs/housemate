@@ -35,6 +35,7 @@ import {
 } from "@/lib/domain/plain-date";
 import type { Duration, ScheduledRecurrence } from "@/lib/domain/recurrence";
 import { leadKey, type Reminder, reminderDate } from "@/lib/domain/reminders";
+import type { SoinSuivi } from "@/lib/domain/soins";
 import { IMPORTANCES } from "@/lib/ui/deadline";
 
 /* ------------------------------------------------------------------------ */
@@ -96,6 +97,17 @@ export type Attribut =
       readonly libelle: string;
       readonly type: "arrosage";
       readonly valeur: readonly PeriodeArrosage[];
+    }
+  /**
+   * A month of a known year, YYYY-MM: a pet's birth when the day is unknown
+   * (decision of 14/12/2026).
+   */
+  | { readonly libelle: string; readonly type: "mois"; readonly valeur: string }
+  /** A pet's followed care (decision of 14/12/2026). */
+  | {
+      readonly libelle: string;
+      readonly type: "soins";
+      readonly valeur: readonly SoinSuivi[];
     };
 
 /* ------------------------------------------------------------------------ */

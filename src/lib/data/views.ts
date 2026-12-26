@@ -40,6 +40,7 @@ import {
   type ScheduledRecurrence,
 } from "@/lib/domain/recurrence";
 import type { Reminder } from "@/lib/domain/reminders";
+import type { CleSoin } from "@/lib/domain/soins";
 import type {
   CategoryIcon,
   DeadlineView,
@@ -149,6 +150,11 @@ export interface EcheanceRow {
    * passage et les défauts (décision du 14/12/2026). Absent : non.
    */
   readonly controle?: boolean;
+  /**
+   * A pet's regular care (decision of 14/12/2026): « Fait » asks for its real
+   * date. Absent: not one.
+   */
+  readonly soin?: CleSoin;
 }
 
 /** Les niveaux de la base et de l'écran, vers ceux du domaine, et retour. */
@@ -439,7 +445,51 @@ export function occurrenceAFaire(
   row: EcheanceRow,
   today: PlainDate,
 ): PlainDate | null {
-  return row.controle ? null : occurrenceACocher(row, today);
+  return row.controle || row.soin ? null : occurrenceACocher(row, today);
+}
+
+/** A care to tick: its échéance, and the due date the screen showed. */
+export interface SoinEnvoye {
+  readonly echeanceId: string;
+  /** YYYY-MM-DD. */
+  readonly limite: string;
+}
+
+/**
+ * What noting care done on `le` ticks (decision of 14/12/2026): each at the
+ * occurrence the screen showed, even early or after the fact. If one of them
+ * changed meanwhile, nothing: better to record nothing than to tick the next
+ * one, which would shift the whole series.
+ */
+export function soinsACocher(
+  rows: readonly EcheanceRow[],
+  envoyes: readonly SoinEnvoye[],
+  le: PlainDate,
+  today: PlainDate,
+):
+  | {
+      readonly soins: readonly {
+        readonly id: string;
+        readonly occurrence: PlainDate;
+      }[];
+    }
+  | { readonly erreur: string } {
+  if (compare(le, today) > 0) {
+    return { erreur: "La date ne peut pas être dans le futur." };
+  }
+
+  const soins = envoyes.flatMap(({ echeanceId, limite }) => {
+    const row = rows.find(r => r.id === echeanceId);
+    const occurrence = row?.soin && occurrenceACocher(row, today, true);
+
+    return occurrence && toISO(occurrence) === limite
+      ? [{ id: echeanceId, occurrence }]
+      : [];
+  });
+
+  return soins.length < envoyes.length
+    ? { erreur: "Un soin a changé entre-temps : recharge la page." }
+    : { soins };
 }
 
 /**

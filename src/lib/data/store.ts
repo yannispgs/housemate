@@ -57,6 +57,7 @@ import {
 import { fromISO, type PlainDate, toISO } from "@/lib/domain/plain-date";
 import type { Duration } from "@/lib/domain/recurrence";
 import type { Reminder, ReminderUnit } from "@/lib/domain/reminders";
+import { soinDeSource } from "@/lib/domain/soins";
 import type { Importance, Tenure } from "@/lib/ui/deadline";
 import type { FrostRow, MarginRow } from "@/lib/ui/frost";
 
@@ -160,6 +161,14 @@ interface EcheanceSql {
   }[];
   notifier: boolean | null;
   controle: boolean;
+  source: string | null;
+}
+
+/** The pet care an échéance follows, if it is one. */
+function soinDe(source: string | null): Pick<EcheanceRow, "soin"> {
+  const soin = soinDeSource(source);
+
+  return soin === null ? {} : { soin };
 }
 
 export async function listerEcheances(tx: Tx): Promise<EcheanceRow[]> {
@@ -170,6 +179,7 @@ export async function listerEcheances(tx: Tx): Promise<EcheanceRow[]> {
       e.id::text, e.titre,
       coalesce(e.recurrence->>'source' = ${LIBELLE_PREMIERE_IMMATRICULATION},
         false) as controle,
+      e.recurrence->>'source' as source,
       -- Liée à une fiche, l'échéance en tient sa catégorie (§ 5.4).
       case when e.fiche_id is null then e.categorie else f.categorie end
         as categorie,
@@ -234,6 +244,7 @@ export async function listerEcheances(tx: Tx): Promise<EcheanceRow[]> {
     titre: row.titre,
     categorie: row.categorie,
     recurrence: parseRecurrence(row.recurrence),
+    ...soinDe(row.source),
     toleranceJours: row.tolerance_jours,
     preavisJours: row.preavis_jours,
     tenue: row.tenue,

@@ -4,6 +4,7 @@
  * `CarteEcheance`). Données d'affichage seulement : le calcul des dates et de
  * l'importance effective appartient au domaine.
  */
+import type { Duration } from "@/lib/domain/recurrence";
 
 /** Les quatre niveaux, du plus au moins pressant (ordre de tri du handoff). */
 export const IMPORTANCES = [
@@ -132,6 +133,25 @@ export interface DeadlineView {
     readonly dernier: string | null;
     readonly limite: string;
   };
+  /**
+   * A pet's care (decision of 14/12/2026): « Fait » first asks for its real
+   * date, and which animals got it when several are due the same day.
+   */
+  readonly soins?: SoinsView;
+}
+
+/** The animals due the same care on the same day; often only one. */
+export interface SoinsView {
+  readonly every: Duration;
+  readonly animaux: readonly {
+    readonly echeanceId: string;
+    readonly ficheId: string;
+    readonly nom: string;
+    /** YYYY-MM-DD, or `null`: never noted. */
+    readonly dernier: string | null;
+    /** YYYY-MM-DD: the due date being ticked. */
+    readonly limite: string;
+  }[];
 }
 
 export const TONE_INK: Readonly<Record<StatusTone, string>> = {
