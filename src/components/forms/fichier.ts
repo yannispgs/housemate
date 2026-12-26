@@ -1,13 +1,12 @@
 /**
- * Préparer et envoyer une pièce jointe, dans le navigateur.
+ * Prepare and send an attachment, in the browser.
  *
- * ⚠️ Une photo prise à la maison porte les coordonnées GPS du domicile dans
- * ses métadonnées (SPEC § 7.1). Redessinée sur un canevas puis réencodée en
- * JPEG, elle n'en garde aucune, et pèse quelques centaines de Ko au lieu de
- * plusieurs Mo. Un PDF part tel quel.
+ * ⚠️ A photo taken at home carries the home's GPS coordinates in its metadata
+ * (SPEC § 7.1). Redrawn on a canvas then re-encoded as JPEG, it keeps none of
+ * them, and weighs a few hundred KB instead of several MB. A PDF goes as is.
  */
 
-/** Côté le plus long d'une photo envoyée : lisible, sans excès. */
+/** The longest side of a photo sent: legible, without excess. */
 const COTE_MAX = 2400;
 
 export async function preparerFichier(fichier: File): Promise<File> {
@@ -55,22 +54,24 @@ function enJson(corps: unknown): RequestInit {
 }
 
 /**
- * Envoie la pièce jointe ; rend `null` si tout va bien, sinon l'erreur.
+ * Send the attachment; returns `null` if all is well, otherwise the error.
  *
- * Trois temps : le serveur donne un lien d'envoi signé pour ce fichier, le
- * navigateur envoie le fichier directement au stockage (sans passer par
- * Vercel, limité à 4,5 Mo), puis le serveur vérifie ce qui a été reçu.
+ * Three steps: the server gives a signed upload link for this file, the
+ * browser sends the file straight to the storage (without going through
+ * Vercel, limited to 4.5 MB), then the server checks what was received.
+ * `interventionId`: the visit it comes from, already saved.
  */
 export async function envoyerPieceJointe(
   ficheId: string,
   fichier: File,
   nom: string,
+  interventionId: string | null = null,
 ): Promise<string | null> {
   const pret = await preparerFichier(fichier);
 
   const autorisation = await fetch(
     "/api/pieces-jointes/envoi",
-    enJson({ ficheId, type: pret.type, taille: pret.size }),
+    enJson({ ficheId, interventionId, type: pret.type, taille: pret.size }),
   );
 
   if (!autorisation.ok) {
@@ -95,7 +96,7 @@ export async function envoyerPieceJointe(
 
   const confirmation = await fetch(
     "/api/pieces-jointes",
-    enJson({ ficheId, cle, nom, nomFichier: fichier.name }),
+    enJson({ ficheId, interventionId, cle, nom, nomFichier: fichier.name }),
   );
 
   return confirmation.ok ? null : erreurDe(confirmation);

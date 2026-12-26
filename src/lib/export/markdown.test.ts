@@ -62,7 +62,15 @@ describe("enMarkdown", () => {
             archivee_le: null,
           },
         ],
-        pieces_jointes: [{ id: "p1", fiche_id: "f1", nom: "carte-grise.pdf" }],
+        pieces_jointes: [
+          { id: "p1", fiche_id: "f1", nom: "carte-grise.pdf" },
+          {
+            id: "p2",
+            fiche_id: "f1",
+            nom: "ordonnance.pdf",
+            intervention_id: "i2",
+          },
+        ],
         echeances: [
           {
             id: "e1",
@@ -151,6 +159,7 @@ describe("enMarkdown", () => {
             fait_le: "2026-01-10",
             compteur: 61000,
             cout: 320.5,
+            note: "Tout va bien.\nÀ revoir en juin.",
           },
           {
             id: "i1",
@@ -187,7 +196,7 @@ describe("enMarkdown", () => {
       [
         "# Export HouseMate du 2026-10-22",
         "",
-        "Format housemate-export 3. La référence est `export.json` ; ce fichier n'en est qu'une lecture.",
+        "Format housemate-export 4. La référence est `export.json` ; ce fichier n'en est qu'une lecture.",
         "",
         "## Voiture",
         "",
@@ -206,6 +215,7 @@ describe("enMarkdown", () => {
         "### Pièces jointes",
         "",
         "- carte-grise.pdf → `pieces/p1.pdf.age`",
+        "- ordonnance.pdf → `pieces/p2.pdf.age` (intervention du 2026-01-10)",
         "",
         "### Échéances",
         "",
@@ -230,6 +240,8 @@ describe("enMarkdown", () => {
         "- 2026-01-10 · 61000 au compteur · 320.5 €",
         "  - remplacé : Vidange",
         "  - Plaquettes AR",
+        "  - note : Tout va bien.",
+        "    À revoir en juin.",
         "",
         "### Relevés",
         "",

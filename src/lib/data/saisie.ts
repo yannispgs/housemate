@@ -977,6 +977,20 @@ export function entretienValide(s: EntretienSaisie, today: PlainDate): boolean {
   return s.le === null || compare(fromISO(s.le), today) <= 0;
 }
 
+/** « 89,90 » is written with a comma in France; rounded to the cent. */
+const cout = z.preprocess(
+  v =>
+    v === "" || v === undefined
+      ? null
+      : String(v).replace(",", ".").replaceAll(/\s/g, ""),
+  z.coerce
+    .number({ error: "Un montant en euros est attendu." })
+    .min(0, "Un montant positif est attendu.")
+    .max(1_000_000, "1 000 000 € au plus.")
+    .transform(v => Math.round(v * 100) / 100)
+    .nullable(),
+);
+
 /**
  * A log intervention (§ 5.3): a date, the counter and the cost
  * optional, and at least one line — a consumable replaced, an échéance
@@ -990,19 +1004,7 @@ export const interventionSaisie = z
       v => (v === "" || v === undefined ? null : v),
       entier(0, 10_000_000).nullable(),
     ),
-    // « 89,90 » is written with a comma in France; rounded to the cent.
-    cout: z.preprocess(
-      v =>
-        v === "" || v === undefined
-          ? null
-          : String(v).replace(",", ".").replaceAll(/\s/g, ""),
-      z.coerce
-        .number({ error: "Un montant en euros est attendu." })
-        .min(0, "Un montant positif est attendu.")
-        .max(1_000_000, "1 000 000 € au plus.")
-        .transform(v => Math.round(v * 100) / 100)
-        .nullable(),
-    ),
+    cout,
     consommables: z.array(z.uuid({ error: "Consommable inconnu." })),
     // Each with the occurrence the form showed, and for a technical
     // inspection, the defects noted.
@@ -1122,6 +1124,55 @@ export function interventionValide(
   return ecart < 0 && saisie.echeances.some(e => !controles.includes(e.id))
     ? "Une échéance ne se coche ici qu'à la date du jour."
     : null;
+}
+
+/**
+ * A visit to the vet (decision of 14/12/2026): a date, a reason and/or care
+ * done that day, the cost and a note optional. Each care comes with the due
+ * date the form showed.
+ */
+export const visiteSaisie = z
+  .object({
+    ficheId: z.uuid({ error: "Fiche inconnue." }),
+    le: dateIso,
+    motif: texteFacultatif,
+    soins: z
+      .array(
+        z.object({
+          echeanceId: z.uuid({ error: "Soin inconnu." }),
+          limite: dateIso,
+        }),
+      )
+      .refine(
+        soins => new Set(soins.map(s => s.echeanceId)).size === soins.length,
+        { error: "Un soin est coché deux fois." },
+      ),
+    cout,
+    note: z.preprocess(
+      v => (typeof v === "string" && v.trim() === "" ? null : (v ?? null)),
+      z.string().trim().max(2000, "2 000 caractères au plus.").nullable(),
+    ),
+  })
+  .refine(v => v.motif !== null || v.soins.length > 0, {
+    error: "Donne un motif ou coche au moins un soin.",
+    path: ["motif"],
+  });
+
+export type VisiteSaisie = z.infer<typeof visiteSaisie>;
+
+/** What the « Noter une visite » form sends, as is. */
+export interface ChampsVisite {
+  readonly ficheId: string;
+  readonly le: string;
+  readonly motif: string;
+  readonly soins: readonly { echeanceId: string; limite: string }[];
+  readonly cout: string;
+  readonly note: string;
+}
+
+/** A visit cannot be dated in the future. */
+export function visiteValide(saisie: VisiteSaisie, today: PlainDate): boolean {
+  return compare(fromISO(saisie.le), today) <= 0;
 }
 
 /* ------------------------------------------------------------------------ */
