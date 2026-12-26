@@ -5,7 +5,8 @@
  * is attached to no fiche. The machine form (the JSON) remains the
  * reference: this one is only a reading of it.
  */
-import { celsius } from "@/lib/data/fiche-vue";
+import { celsius, valeurAffichee } from "@/lib/data/fiche-vue";
+import type { Attribut } from "@/lib/data/saisie";
 import type { Instantane, Json, Ligne } from "./instantane";
 import { cheminDePiece } from "./pieces";
 
@@ -43,6 +44,10 @@ function attributs(valeur: Json | undefined): string[] {
       });
 
       return `- ${texte(a.libelle)} : ${periodes.join(" ; ")}`;
+    }
+
+    if (a.type === "mois" || a.type === "soins") {
+      return `- ${texte(a.libelle)} : ${valeurAffichee(a as unknown as Attribut)}`;
     }
 
     if (a.type === "nombre") {

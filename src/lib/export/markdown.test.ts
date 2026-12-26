@@ -41,6 +41,18 @@ describe("enMarkdown", () => {
                 valeur: 100,
                 unite: "ch",
               },
+              { libelle: "Naissance", type: "mois", valeur: "2020-06" },
+              {
+                libelle: "Soins suivis",
+                type: "soins",
+                valeur: [
+                  {
+                    cle: "vaccin",
+                    every: { count: 1, unit: "year" },
+                    premier: "2027-05-03",
+                  },
+                ],
+              },
               {
                 libelle: "Seuil de dégâts",
                 type: "temperature",
@@ -200,6 +212,8 @@ describe("enMarkdown", () => {
         "- Garantie : 2 year",
         '- Options : ["gps"]',
         "- Puissance : 100 ch",
+        "- Naissance : juin 2020",
+        "- Soins suivis : Vaccin : chaque année",
         "- Seuil de dégâts : −5\u00a0°C",
         "- Arrosage : 5→10 : 3 day, copieux",
         "",

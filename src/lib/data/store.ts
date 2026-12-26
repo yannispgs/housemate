@@ -41,6 +41,15 @@ import {
   type NouvelleEcheance,
   type NouvelleFiche,
 } from "@/lib/data/saisie";
+import {
+  avecSoins,
+  type EcheanceSoin,
+  echeanceSoin,
+  echeancesDesSoins,
+  premierSoin,
+  type SoinSaisi,
+  soinsDe,
+} from "@/lib/data/soins";
 import type {
   CompletionRow,
   EcheanceRow,
@@ -57,7 +66,7 @@ import {
 import { fromISO, type PlainDate, toISO } from "@/lib/domain/plain-date";
 import type { Duration } from "@/lib/domain/recurrence";
 import type { Reminder, ReminderUnit } from "@/lib/domain/reminders";
-import { soinDeSource } from "@/lib/domain/soins";
+import { soinDeSource, sourceSoin } from "@/lib/domain/soins";
 import type { Importance, Tenure } from "@/lib/ui/deadline";
 import type { FrostRow, MarginRow } from "@/lib/ui/frost";
 
@@ -843,6 +852,151 @@ export async function deriver(tx: Tx, ficheId: string): Promise<void> {
   await tx`
     update app.echeances set archivee_le = now()
     where id = any(${videes}::uuid[])`;
+}
+
+/* ------------------------------------------------------------------------ */
+/* A pet's regular care (decisions of 14/12/2026)                           */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * The échéances of a fiche that carry a care, archived ones included, and the
+ * active ones entered by hand, which a care may take over. Those hidden from
+ * someone who sees the fiche (private, or masked) are left out: taken over,
+ * they would leave that person with a care that has no échéance.
+ */
+export async function listerEcheancesSoins(
+  tx: Tx,
+  ficheId: string,
+  today: PlainDate,
+): Promise<EcheanceSoin[]> {
+  const rows = await tx<
+    {
+      id: string;
+      titre: string;
+      source: string | null;
+      archivee: boolean;
+      recurrence: unknown;
+      tenue: Tenure;
+      tolerance_jours: number;
+      cree_le: string;
+      completions: { occurrence: string; faite_le: string }[];
+    }[]
+  >`
+    select e.id::text, e.titre, e.recurrence->>'source' as source,
+      e.archivee_le is not null as archivee,
+      e.recurrence, e.tenue, e.tolerance_jours,
+      to_char(e.cree_le at time zone 'Europe/Paris', 'YYYY-MM-DD') as cree_le,
+      coalesce((
+        select json_agg(json_build_object(
+          'occurrence', to_char(c.occurrence, 'YYYY-MM-DD'),
+          'faite_le', to_char(c.faite_le, 'YYYY-MM-DD')))
+        from app.completions c
+        where c.echeance_id = e.id
+          and not c.annulee
+          and not exists (
+            select from app.completions v where v.corrige = c.id)
+      ), '[]') as completions
+    from app.echeances e
+    join app.fiches f on f.id = e.fiche_id
+    where e.fiche_id = ${ficheId}
+      and (e.recurrence->>'source' like 'Soin %' or (
+        e.recurrence->>'source' is null
+        and e.archivee_le is null
+        and (f.prive or not e.prive)
+        and (e.masque_pour is null
+          or e.masque_pour is not distinct from f.masque_pour)))
+    order by e.archivee_le desc nulls first, e.cree_le, e.id`;
+
+  return rows.map(row =>
+    echeanceSoin(
+      {
+        id: row.id,
+        titre: row.titre,
+        source: row.source,
+        archivee: row.archivee,
+        recurrence: parseRecurrence(row.recurrence),
+        tenue: row.tenue,
+        toleranceJours: row.tolerance_jours,
+        creeLe: fromISO(row.cree_le),
+        completions: row.completions.map(c => ({
+          occurrence: fromISO(c.occurrence),
+          faiteLe: fromISO(c.faite_le),
+        })),
+      },
+      today,
+    ),
+  );
+}
+
+/**
+ * The care followed on a visible, active pet: exactly what is ticked. An
+ * échéance entered by hand for one of them is taken over: naming its source is
+ * enough for `deriver` to bring it in line. A last time typed for a care never
+ * done is recorded as done, once. Returns `false` if there is no such pet.
+ */
+export async function modifierSoins(
+  tx: Tx,
+  id: string,
+  saisis: readonly SoinSaisi[],
+  today: PlainDate,
+): Promise<boolean> {
+  const [fiche] = await tx<{ attributs: Attribut[] }[]>`
+    select attributs from app.fiches
+    where id = ${id} and nature = 'animal' and archivee_le is null
+    for update`;
+
+  if (fiche === undefined) {
+    return false;
+  }
+
+  const suivis = soinsDe(fiche.attributs);
+  const porteuses = echeancesDesSoins(
+    await listerEcheancesSoins(tx, id, today),
+    saisis.map(s => s.cle),
+  );
+  const attributs = avecSoins(
+    fiche.attributs,
+    saisis.map(saisi => ({
+      cle: saisi.cle,
+      every: saisi.every,
+      premier: premierSoin(
+        saisi,
+        porteuses.get(saisi.cle),
+        suivis.find(s => s.cle === saisi.cle),
+        toISO(today),
+      ),
+    })),
+  );
+
+  await tx`
+    update app.fiches
+    set attributs = ${tx.json(attributs as unknown as postgres.JSONValue)}
+    where id = ${id}`;
+
+  for (const [cle, { id: echeanceId, soin }] of porteuses) {
+    if (soin === null) {
+      await tx`
+        update app.echeances
+        set recurrence = recurrence
+          || jsonb_build_object('source', ${sourceSoin(cle)}::text)
+        where id = ${echeanceId}`;
+    }
+  }
+
+  await deriver(tx, id);
+
+  for (const { cle, dernier } of saisis) {
+    if (dernier !== null && !porteuses.get(cle)?.derniere) {
+      const [echeance] = await tx<{ id: string }[]>`
+        select id::text from app.echeances
+        where fiche_id = ${id} and archivee_le is null
+          and recurrence->>'source' = ${sourceSoin(cle)}`;
+      const jour = fromISO(dernier);
+      await completer(tx, echeance?.id as string, jour, jour);
+    }
+  }
+
+  return true;
 }
 
 /* ------------------------------------------------------------------------ */

@@ -43,8 +43,8 @@ const CHOIX = [
 ] as const;
 
 /**
- * ⚠️ Écran provisoire : l'ajout n'est pas encore dessiné dans Claude Design
- * (`a-dessiner.md`, § 2.2 et 2.3). Il reprend les éléments de la refonte.
+ * ⚠️ Provisional screen: adding is not yet drawn in Claude Design
+ * (`a-dessiner.md`, § 2.2 and 2.3). It reuses the redesign's elements.
  */
 export default async function Page({
   searchParams,
@@ -103,7 +103,7 @@ export default async function Page({
     ]),
   );
   const fiches = lues.map(f => ({ id: f.id, titre: f.titre }));
-  // Ceux qui ont un carnet d'entretien (§ 5.3).
+  // Those that have a maintenance log (§ 5.3).
   const entretenues = lues
     .filter(f => avecEntretien(f.nature))
     .map(f => ({
@@ -118,7 +118,7 @@ export default async function Page({
     <Screen
       title={choix.titre}
       subtitle={choix.texte}
-      // Venu du carnet d'une fiche, on y revient.
+      // Coming from a fiche's log, one goes back to it.
       back={fiche && sorte === "entretien" ? `/fiches/${fiche}` : "/ajouter"}
     >
       <Panel className="p-[18px]">
@@ -144,6 +144,7 @@ export default async function Page({
             categories={categories}
             emplacements={emplacementsProposes(places)}
             marques={marques}
+            aujourdhui={aujourdhui}
           />
         )}
       </Panel>
