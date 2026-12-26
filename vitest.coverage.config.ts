@@ -13,7 +13,7 @@ export default defineConfig({
     projects: ["./vitest.config.ts", "./vitest.integration.config.ts"],
     coverage: {
       provider: "v8",
-      // text → journal de la CI ; lcov → Codecov (coverage/lcov.info).
+      // text → journal de la CI ; lcov → Codecov et Aikido (coverage/lcov.info).
       reporter: ["text", "lcov"],
       reportsDirectory: "./coverage",
       // La couche logique, que les suites visent. L'interface se vérifie par
