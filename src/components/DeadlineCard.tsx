@@ -1,16 +1,16 @@
 "use client";
 
 /**
- * Une carte d'échéance de l'accueil (`CarteEcheance` de la maquette). Fermée,
- * elle tient en une ligne ; un clic la déplie sur le détail, l'historique et
- * les actions.
+ * An échéance's card on the home page (`CarteEcheance` in the mock-up).
+ * Closed, it fits on one line; a click unfolds the detail, the history and the
+ * actions.
  *
- * Client component : l'avancement d'une échéance regroupée (une plante cochée,
- * un guide de coupe ajouté) vit dans la carte tant qu'aucune donnée n'est
- * branchée.
+ * Client component: the progress of a grouped échéance (a plant ticked, a
+ * pruning guide added) lives in the card as long as no data is wired.
  */
 import Link from "next/link";
 import { useState } from "react";
+import type { SoinEnvoye } from "@/lib/data/views";
 import {
   type CategoryIcon,
   cardFrame,
@@ -21,6 +21,7 @@ import {
 } from "@/lib/ui/deadline";
 import { ConfirmerControle } from "./ConfirmerControle";
 import { ConfirmerRemplacement } from "./ConfirmerRemplacement";
+import { ConfirmerSoin } from "./ConfirmerSoin";
 import { FrostRangePanel } from "./FrostRangePanel";
 import {
   AlertIcon,
@@ -32,6 +33,7 @@ import {
   DropIcon,
   ExternalIcon,
   FrostIcon,
+  PawIcon,
   PlusIcon,
   PruningIcon,
   VehicleIcon,
@@ -47,6 +49,7 @@ const CATEGORY_ICON: Readonly<
   vehicle: VehicleIcon,
   fertiliser: DropIcon,
   pruning: PruningIcon,
+  pet: PawIcon,
   generic: CalendarIcon,
 };
 
@@ -101,8 +104,8 @@ interface PlantState {
 }
 
 /**
- * Le guide de coupe d'une plante : le champ pendant la saisie, le lien quand
- * il existe, sinon l'invitation à en ajouter un.
+ * A plant's pruning guide: the field while typing, the link when it exists,
+ * otherwise the invitation to add one.
  */
 function GuideActions({
   plantName,
@@ -178,7 +181,7 @@ function GuideActions({
   );
 }
 
-/** Une plante d'une échéance regroupée : à cocher, à déplier. */
+/** A plant of a grouped échéance: to tick, to unfold. */
 function PlantLine({
   plant,
   first,
@@ -281,7 +284,7 @@ function PlantLine({
               setEditing(false);
             }}
           />
-          {/* Le nom ouvre déjà la ligne : le lien vers la fiche vient ici. */}
+          {/* The name already opens the line: the fiche's link comes here. */}
           {plant.ficheId !== null && (
             <Link
               href={`/fiches/${plant.ficheId}`}
@@ -366,24 +369,34 @@ export function DeadlineCard({
   aujourdhui = "",
   onReplace,
   onControl,
+  onCare,
 }: Readonly<{
   deadline: DeadlineView;
   open: boolean;
-  /** « 13 sept. » : la date qu'une plante cochée enregistre. */
+  /** « 13 sept. »: the date a ticked plant records. */
   todayLabel: string;
   onToggle: () => void;
   onDone: () => void;
-  /** AAAA-MM-JJ : la date proposée pour un remplacement. */
+  /** YYYY-MM-DD: the date offered when « Fait » asks for one. */
   aujourdhui?: string;
-  /** Un consommable : enregistre le remplacement confirmé. */
+  /** A consumable: records the confirmed replacement. */
   onReplace?: (le: string, compteur: string) => Promise<string | null>;
-  /** Un contrôle technique : enregistre le passage confirmé. */
+  /** A technical inspection: records the confirmed one. */
   onControl?: (le: string, note: string) => Promise<string | null>;
+  /** A pet's care: records it for the animals ticked, on its real date. */
+  onCare?: (soins: readonly SoinEnvoye[], le: string) => Promise<string | null>;
 }>) {
   const [confirmation, setConfirmation] = useState(false);
-  // Un consommable ou un contrôle technique confirment avant d'enregistrer.
+  // A consumable, an inspection or a pet's care confirm before saving.
   const confirme =
-    (deadline.remplacement && onReplace) || (deadline.controle && onControl);
+    (deadline.remplacement && onReplace) ||
+    (deadline.controle && onControl) ||
+    (deadline.soins && onCare);
+  // Several animals: each fiche is linked by the animal's name.
+  const animaux =
+    deadline.soins && deadline.soins.animaux.length > 1
+      ? deadline.soins.animaux
+      : [];
   const [plants, setPlants] = useState<PlantState>(() => ({
     doneOn: Object.fromEntries(
       (deadline.plants ?? []).map(plant => [plant.id, plant.doneOn]),
@@ -547,16 +560,34 @@ export function DeadlineCard({
             />
           )}
 
+          {confirmation && deadline.soins && onCare && (
+            <ConfirmerSoin
+              soins={deadline.soins}
+              aujourdhui={aujourdhui}
+              onConfirm={(soins, le) =>
+                onCare(soins, le).then(erreur => {
+                  if (erreur === null) {
+                    setConfirmation(false);
+                  }
+
+                  return erreur;
+                })
+              }
+              onClose={() => setConfirmation(false)}
+            />
+          )}
+
           <div
             className="flex flex-wrap items-center gap-[9px]"
             hidden={confirmation}
           >
-            {/* Sans verbe, pas d'action principale. */}
+            {/* Without a verb, no main action. */}
             {deadline.verb && (
               <button
                 type="button"
-                // Un consommable demande d'abord la date et le compteur ; un
-                // contrôle technique, la date du passage et les défauts.
+                // A consumable first asks for the date and the counter; a
+                // technical inspection, its date and the defects; a pet's
+                // care, its date and the animals.
                 onClick={confirme ? () => setConfirmation(true) : onDone}
                 className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-brand-strong px-5 font-text text-[15px] leading-none font-semibold text-white hover:brightness-[1.08] active:brightness-[.92]"
               >
@@ -580,6 +611,16 @@ export function DeadlineCard({
                 Voir la fiche
               </Link>
             )}
+            {animaux.map(animal => (
+              <Link
+                key={animal.echeanceId}
+                href={`/fiches/${animal.ficheId}`}
+                aria-label={`Voir la fiche : ${animal.nom}`}
+                className="inline-flex min-h-11 items-center px-2 text-[13.5px] leading-none text-ink-muted underline hover:text-ink"
+              >
+                {animal.nom}
+              </Link>
+            ))}
           </div>
         </div>
       )}

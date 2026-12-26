@@ -1,43 +1,48 @@
 "use client";
 
 /**
- * Le détail d'une échéance ou d'un consommable depuis sa fiche (décision du
- * foyer, 04/11/2026) : un tap sur sa ligne ouvre, dans une modale, la carte
- * d'échéance de l'accueil, dépliée, avec ses actions (« Fait », le
- * remplacement d'un consommable). Un tap à côté la referme, comme Échap ou
- * « Fermer ».
+ * The detail of an échéance or a consumable from its fiche (household decision
+ * of 04/11/2026): a tap on its line opens, in a modal, the home page's card,
+ * unfolded, with its actions (« Fait », replacing a consumable). A tap outside
+ * closes it, like Escape or « Fermer ».
  *
- * ⚠️ Provisoire : pas encore dessinée dans Claude Design (a-dessiner.md).
+ * ⚠️ Provisional: not drawn in Claude Design yet (a-dessiner.md).
  */
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
+import type { SoinEnvoye } from "@/lib/data/views";
 import type { DeadlineView } from "@/lib/ui/deadline";
 import { DeadlineCard } from "../DeadlineCard";
 import { Modale } from "../Modale";
 
-/** Les actions de l'accueil, branchées sur la fiche. */
+/** The home page's actions, wired to the fiche. */
 export interface ActionsFiche {
-  /** Coche l'échéance ; rend l'id de la complétion, ou `null`. */
+  /** Ticks the échéance; returns the completion's id, or `null`. */
   readonly cocher: (echeanceId: string) => Promise<string | null>;
   readonly annuler: (completionIds: readonly string[]) => Promise<void>;
-  /** Un consommable remplacé ; rend un message d'erreur, ou `null`. */
+  /** A consumable replaced; returns an error message, or `null`. */
   readonly remplacer: (
     consommableId: string,
     le: string,
     compteur: string,
   ) => Promise<string | null>;
-  /** Un contrôle technique passé ; rend un message d'erreur, ou `null`. */
+  /** A technical inspection passed; returns an error message, or `null`. */
   readonly controler: (
     echeanceId: string,
     limite: string,
     le: string,
     note: string,
   ) => Promise<string | null>;
+  /** Pets' care, once its date is confirmed; an error message, or `null`. */
+  readonly soigner: (
+    soins: readonly SoinEnvoye[],
+    le: string,
+  ) => Promise<string | null>;
 }
 
-/** Les dates du jour, calculées à Paris par la page. */
+/** Today's dates, computed in Paris by the page. */
 export interface JourFiche {
-  /** AAAA-MM-JJ : la date proposée pour un remplacement. */
+  /** YYYY-MM-DD: the date offered when « Fait » asks for one. */
   readonly iso: string;
   /** « 4 nov. » */
   readonly court: string;
@@ -50,6 +55,7 @@ function ModaleEcheance({
   faire,
   remplacer,
   controler,
+  soigner,
 }: Readonly<{
   deadline: DeadlineView;
   jour: JourFiche;
@@ -57,9 +63,10 @@ function ModaleEcheance({
   faire: () => void;
   remplacer?: (le: string, compteur: string) => Promise<string | null>;
   controler?: (le: string, note: string) => Promise<string | null>;
+  soigner?: ActionsFiche["soigner"];
 }>) {
   return (
-    // Échap, un tap à côté, « Fermer » ou l'en-tête de la carte la referment.
+    // Escape, a tap outside, « Fermer » or the card's header close it.
     <Modale
       titre={deadline.title}
       fermerEnDehors
@@ -69,7 +76,7 @@ function ModaleEcheance({
       {fermerModale => (
         <div className="flex flex-col gap-2.5">
           <DeadlineCard
-            // Déjà sur la fiche : pas de « Voir la fiche », qui y ramènerait.
+            // Already on the fiche: no « Voir la fiche », which would lead back.
             deadline={{ ...deadline, ficheId: null }}
             open
             todayLabel={jour.court}
@@ -78,6 +85,7 @@ function ModaleEcheance({
             aujourdhui={jour.iso}
             onReplace={remplacer}
             onControl={controler}
+            onCare={soigner}
           />
           <button
             type="button"
@@ -93,8 +101,8 @@ function ModaleEcheance({
 }
 
 /**
- * La modale d'une section de la fiche, et ce qu'elle laisse derrière elle :
- * « Fait. Annuler », ou l'erreur. `ouvrir` montre une carte.
+ * The modal of a fiche's section, and what it leaves behind: « Fait.
+ * Annuler », or the error. `ouvrir` shows a card.
  */
 export function useModaleEcheance(actions: ActionsFiche, jour: JourFiche) {
   const router = useRouter();
@@ -171,6 +179,18 @@ export function useModaleEcheance(actions: ActionsFiche, jour: JourFiche) {
     );
   };
 
+  const soigner = (deadline: DeadlineView) =>
+    deadline.soins &&
+    ((soins: readonly SoinEnvoye[], le: string) =>
+      actions.soigner(soins, le).then(erreur => {
+        if (erreur === null) {
+          setOuverte(null);
+          router.refresh();
+        }
+
+        return erreur;
+      }));
+
   const rendu: ReactNode = (
     <>
       {ouverte && (
@@ -181,6 +201,7 @@ export function useModaleEcheance(actions: ActionsFiche, jour: JourFiche) {
           faire={() => faire(ouverte)}
           remplacer={remplacer(ouverte)}
           controler={controler(ouverte)}
+          soigner={soigner(ouverte)}
         />
       )}
       {faite && (
@@ -206,7 +227,7 @@ export function useModaleEcheance(actions: ActionsFiche, jour: JourFiche) {
   return { ouvrir: setOuverte, rendu };
 }
 
-/** Une ligne qui ouvre sa carte : toute la ligne est la cible du tap. */
+/** A line that opens its card: the whole line is the tap target. */
 export function LigneOuvrante({
   onClick,
   children,

@@ -4,6 +4,7 @@ import {
   prochainSoin,
   rythmeSoin,
   soinDeSource,
+  soinEloigne,
   soinsProposes,
   sourceSoin,
 } from "./soins";
@@ -64,5 +65,32 @@ describe("prochainSoin", () => {
     expect(prochainSoin(every, plainDate(2026, 11, 1), dernier)).toEqual(
       plainDate(2027, 1, 25),
     );
+  });
+});
+
+describe("soinEloigne", () => {
+  const limite = plainDate(2026, 6, 1);
+
+  it("⚠️ warns beyond half the interval, both ways", () => {
+    const every = { count: 6, unit: "week" } as const;
+
+    expect(soinEloigne(every, plainDate(2026, 6, 22), limite)).toBe(false);
+    expect(soinEloigne(every, plainDate(2026, 6, 23), limite)).toBe(true);
+    expect(soinEloigne(every, plainDate(2026, 5, 11), limite)).toBe(false);
+    expect(soinEloigne(every, plainDate(2026, 5, 10), limite)).toBe(true);
+  });
+
+  it("catches the wrong year of a yearly care", () => {
+    const every = { count: 1, unit: "year" } as const;
+
+    expect(soinEloigne(every, plainDate(2026, 3, 1), limite)).toBe(false);
+    expect(soinEloigne(every, plainDate(2025, 6, 1), limite)).toBe(true);
+  });
+
+  it("leaves a week at least to a short interval", () => {
+    const every = { count: 2, unit: "day" } as const;
+
+    expect(soinEloigne(every, plainDate(2026, 6, 8), limite)).toBe(false);
+    expect(soinEloigne(every, plainDate(2026, 6, 9), limite)).toBe(true);
   });
 });

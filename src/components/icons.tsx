@@ -1,13 +1,13 @@
 /**
- * Les icônes de la maquette Claude Design, tracés repris à l'identique.
- * Style Lucide : trait 2,75, extrémités arrondies. Décoratives : un libellé
- * visible dit toujours la même chose, donc `aria-hidden`.
+ * The icons of the Claude Design mock-up, their paths taken as they are.
+ * Lucide style: 2.75 stroke, rounded ends. Decorative: a visible label always
+ * says the same thing, hence `aria-hidden`.
  */
 import type { ReactNode } from "react";
 
 interface IconProps {
   readonly size?: number;
-  /** Couleur du trait ; `currentColor` par défaut. */
+  /** Stroke colour; `currentColor` by default. */
   readonly color?: string;
   readonly strokeWidth?: number;
   readonly className?: string;
@@ -62,7 +62,7 @@ export const VehicleIcon = (props: IconProps) => (
   </Icon>
 );
 
-/** Goutte : engrais, et plante dans l'inventaire. */
+/** Drop: fertiliser, and a plant in the inventory. */
 export const DropIcon = (props: IconProps) => (
   <Icon {...props}>
     <path d="M12 3s6 6.5 6 10a6 6 0 0 1-12 0c0-3.5 6-10 6-10z" />
@@ -140,7 +140,7 @@ export const CheckIcon = (props: IconProps) => (
   </Icon>
 );
 
-/** ⚠️ Provisoire : pas dans le jeu d'icônes de la maquette (Lucide `pencil`). */
+/** ⚠️ Provisional: not in the mock-up's icon set (Lucide `pencil`). */
 export const PencilIcon = (props: IconProps) => (
   <Icon {...props}>
     <path d="M21.17 6.81a2.83 2.83 0 0 0-4-4L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z" />
@@ -201,9 +201,19 @@ export const GearIcon = (props: IconProps) => (
   </Icon>
 );
 
+/** A paw: a pet's care. Lucide's « paw-print », not in the mock-up yet. */
+export const PawIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <circle cx="11" cy="4" r="2" />
+    <circle cx="18" cy="8" r="2" />
+    <circle cx="20" cy="16" r="2" />
+    <path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z" />
+  </Icon>
+);
+
 /*
- * Les canaux d'un rappel, et la croix pour le retirer : pas encore dans la
- * maquette, tracés Lucide (mail, smartphone, x) en attendant Claude Design.
+ * A reminder's channels, and the cross to remove it: not in the mock-up yet,
+ * Lucide paths (mail, smartphone, x) until Claude Design draws them.
  */
 
 export const MailIcon = (props: IconProps) => (
