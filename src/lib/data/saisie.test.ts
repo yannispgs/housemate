@@ -32,6 +32,7 @@ import {
   remplacementSaisie,
   remplacementValide,
   SUGGESTIONS_MAX,
+  soinsSaisie,
   titreSaisie,
 } from "@/lib/data/saisie";
 import { fromISO } from "@/lib/domain/plain-date";
@@ -1392,6 +1393,49 @@ describe("arrosageSaisie (13/12/2026)", () => {
     ).toEqual({
       ok: false,
       erreurs: { periodes: "Octobre est dans deux périodes d'arrosage." },
+    });
+  });
+});
+
+describe("soinsSaisie — pets' care noted (14/12/2026)", () => {
+  const soin = { echeanceId: crypto.randomUUID(), limite: "2026-10-13" };
+  const lus = (soins: unknown, le = "2026-10-10") =>
+    lire(soinsSaisie, { soins, le });
+
+  it("accepts one animal or several, on a date", () => {
+    const soins = [soin, { ...soin, echeanceId: crypto.randomUUID() }];
+
+    expect(lus(soins)).toEqual({
+      ok: true,
+      valeur: { soins, le: "2026-10-10" },
+    });
+  });
+
+  it.each([
+    ["no animal", [], "Coche au moins un animal."],
+    [
+      "the same one twice",
+      [soin, { ...soin, echeanceId: soin.echeanceId.toUpperCase() }],
+      "Un animal est coché deux fois.",
+    ],
+    [
+      "more than twenty",
+      Array.from({ length: 21 }, () => ({
+        ...soin,
+        echeanceId: crypto.randomUUID(),
+      })),
+      "20 animaux au plus.",
+    ],
+  ])("⚠️ refuses %s", (_, soins, message) => {
+    expect(lus(soins)).toEqual({ ok: false, erreurs: { soins: message } });
+  });
+
+  it("refuses an unknown échéance or an unreadable date", () => {
+    expect(lus([{ ...soin, echeanceId: "x" }]).ok).toBe(false);
+    expect(lus([{ ...soin, limite: "13/10/2026" }]).ok).toBe(false);
+    expect(lus([soin], "")).toEqual({
+      ok: false,
+      erreurs: { le: "Date invalide." },
     });
   });
 });

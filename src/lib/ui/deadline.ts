@@ -1,12 +1,12 @@
 /**
- * Ce qu'un écran montre d'une échéance, et comment une carte d'accueil
- * l'habille (handoff de design, § « Règles métier » et composant
- * `CarteEcheance`). Données d'affichage seulement : le calcul des dates et de
- * l'importance effective appartient au domaine.
+ * What a screen shows of an échéance, and how a home page card dresses it
+ * (design handoff, § « Règles métier » and component `CarteEcheance`). Display
+ * data only: computing the dates and the effective importance belongs to the
+ * domain.
  */
 import type { Duration } from "@/lib/domain/recurrence";
 
-/** Les quatre niveaux, du plus au moins pressant (ordre de tri du handoff). */
+/** The four levels, most pressing first (the handoff's sort order). */
 export const IMPORTANCES = [
   "critique",
   "important",
@@ -16,7 +16,7 @@ export const IMPORTANCES = [
 
 export type Importance = (typeof IMPORTANCES)[number];
 
-/** Ferme : la date ne glisse pas. Souple : elle peut glisser. */
+/** Firm: the date does not slip. Flexible: it may. */
 export type Tenure = "ferme" | "souple";
 
 export const IMPORTANCE_LABELS: Readonly<Record<Importance, string>> = {
@@ -27,9 +27,9 @@ export const IMPORTANCE_LABELS: Readonly<Record<Importance, string>> = {
 };
 
 /**
- * La teinte du statut, portée par la puce de la ligne d'état et la jauge de
- * fenêtre. Distincte de l'importance : une garantie « pour mémoire » peut
- * avoir un statut d'avertissement.
+ * The status hue, carried by the dot of the status line and the window's
+ * gauge. Distinct from the importance: a « pour mémoire » warranty can have a
+ * warning status.
  */
 export type StatusTone = "critical" | "serious" | "warning" | "neutral";
 
@@ -39,7 +39,8 @@ export type CategoryIcon =
   | "vehicle"
   | "fertiliser"
   | "pruning"
-  // Une catégorie sans icône propre (provisoire, pas dans la maquette).
+  | "pet"
+  // A category without its own icon (provisional, not in the mock-up).
   | "generic";
 
 export interface HistoryEntry {
@@ -47,23 +48,23 @@ export interface HistoryEntry {
   readonly text: string;
 }
 
-/** Une plante d'une échéance regroupée (tailles d'automne). */
+/** A plant of a grouped échéance (autumn pruning). */
 export interface GroupedPlant {
   readonly id: string;
   readonly name: string;
-  /** Consigne de coupe, courte. */
+  /** Pruning instruction, short. */
   readonly instruction: string;
-  /** Lien du guide de coupe : un attribut de la plante, facultatif. */
+  /** Link to the pruning guide: an attribute of the plant, optional. */
   readonly guideUrl: string;
-  /** Date de réalisation affichée, si elle est faite. */
+  /** The date shown as done, if it is. */
   readonly doneOn: string | null;
-  /** Sa fiche : son nom y mène. */
+  /** Its fiche: its name leads there. */
   readonly ficheId: string | null;
 }
 
-/** La fourchette de température d'une alerte de gel. */
+/** The temperature range of a frost alert. */
 export interface FrostRange {
-  /** Borne basse, sur laquelle se prend la décision. */
+  /** Lower bound, the one the decision is made on. */
   readonly lowerBound: number;
   readonly estimate: number;
   readonly margin: number;
@@ -73,13 +74,13 @@ export interface FrostRange {
 }
 
 /**
- * Ce que « Fait » demande sur un consommable avant de confirmer (§ 5.3) :
- * la date, et le kilométrage s'il est au compteur.
+ * What « Fait » asks for a consumable before confirming (§ 5.3): the date, and
+ * the mileage if it goes by the counter.
  */
 export interface RemplacementView {
   readonly consommableId: string;
   readonly auCompteur: boolean;
-  /** Le compteur estimé, en indication seulement ; `null` sans relevé. */
+  /** The estimated counter, as a hint only; `null` without a reading. */
   readonly estimation: number | null;
 }
 
@@ -94,40 +95,39 @@ export interface DeadlineView {
   readonly category: string;
   readonly recipient: string;
   /**
-   * Libellé du bouton principal : « Fait », « Rendez-vous pris »… Vide :
-   * pas de bouton (un consommable se remplace depuis sa fiche).
+   * Label of the main button: « Fait », « Rendez-vous pris »… Empty: no
+   * button (a consumable is replaced from its fiche).
    */
   readonly verb: string;
-  /** Comment l'échéance prévient : « notifiée », « récap seulement »… */
+  /** How the échéance warns: « notifiée », « récap seulement »… */
   readonly note: string;
-  /** Importance EFFECTIVE (après montée des échéances fermes). */
+  /** EFFECTIVE importance (once firm échéances have risen). */
   readonly importance: Importance;
   /** Vrai quand l'importance effective dépasse l'importance de base. */
   readonly raised: boolean;
   readonly tenure: Tenure;
   readonly tone: StatusTone;
   readonly icon: CategoryIcon;
-  /** Fenêtre (tâche étalée sur une période) : avancement et libellé. */
+  /** Window (a task spread over a period): progress and label. */
   readonly window: { readonly percent: number; readonly text: string } | null;
   readonly frostRange: FrostRange | null;
-  /** Une garantie ne se reporte pas ; une échéance regroupée non plus. */
+  /** A warranty cannot be postponed; nor can a grouped échéance. */
   readonly canPostpone: boolean;
   readonly history: readonly HistoryEntry[];
-  /** Échéance regroupée : les plantes, cochées une à une. */
+  /** Grouped échéance: the plants, ticked one by one. */
   readonly plants: readonly GroupedPlant[] | null;
   /**
-   * La fiche liée : « Voir la fiche » y mène, et n'apparaît pas sans elle.
-   * Une échéance regroupée n'en a pas, chaque plante a la sienne.
+   * The linked fiche: « Voir la fiche » leads there, and is absent without it.
+   * A grouped échéance has none, each plant or animal has its own.
    */
   readonly ficheId: string | null;
-  /** Un consommable : « Fait » demande d'abord la date et le compteur. */
+  /** A consumable: « Fait » first asks for the date and the counter. */
   readonly remplacement?: RemplacementView;
   /**
-   * Un contrôle technique : « Fait » demande d'abord la date du passage et
-   * les défauts. `dernier` (AAAA-MM-JJ, ou `null`) : le précédent passage,
-   * pour annoncer le prochain avant d'enregistrer. `limite` (AAAA-MM-JJ) :
-   * la date limite du contrôle qu'on coche, pour avertir d'une date de
-   * passage qui en est loin (décision du 14/12/2026).
+   * A technical inspection: « Fait » first asks for its date and the defects.
+   * `dernier` (YYYY-MM-DD, or `null`): the previous one, to announce the next
+   * before saving. `limite` (YYYY-MM-DD): the due date of the inspection being
+   * ticked, to warn of a date far from it (decision of 14/12/2026).
    */
   readonly controle?: {
     readonly dernier: string | null;
@@ -164,14 +164,14 @@ export const TONE_INK: Readonly<Record<StatusTone, string>> = {
 export interface CardFrame {
   readonly color: string;
   readonly width: string;
-  /** Une échéance critique renforce sa ligne d'état. */
+  /** A critical échéance strengthens its status line. */
   readonly emphasised: boolean;
 }
 
 /**
- * Le contour d'une carte d'accueil : il dit l'importance sans rien écrire.
- * Critique : 2 px rouge ; important : 1,5 px orange ; le reste : le filet
- * ordinaire.
+ * A home page card's outline: it tells the importance without a word.
+ * Critical: 2 px red; important: 1.5 px orange; the rest: the ordinary
+ * hairline.
  */
 export function cardFrame(importance: Importance): CardFrame {
   if (importance === "critique") {
@@ -185,7 +185,7 @@ export function cardFrame(importance: Importance): CardFrame {
   return { color: "var(--border)", width: "1px", emphasised: false };
 }
 
-/** « 1 sur 3 faites », pour une échéance regroupée. */
+/** « 1 sur 3 faites », for a grouped échéance. */
 export function plantsProgress(plants: readonly GroupedPlant[]): string {
   const done = plants.filter(plant => plant.doneOn !== null).length;
 
@@ -201,27 +201,27 @@ export function doneTodayText(count: number): string {
 
 const DECIMAL = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
 
-/** « −3,5 » : virgule française et vrai signe moins. */
+/** « −3,5 »: French comma and a real minus sign. */
 export function formatTemperature(value: number): string {
   return DECIMAL.format(value).replace("-", "−");
 }
 
 export interface FrostScale {
-  /** Positions en pourcentage de la largeur de la frise. */
+  /** Positions as a percentage of the frieze's width. */
   readonly death: number;
   readonly damage: number;
   readonly estimate: number;
   readonly lowerBound: number;
   readonly upperBound: number;
-  /** Deux degrés au-dessus du seuil de dégâts : le vert commence là. */
+  /** Two degrees above the damage threshold: green starts there. */
   readonly safe: number;
 }
 
 /**
- * Où placer chaque repère sur la frise. L'échelle court de deux degrés sous
- * le seuil de mort à trois au-dessus du seuil de dégâts : avec les seuils du
- * citronnier (−5 et 0 °C), c'est exactement la frise de la maquette, 10 % par
- * degré. Une borne hors de l'échelle est ramenée au bord.
+ * Where to put each mark on the frieze. The scale runs from two degrees below
+ * the death threshold to three above the damage threshold: with the lemon
+ * tree's thresholds (−5 and 0 °C), it is exactly the mock-up's frieze, 10 % per
+ * degree. A bound outside the scale is brought back to the edge.
  */
 export function frostScale(range: FrostRange): FrostScale {
   const low = range.deathThreshold - 2;
@@ -239,15 +239,15 @@ export function frostScale(range: FrostRange): FrostScale {
   };
 }
 
-/** L'écart au-dessus du seuil de dégâts à partir duquel la plante est sauve. */
+/** The gap above the damage threshold from which the plant is safe. */
 export const SAFE_MARGIN = 2;
 
 /**
- * Le fond de la frise, par zones (demande du foyer, 2026-10-12) : rouge sous
- * le seuil de mort, orange jusqu'au seuil de dégâts, puis jaune vers vert
- * jusqu'à deux degrés au-dessus, vert au-delà. Les changements tombent net
- * sur les seuils ; seule la zone de sécurité se fond, parce que la marge y
- * est progressive.
+ * The frieze's background, by zones (household request, 2026-10-12): red below
+ * the death threshold, orange up to the damage threshold, then yellow to green
+ * up to two degrees above, green beyond. The changes fall sharply on the
+ * thresholds; only the safety zone blends, because the margin there is
+ * gradual.
  */
 export function frostGradient(scale: FrostScale): string {
   const pct = (value: number) => `${value.toFixed(1)}%`;

@@ -3,7 +3,7 @@
  * offered, and when the next one falls. Nothing is followed without being
  * ticked; the intervals are starting points, editable. Pure logic.
  */
-import { compare, type PlainDate } from "./plain-date";
+import { compare, daysBetween, type PlainDate } from "./plain-date";
 import { addDuration, type Duration } from "./recurrence";
 
 export const ESPECES = ["Lapin", "Chat", "Chien", "Autre"] as const;
@@ -128,4 +128,26 @@ export function prochainSoin(
   const base = dernier !== null && compare(dernier, le) > 0 ? dernier : le;
 
   return addDuration(base, every, 1);
+}
+
+/** Below a week, a gap says nothing, however short the interval. */
+const ECART_MINIMAL_JOURS = 7;
+
+/**
+ * True if a care noted on `le` is more than half an interval away from the
+ * due date it ticks: most often the wrong year, or today's date left on an
+ * older care. Six months for a yearly vaccine, three weeks for claws trimmed
+ * every six weeks. Worth a second look, never blocking.
+ */
+export function soinEloigne(
+  every: Duration,
+  le: PlainDate,
+  limite: PlainDate,
+): boolean {
+  const intervalle = daysBetween(limite, addDuration(limite, every, 1));
+
+  return (
+    Math.abs(daysBetween(limite, le)) >
+    Math.max(intervalle / 2, ECART_MINIMAL_JOURS)
+  );
 }

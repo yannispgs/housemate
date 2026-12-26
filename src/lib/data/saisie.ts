@@ -927,6 +927,29 @@ export const controleSaisie = z.object({
 });
 
 /**
+ * « Done » on pets' care (decision of 14/12/2026): the real date, and each
+ * animal's échéance with the due date that the screen showed.
+ */
+export const soinsSaisie = z.object({
+  soins: z
+    .array(
+      z.object({
+        echeanceId: z.uuid({ error: "Échéance inconnue." }),
+        limite: dateIso,
+      }),
+    )
+    .min(1, "Coche au moins un animal.")
+    .max(20, "20 animaux au plus.")
+    .refine(
+      soins =>
+        new Set(soins.map(s => s.echeanceId.toLowerCase())).size ===
+        soins.length,
+      "Un animal est coché deux fois.",
+    ),
+  le: dateIso,
+});
+
+/**
  * A maintenance to follow (§ 5.3, decision of 12/12/2026): what is replaced
  * on a vehicle or an equipment, every so many kilometres and/or every so
  * many months. The last replacement is optional: without it, no next one is

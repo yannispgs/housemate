@@ -1,12 +1,13 @@
 "use client";
 
 /**
- * Accueil : ce qui demande attention maintenant, et rien d'autre (handoff de
- * design, § A). Une carte par échéance ; la faire la retire de l'écran. Les
- * soirs de gel, la carte « Gel cette nuit » passe devant (SPEC § 12.8).
+ * Home page: what needs attention now, and nothing else (design handoff, § A).
+ * One card per échéance; doing it removes it from the screen. On frosty
+ * evenings, the « Gel cette nuit » card comes first (SPEC § 12.8).
  */
 import Link from "next/link";
 import { useState } from "react";
+import type { SoinEnvoye } from "@/lib/data/views";
 import { homeTitle } from "@/lib/ui/dates";
 import { type DeadlineView, doneTodayText } from "@/lib/ui/deadline";
 import type { FrostCardView } from "@/lib/ui/frost";
@@ -45,28 +46,33 @@ function EmptyState({ nextUp }: Readonly<{ nextUp: string | null }>) {
   );
 }
 
-/** Les actions réelles, quand l'accueil lit la base (absentes en démo). */
+/** The real actions, when the page reads the database (absent in demo). */
 export interface HomeActions {
-  /** Coche l'échéance ; rend l'id de la complétion, ou `null`. */
+  /** Ticks the échéance; returns the completion's id, or `null`. */
   readonly cocher: (echeanceId: string) => Promise<string | null>;
   readonly annuler: (completionIds: readonly string[]) => Promise<void>;
-  /** Un consommable remplacé, une fois la date et le compteur confirmés. */
+  /** A consumable replaced, once the date and the counter are confirmed. */
   readonly remplacer: (
     consommableId: string,
     le: string,
     compteur: string,
   ) => Promise<string | null>;
-  /** Un contrôle technique passé, une fois la date et les défauts confirmés. */
+  /** An inspection passed, once the date and the defects are confirmed. */
   readonly controler: (
     echeanceId: string,
     limite: string,
     le: string,
     note: string,
   ) => Promise<string | null>;
+  /** Pets' care, once its date is confirmed; an error message, or `null`. */
+  readonly soigner: (
+    soins: readonly SoinEnvoye[],
+    le: string,
+  ) => Promise<string | null>;
   readonly veille?: FrostActions;
 }
 
-/** La nuit de gel en cours, et où l'on peut déplacer une plante. */
+/** The current frosty night, and where a plant can be moved. */
 export interface HomeFrost {
   readonly card: FrostCardView;
   readonly emplacements: readonly string[];
@@ -81,7 +87,7 @@ export function HomeScreen({
   frost = null,
 }: Readonly<{
   deadlines: readonly DeadlineView[];
-  /** Date figée des données de démonstration, sinon `null`. */
+  /** Frozen date of the demo data, otherwise `null`. */
   fixedToday: string | null;
   nextUp: string | null;
   aside: AsideContent | null;
@@ -91,10 +97,10 @@ export function HomeScreen({
   const today = useToday(fixedToday);
   const [done, setDone] = useState<readonly string[]>([]);
   const [open, setOpen] = useState<readonly string[]>([]);
-  // Les complétions enregistrées depuis l'accueil, pour « Annuler ».
+  // The completions recorded from the home page, for « Annuler ».
   const [completions, setCompletions] = useState<readonly string[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
-  // Les consommables remplacés : enregistrés pour de bon, sans « Annuler ».
+  // The consumables replaced: recorded for good, without « Annuler ».
   const [remplaces, setRemplaces] = useState<readonly string[]>([]);
 
   const faire = (id: string) => {
@@ -109,7 +115,7 @@ export function HomeScreen({
         }
       })
       .catch(() => {
-        // Rien n'a été enregistré : la carte revient.
+        // Nothing was recorded: the card comes back.
         setDone(ids => ids.filter(other => other !== id));
         setErreur("L'enregistrement a échoué. Réessaie dans un instant.");
       });
@@ -141,8 +147,8 @@ export function HomeScreen({
           })
       : undefined;
   };
-  // Enregistré pour de bon, sans « Annuler ». La carte reste si le contrôle
-  // noté est plus ancien que le dernier : l'accueil relu en décide.
+  // Recorded for good, without « Annuler ». The card stays if the inspection
+  // noted is older than the last one: the page, read again, decides.
   const controler = (deadline: DeadlineView) => {
     const c = deadline.controle;
 
@@ -151,6 +157,10 @@ export function HomeScreen({
           actions.controler(deadline.id, c.limite, le, note)
       : undefined;
   };
+  // Nothing is hidden here either: the home page, read again by the action,
+  // shows the animals left, or none.
+  const soigner = (deadline: DeadlineView) =>
+    deadline.soins && actions?.soigner;
   const toggle = (id: string) =>
     setOpen(ids =>
       ids.includes(id) ? ids.filter(other => other !== id) : [...ids, id],
@@ -159,8 +169,7 @@ export function HomeScreen({
   return (
     <Screen
       title={today === null ? " " : homeTitle(today)}
-      // Pas de sous-titre tant qu'il reste des tâches : le décompte ferait
-      // doublon avec la liste.
+      // No subtitle while tasks remain: the count would duplicate the list.
       subtitle={
         remaining.length === 0 && frost === null
           ? "Plus rien pour aujourd'hui."
@@ -189,6 +198,7 @@ export function HomeScreen({
               aujourdhui={isoDay(today)}
               onReplace={remplacer(deadline)}
               onControl={controler(deadline)}
+              onCare={soigner(deadline)}
             />
           ))}
         </div>
