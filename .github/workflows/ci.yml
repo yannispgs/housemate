@@ -200,5 +200,6 @@ jobs:
         uses: AikidoSec/code-coverage-github-action@e0637ab96a560c1ab11671c41a4a4668075bae0e # v2.1.1
         with:
           file-paths: coverage/lcov.info
-          # A fork's PR gets no OIDC token: warn there instead of failing.
-          fail-on-error: ${{ github.event.pull_request.head.repo.fork != true }}
+          # Only a warning: coverage is a paid Aikido feature, so a refused
+          # upload says nothing about the code. Codecov remains the gate.
+          fail-on-error: false
