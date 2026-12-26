@@ -154,16 +154,23 @@ function Saisie({
   }
 
   if (champ.type === "choix") {
+    const actuelle = valeurs[cle] ?? "";
+    // A value from before the list, or from another nature: still offered.
+    const options: readonly string[] =
+      actuelle === "" || champ.options.includes(actuelle)
+        ? champ.options
+        : [actuelle, ...champ.options];
+
     return (
       <Champ libelle={libelle} aide={aide} erreur={erreurs[cle]}>
         <select
           name={cle}
-          defaultValue={valeurs[cle] ?? ""}
+          defaultValue={actuelle}
           onChange={event => surChoix?.(cle, event.target.value)}
           className={LISTE}
         >
           <option value="">—</option>
-          {champ.options.map(o => (
+          {options.map(o => (
             <option key={o} value={o}>
               {o}
             </option>

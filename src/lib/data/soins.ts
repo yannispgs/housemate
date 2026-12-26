@@ -118,11 +118,11 @@ export function lireSoins(
   today: PlainDate,
 ): Resultat<SoinSaisi[]> {
   const coches = CLES_SOIN.filter(cle => champs[`${cle}Suivi`] === COCHE);
-  const proposes = soinsProposes(espece).map(s => s.cle);
+  const proposes = new Set(soinsProposes(espece).map(s => s.cle));
   const forme: Record<string, z.ZodType> = {};
 
   for (const cle of coches) {
-    forme[`${cle}Suivi`] = z.string().refine(() => proposes.includes(cle), {
+    forme[`${cle}Suivi`] = z.string().refine(() => proposes.has(cle), {
       error: "Ce soin n'est pas proposé pour cette espèce.",
     });
     forme[`${cle}Nombre`] = intervalle;
@@ -262,7 +262,7 @@ export function echeancesDesSoins(
 /**
  * When a care is next due once saved: counted from the last time, noted or
  * typed; else, never done, the date it already had — followed, or entered by
- * hand; else today.
+ * hand; ticked again, the one it had if it is still to come; else today.
  */
 export function premierSoin(
   { every, dernier }: Pick<SoinSaisi, "every" | "dernier">,
@@ -280,5 +280,8 @@ export function premierSoin(
     return suivi.premier;
   }
 
-  return (echeance?.soin === null ? echeance.prochaine : null) ?? today;
+  const prochaine = echeance?.prochaine ?? today;
+
+  // Unticked meanwhile, a date gone by was not missed: it starts afresh.
+  return echeance?.soin !== null && prochaine < today ? today : prochaine;
 }

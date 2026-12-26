@@ -560,6 +560,41 @@ describe("un animal (14/12/2026)", () => {
     expect(avecInfos(attributs, "animal", [])).toEqual([]);
   });
 
+  it("⚠️ un formulaire d'avant l'espèce n'efface ni elle, ni la naissance", () => {
+    const attributs: Attribut[] = [
+      { libelle: "Espèce", type: "texte", valeur: "Lapin" },
+      { libelle: "Naissance", type: "date", valeur: "2020-06-01" },
+    ];
+
+    expect(
+      lireInfos("animal", { naissance: "2020-06-01", puce: "" }, attributs),
+    ).toEqual({ ok: true, valeur: attributs });
+    expect(lireInfos("animal", { naissance: "" }, attributs)).toEqual({
+      ok: true,
+      valeur: attributs.slice(0, 1),
+    });
+    // Today's form can empty it.
+    expect(lireInfos("animal", { espece: "" }, attributs)).toEqual({
+      ok: true,
+      valeur: [],
+    });
+  });
+
+  it("⚠️ garde l'espèce hors liste d'une ancienne plante, elle seule", () => {
+    const attributs: Attribut[] = [
+      { libelle: "Espèce", type: "texte", valeur: "Lapin nain" },
+    ];
+
+    expect(lireInfos("animal", { espece: "Lapin nain" }, attributs)).toEqual({
+      ok: true,
+      valeur: attributs,
+    });
+    expect(lireInfos("animal", { espece: "Dragon" }, attributs)).toEqual({
+      ok: false,
+      erreurs: { espece: "Valeur inconnue." },
+    });
+  });
+
   it("laisse la naissance vide", () => {
     expect(lire({ naissanceJour: "", naissanceMois: "" })).toEqual({
       ok: true,

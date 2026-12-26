@@ -174,9 +174,9 @@ describe("echeanceSoin", () => {
   });
 
   it("n'a pas de prochaine date si elle est illisible ou passée", () => {
-    expect(echeanceSoin({ ...ligne, recurrence: null }, TODAY).prochaine).toBe(
-      null,
-    );
+    expect(
+      echeanceSoin({ ...ligne, recurrence: null }, TODAY).prochaine,
+    ).toBeNull();
     expect(
       echeanceSoin(
         {
@@ -186,7 +186,7 @@ describe("echeanceSoin", () => {
         },
         TODAY,
       ).prochaine,
-    ).toBe(null);
+    ).toBeNull();
   });
 });
 
@@ -287,14 +287,18 @@ describe("premierSoin", () => {
     expect(
       premierSoin(saisi, echeance({ prochaine: null }), undefined, jour),
     ).toBe(jour);
-    // Ticked again: its old date no longer means anything.
-    expect(
+  });
+
+  it("⚠️ recoché, retrouve sa date si elle est à venir", () => {
+    const decoche = (prochaine: string) =>
       premierSoin(
         saisi,
-        echeance({ soin: "vaccin", archivee: true }),
+        echeance({ soin: "vaccin", archivee: true, prochaine }),
         undefined,
         jour,
-      ),
-    ).toBe(jour);
+      );
+
+    expect(decoche("2027-12-14")).toBe("2027-12-14");
+    expect(decoche("2026-01-05")).toBe(jour);
   });
 });

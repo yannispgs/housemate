@@ -257,6 +257,19 @@ describe("une échéance saisie à la main pour le même soin", () => {
     expect(await echeances(id)).toMatchObject([{ id: main, due: jour(353) }]);
   });
 
+  it("⚠️ décochée puis recochée, garde sa date sans avoir été faite", async () => {
+    const id = await animal();
+    const main = await aLaMain(id, "Vaccin", jour(353));
+    await suivre(id, [VACCIN]);
+    await suivre(id, []);
+
+    expect(await echeances(id)).toEqual([]);
+
+    await suivre(id, [VACCIN]);
+
+    expect(await echeances(id)).toMatchObject([{ id: main, due: jour(353) }]);
+  });
+
   it("⚠️ reçoit la dernière fois saisie", async () => {
     const id = await animal();
     const main = await aLaMain(id, "Vaccin", jour(100));

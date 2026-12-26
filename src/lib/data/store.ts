@@ -753,15 +753,15 @@ export async function appliquerMargePrevision(
   return row?.fait ?? false;
 }
 
-/** The nature of a visible fiche, or `null`. */
+/** The nature and the attributes of a visible fiche, or `null`. */
 export async function natureDeFiche(
   tx: Tx,
   id: string,
-): Promise<Nature | null> {
-  const [fiche] = await tx<{ nature: Nature }[]>`
-    select nature from app.fiches where id = ${id}`;
+): Promise<{ nature: Nature; attributs: Attribut[] } | null> {
+  const [fiche] = await tx<{ nature: Nature; attributs: Attribut[] }[]>`
+    select nature, attributs from app.fiches where id = ${id}`;
 
-  return fiche?.nature ?? null;
+  return fiche ?? null;
 }
 
 /**

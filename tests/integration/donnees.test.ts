@@ -2058,7 +2058,9 @@ describe("infos de base (§ 4.1)", () => {
     expect(await echeancesDeFiche(tele)).toEqual([]);
 
     await commeMembre(sql(), conjoint.compte, async tx => {
-      expect(await natureDeFiche(tx, tele)).toBe("equipement");
+      expect(await natureDeFiche(tx, tele)).toMatchObject({
+        nature: "equipement",
+      });
       expect(await modifierInfos(tx, tele, achat("2025-03-12", 2))).toBe(true);
     });
 
@@ -2171,7 +2173,7 @@ describe("infos de base (§ 4.1)", () => {
 
     expect(
       await commeMembre(sql(), moi.compte, tx => natureDeFiche(tx, tele)),
-    ).toBe("equipement");
+    ).toMatchObject({ nature: "equipement" });
   });
 
   it("reconnaît une fin de garantie créée avant qu'elle nomme sa source", async () => {

@@ -131,13 +131,11 @@ export default async function Page({
   const periodesArrosage = arrosageDe(fiche.attributs);
   // A plant's own are in their own, editable section (§ 12.4), like a pet's
   // followed care.
-  const enSection = [
+  const enSection = new Set([
     ...(plante ? LIBELLES_PLANTATION : []),
     ...(animal ? LIBELLES_SUIVI : []),
-  ];
-  const informations = fiche.attributs.filter(
-    a => !enSection.includes(a.libelle),
-  );
+  ]);
+  const informations = fiche.attributs.filter(a => !enSection.has(a.libelle));
   // The basic infos of its nature, editable (§ 4.1).
   const avecInfos = INFOS[fiche.nature].length > 0;
   // A living vehicle or equipment: maintenance can be added to it.

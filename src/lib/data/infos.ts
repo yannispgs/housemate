@@ -328,7 +328,14 @@ function naissanceValide(cle: string) {
   };
 }
 
-function schema(nature: Nature) {
+/** The value already kept for a choice, if any. */
+function choixActuel(actuels: readonly Attribut[], libelle: string) {
+  const a = actuels.find(x => x.libelle === libelle);
+
+  return a?.type === "texte" ? a.valeur : undefined;
+}
+
+function schema(nature: Nature, actuels: readonly Attribut[]) {
   const forme: Record<string, z.ZodType> = {};
   const verifications: ReturnType<typeof jourValide>[] = [];
 
@@ -342,9 +349,16 @@ function schema(nature: Nature) {
         `Un nombre entier entre 1 et ${c.max}.`,
       );
     } else if (c.type === "choix") {
+      // A value kept from before the list, or from another nature, stays.
+      const actuel = choixActuel(actuels, c.libelle);
       forme[cle] = z.preprocess(
         vide,
-        z.enum(c.options, { error: "Valeur inconnue." }).optional(),
+        z
+          .string()
+          .refine(v => v === actuel || c.options.includes(v), {
+            error: "Valeur inconnue.",
+          })
+          .optional(),
       );
     } else if (c.type === "jour" || c.type === "naissance") {
       forme[`${cle}Jour`] = entierFacultatif(1, 31, "Un jour entre 1 et 31.");
@@ -398,7 +412,8 @@ function attribut(
       return null;
     }
 
-    const debut = `${lu[`${cle}Annee`]}-${deuxChiffres(mois)}`;
+    const annee = lu[`${cle}Annee`] as number;
+    const debut = `${annee}-${deuxChiffres(mois)}`;
 
     return jour === undefined
       ? { libelle, type: "mois", valeur: debut }
@@ -439,12 +454,49 @@ function attribut(
     : { libelle, type: "texte", valeur: valeur as string };
 }
 
-/** The infos entered for a nature: the filled attributes, or the errors. */
+/**
+ * A form opened before 14/12/2026 (an installed app not reloaded yet) sends a
+ * birth as one date, and does not know the species: the date is split, and a
+ * choice it did not have keeps its value. Nothing is erased unseen.
+ */
+function comblerAncien(
+  nature: Nature,
+  champs: Readonly<Record<string, unknown>>,
+  actuels: readonly Attribut[],
+): Record<string, unknown> {
+  const complets: Record<string, unknown> = { ...champs };
+
+  for (const { cle, libelle, type } of INFOS[nature]) {
+    const recu = champs[cle];
+
+    if (type === "choix" && recu === undefined) {
+      complets[cle] = choixActuel(actuels, libelle);
+    }
+
+    if (type === "naissance" && typeof recu === "string" && recu !== "") {
+      const [annee, mois, jour] = recu.split("-");
+      complets[`${cle}Annee`] ??= annee;
+      complets[`${cle}Mois`] ??= mois;
+      complets[`${cle}Jour`] ??= jour;
+    }
+  }
+
+  return complets;
+}
+
+/**
+ * The infos entered for a nature: the filled attributes, or the errors.
+ * `actuels`: the fiche's attributes, if it already exists.
+ */
 export function lireInfos(
   nature: Nature,
   champs: Readonly<Record<string, unknown>>,
+  actuels: readonly Attribut[] = [],
 ): Resultat<Attribut[]> {
-  const lu = lire(schema(nature), champs);
+  const lu = lire(
+    schema(nature, actuels),
+    comblerAncien(nature, champs, actuels),
+  );
 
   if (!lu.ok) {
     return lu;
@@ -497,6 +549,24 @@ export function infosDe(
     .filter(a => a !== undefined);
 }
 
+/** A birth's three fields; none if it is not filled in. */
+function valeursNaissance(
+  cle: string,
+  a: Attribut | undefined,
+): Record<string, string> {
+  if (a?.type !== "date" && a?.type !== "mois") {
+    return {};
+  }
+
+  const [annee = "", mois, jour] = a.valeur.split("-");
+
+  return {
+    [`${cle}Jour`]: jour === undefined ? "" : String(Number(jour)),
+    [`${cle}Mois`]: String(Number(mois)),
+    [`${cle}Annee`]: annee,
+  };
+}
+
 /** A fiche's values, to pre-fill its infos form. */
 export function valeursInfos(
   attributs: readonly Attribut[],
@@ -508,12 +578,7 @@ export function valeursInfos(
     const a = attributs.find(x => x.libelle === libelle);
 
     if (type === "naissance") {
-      if (a?.type === "date" || a?.type === "mois") {
-        const [annee = "", mois, jour] = a.valeur.split("-");
-        valeurs[`${cle}Jour`] = jour === undefined ? "" : String(Number(jour));
-        valeurs[`${cle}Mois`] = String(Number(mois));
-        valeurs[`${cle}Annee`] = annee;
-      }
+      Object.assign(valeurs, valeursNaissance(cle, a));
     } else if (a?.type === "jour") {
       valeurs[`${cle}Jour`] = String(a.valeur.jour);
       valeurs[`${cle}Mois`] = String(a.valeur.mois);

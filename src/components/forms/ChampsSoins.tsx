@@ -212,8 +212,8 @@ export function ChampsSoins({
                 }
                 className="size-5 flex-none accent-[var(--brand-strong)]"
               />
-              <span className="flex flex-col gap-0.5">
-                <span className="text-[15px] text-ink">{SOIN_LABELS[cle]}</span>
+              <span className="flex flex-col gap-0.5 text-[15px] text-ink">
+                {SOIN_LABELS[cle]}
                 <span className="text-[12.5px] leading-normal text-ink-secondary">
                   {detail}
                 </span>

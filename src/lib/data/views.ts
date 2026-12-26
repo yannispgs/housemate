@@ -876,10 +876,11 @@ function rangeesEcheances(
   }
 
   return [...groupes.values()].map(groupe => {
+    groupe.sort(parPression);
     const animaux = groupe
       .flatMap(({ s }) => soignee(s) ?? [])
       .sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
-    const [{ s, rang }] = groupe.sort(parPression) as [Affichee];
+    const [{ s, rang }] = groupe as [Affichee];
     const [premier] = animaux;
 
     return {
