@@ -58,7 +58,7 @@ import { fromISO, type PlainDate, toISO } from "@/lib/domain/plain-date";
 import type { Pesee } from "@/lib/domain/poids";
 import type { Duration } from "@/lib/domain/recurrence";
 import type { Reminder, ReminderUnit } from "@/lib/domain/reminders";
-import { soinDeSource } from "@/lib/domain/soins";
+import { CLES_SOIN, soinDeSource, sourceSoin } from "@/lib/domain/soins";
 import type { Importance, Tenure } from "@/lib/ui/deadline";
 import type { FrostRow, MarginRow } from "@/lib/ui/frost";
 
@@ -417,6 +417,8 @@ export interface NouvellePieceJointe {
   readonly typeMime: string;
   readonly taille: number;
   readonly cle: string;
+  /** The visit it comes from; absent: attached to the fiche alone. */
+  readonly interventionId?: string | null;
 }
 
 export async function ajouterPieceJointe(
@@ -424,12 +426,26 @@ export async function ajouterPieceJointe(
   piece: NouvellePieceJointe,
 ): Promise<string> {
   const [row] = await tx`
-    insert into app.pieces_jointes (fiche_id, nom, type_mime, taille, cle)
+    insert into app.pieces_jointes
+      (fiche_id, nom, type_mime, taille, cle, intervention_id)
     values (${piece.ficheId}, ${piece.nom}, ${piece.typeMime}, ${piece.taille},
-      ${piece.cle})
+      ${piece.cle}, ${piece.interventionId ?? null})
     returning id::text`;
 
   return row?.id as string;
+}
+
+/** Is it a visible intervention of this very fiche? */
+export async function interventionDeFiche(
+  tx: Tx,
+  ficheId: string,
+  interventionId: string,
+): Promise<boolean> {
+  const rows = await tx`
+    select from app.interventions
+    where id = ${interventionId} and fiche_id = ${ficheId}`;
+
+  return rows.length === 1;
 }
 
 /** The household's attachments volume, in bytes, private fiches included. */
@@ -466,6 +482,8 @@ export interface FicheDetail {
     readonly typeMime: string;
     readonly taille: number;
     readonly ajouteeLe: string;
+    /** The visit it comes from, if it is one. */
+    readonly interventionId: string | null;
   }[];
 }
 
@@ -1041,7 +1059,7 @@ export async function lireFiche(
     where fiche_id = ${id} and archivee_le is null
     order by titre`;
   const pieces = await tx`
-    select id::text, nom, type_mime, taille,
+    select id::text, nom, type_mime, taille, intervention_id::text,
       to_char(ajoutee_le at time zone 'Europe/Paris', 'YYYY-MM-DD') as ajoutee_le
     from app.pieces_jointes where fiche_id = ${id}
     order by ajoutee_le desc`;
@@ -1061,6 +1079,7 @@ export async function lireFiche(
       typeMime: p.type_mime,
       taille: p.taille,
       ajouteeLe: p.ajoutee_le,
+      interventionId: p.intervention_id,
     })),
   };
 }
@@ -1085,7 +1104,8 @@ export async function lirePieceJointe(
 /**
  * A fiche's maintenance log: its consumable replacements and
  * the current completions of its linked échéances, archived ones included
- * (history outlives the échéance), from most recent to oldest.
+ * (history outlives the échéance), from most recent to oldest. For a pet, it
+ * is its health log: its care joins it, noted in a visit or alone.
  */
 export async function lireCarnet(tx: Tx, ficheId: string): Promise<Carnet> {
   // A derived échéance (expiry, end of warranty, including those
@@ -1100,21 +1120,33 @@ export async function lireCarnet(tx: Tx, ficheId: string): Promise<Carnet> {
       and e.titre like 'Fin de garantie — %')
     and not exists (
       select from app.anniversaires a where a.echeance_id = e.id)`;
+  // A pet's care names its own source: it is not maintenance, but its
+  // completions belong to the log.
+  const soin = tx`
+    coalesce(e.recurrence->>'source' = any(${CLES_SOIN.map(sourceSoin)}::text[]),
+      false)`;
   // An intervention is read by any member who sees the fiche: it does not
   // group an échéance hidden from one of them — private or masked, unless
   // the fiche is already so in the same way.
   // The log, though, also opens for an échéance only its author sees.
-  const echeances = await tx<
-    { id: string; ouverte: boolean; commune: boolean; controle: boolean }[]
+  const liees = await tx<
+    {
+      id: string;
+      ouverte: boolean;
+      commune: boolean;
+      controle: boolean;
+      soin: boolean;
+    }[]
   >`
     select e.id::text, e.archivee_le is null as ouverte,
-      coalesce(${controle}, false) as controle,
+      coalesce(${controle}, false) as controle, ${soin} as soin,
       (not e.prive or f.prive)
         and (e.masque_pour is null
           or e.masque_pour is not distinct from f.masque_pour) as commune
     from app.echeances e
     join app.fiches f on f.id = e.fiche_id
-    where e.fiche_id = ${ficheId} and ${entretienSeul}`;
+    where e.fiche_id = ${ficheId} and (${soin} or (${entretienSeul}))`;
+  const echeances = liees.filter(e => !e.soin);
   const [{ entretien }] = (await tx`
     select exists (select from app.consommables where fiche_id = ${ficheId})
       or exists (select from app.interventions where fiche_id = ${ficheId})
@@ -1126,35 +1158,55 @@ export async function lireCarnet(tx: Tx, ficheId: string): Promise<Carnet> {
     select 'remplacement' as genre, c.intitule as libelle,
       r.fait_le::text as le, r.compteur,
       r.intervention_id::text as intervention, i.cout::float8 as cout,
-      null as note
+      null as note, i.note as remarque
     from app.remplacements r
     join app.consommables c on c.id = r.consommable_id
     left join app.interventions i on i.id = r.intervention_id
     where c.fiche_id = ${ficheId}
     union all
     select 'echeance', e.titre, c.faite_le::text, i.compteur,
-      c.intervention_id::text, i.cout::float8, c.note
+      c.intervention_id::text, i.cout::float8, c.note, i.note
     from app.completions c
     join app.echeances e on e.id = c.echeance_id
     left join app.interventions i on i.id = c.intervention_id
-    where e.fiche_id = ${ficheId} and ${entretienSeul}
+    where e.fiche_id = ${ficheId} and (${soin} or (${entretienSeul}))
       and not c.annulee
       and not exists (select from app.completions v where v.corrige = c.id)
     union all
     select 'libre', l.libelle, i.fait_le::text, i.compteur, i.id::text,
-      i.cout::float8, null
+      i.cout::float8, null, i.note
     from app.lignes_libres l
     join app.interventions i on i.id = l.intervention_id
     where i.fiche_id = ${ficheId}
+    union all
+    -- A pet's visit whose only care was cancelled since: its cost and its
+    -- note remain.
+    select 'vide', '', i.fait_le::text, i.compteur, i.id::text,
+      i.cout::float8, null, i.note
+    from app.interventions i
+    join app.fiches f on f.id = i.fiche_id
+    where i.fiche_id = ${ficheId} and f.nature = 'animal'
+      and (i.cout is not null or i.note is not null)
+      and not exists (
+        select from app.lignes_libres l where l.intervention_id = i.id)
+      and not exists (
+        select from app.remplacements r where r.intervention_id = i.id)
+      and not exists (
+        select from app.completions c
+        where c.intervention_id = i.id and not c.annulee
+          and not exists (
+            select from app.completions v where v.corrige = c.id))
     order by le desc, compteur desc nulls last, intervention nulls last,
       genre desc, libelle`;
 
   const cochables = echeances.filter(e => e.ouverte && e.commune);
+  const soins = liees.filter(e => e.soin && e.ouverte && e.commune);
 
   return {
     entretien,
     echeances: cochables.map(e => e.id),
     controles: cochables.filter(e => e.controle).map(e => e.id),
+    soins: soins.map(e => e.id),
     entrees: entrees.map(entree => ({ ...entree })),
   };
 }
@@ -1180,6 +1232,8 @@ export interface NouvelleIntervention {
   }[];
   /** What is off-plan. */
   readonly libres: readonly string[];
+  /** For the whole intervention: what the vet said. Absent: nothing. */
+  readonly note?: string | null;
 }
 
 /**
@@ -1193,9 +1247,9 @@ export async function noterIntervention(
 ): Promise<string> {
   const le = toISO(intervention.le);
   const [row] = await tx`
-    insert into app.interventions (fiche_id, fait_le, compteur, cout)
+    insert into app.interventions (fiche_id, fait_le, compteur, cout, note)
     values (${intervention.ficheId}, ${le}, ${intervention.compteur},
-      ${intervention.cout})
+      ${intervention.cout}, ${intervention.note ?? null})
     returning id::text`;
   const id = row?.id as string;
 

@@ -4,12 +4,14 @@ import { connection } from "next/server";
 import { z } from "zod";
 import { AjouterPiece } from "@/components/ajout/AjouterPiece";
 import { CarnetEntretien } from "@/components/CarnetEntretien";
+import { CarnetSante } from "@/components/CarnetSante";
 import { AnniversaireFiche } from "@/components/fiche/AnniversaireFiche";
 import { ArrosageFiche } from "@/components/fiche/ArrosageFiche";
 import { EcheancesFiche } from "@/components/fiche/EcheancesFiche";
 import { FinDeFiche } from "@/components/fiche/FinDeFiche";
 import { InfosFiche } from "@/components/fiche/InfosFiche";
 import { PlantationFiche } from "@/components/fiche/PlantationFiche";
+import { PoidsFiche } from "@/components/fiche/PoidsFiche";
 import { TitreFiche } from "@/components/fiche/TitreFiche";
 import { TypeFiche } from "@/components/fiche/TypeFiche";
 import { GraphiqueKilometrage } from "@/components/GraphiqueKilometrage";
@@ -37,6 +39,7 @@ import {
   lireAnniversaire,
   lireCarnet,
   lireFiche,
+  lirePesees,
   lirePlanEntretien,
   lireReglagesAnniversaires,
   listerCategories,
@@ -55,9 +58,11 @@ import {
   occurrenceACocher,
   shortDate,
 } from "@/lib/data/views";
+import { soinsProposables } from "@/lib/data/visite";
 import { toISO } from "@/lib/domain/plain-date";
 import { annuler, cocher, controler, soigner } from "../../_actions/echeances";
 import { intervenir, remplacer } from "../../_actions/entretien";
+import { noterVisite } from "../../_actions/sante";
 
 export const metadata: Metadata = { title: "Fiche" };
 
@@ -89,6 +94,7 @@ export default async function Page({
     rows,
     consommables,
     categories,
+    pesees,
   ] = await enMonNom(tx =>
     Promise.all([
       lireFiche(tx, id.data),
@@ -101,6 +107,7 @@ export default async function Page({
       listerEcheances(tx),
       listerConsommables(tx),
       listerCategories(tx),
+      lirePesees(tx, id.data),
     ]),
   );
 
@@ -114,6 +121,7 @@ export default async function Page({
   const echeances = echeancesDeFiche(rows, fiche.id, today);
   const consommablesDuCarnet = consommables.filter(c => c.ficheId === fiche.id);
   const plante = fiche.nature === "plante";
+  const animal = fiche.nature === "animal";
   const sectionPlante = plantation(fiche.attributs);
   const periodesArrosage = arrosageDe(fiche.attributs);
   // A plant's own are in their own, editable section (§ 12.4).
@@ -183,8 +191,8 @@ export default async function Page({
         />
       )}
 
-      {/* Archivée, ses rappels sont arrêtés : en régler un ne servirait à
-          rien, et le laisserait croire. */}
+      {/* Archived, its reminders are stopped: setting one would be useless,
+          and suggest otherwise. */}
       {fiche.nature === "personne" && fiche.archiveeLe === null && (
         <AnniversaireFiche
           ficheId={fiche.id}
@@ -245,9 +253,35 @@ export default async function Page({
         />
       )}
 
-      {/* Un véhicule ou un équipement a toujours son carnet, même vide :
-          c'est de là qu'on ajoute son premier entretien (12/12/2026). */}
-      {(carnet.entretien || entretenue) && (
+      {/* No key on it: the page refreshes as soon as a visit is saved, and a
+          remount would lose the form while its file is still being sent. */}
+      {animal && (
+        <CarnetSante
+          entrees={carnet.entrees}
+          pieces={fiche.pieces}
+          annee={today.year}
+          modifiable={fiche.archiveeLe === null}
+          visite={{
+            ficheId: fiche.id,
+            soins: soinsProposables(rows, carnet, today),
+            noter: noterVisite,
+          }}
+        />
+      )}
+
+      {animal && (
+        <PoidsFiche
+          ficheId={fiche.id}
+          pesees={pesees}
+          aujourdhui={jour.iso}
+          modifiable={fiche.archiveeLe === null}
+        />
+      )}
+
+      {/* A vehicle or an equipment always has its log, even empty: its first
+          maintenance is added from there (12/12/2026). A pet has its health
+          log instead. */}
+      {!animal && (carnet.entretien || entretenue) && (
         <CarnetEntretien
           ajout={entretenue}
           consommables={consommablesDeFiche(consommables, fiche.id, today)}

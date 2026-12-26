@@ -107,7 +107,7 @@ function consommable(c: Ligne, remplacements: readonly Ligne[]): string[] {
   ];
 }
 
-/** A log intervention: what was done that day, and its cost. */
+/** A log intervention: what was done that day, its cost and its note. */
 function intervention(i: Ligne, t: Instantane["tables"]): string[] {
   const entete = [
     texte(i.fait_le),
@@ -135,6 +135,10 @@ function intervention(i: Ligne, t: Instantane["tables"]): string[] {
     ...de(t.lignes_libres, "intervention_id", i.id).map(
       l => `  - ${texte(l.libelle)}`,
     ),
+    // Its line breaks stay inside its list item.
+    ...(typeof i.note === "string"
+      ? [`  - note : ${i.note.replaceAll("\n", "\n    ")}`]
+      : []),
   ];
 }
 
@@ -146,6 +150,15 @@ function releve(r: Ligne): string {
       : texte(r.valeur);
 
   return `- ${texte(r.le)} : ${valeur} (${texte(r.attribut)})`;
+}
+
+/** An attachment, and the day of the visit it comes from. */
+function piece(p: Ligne, interventions: readonly Ligne[]): string {
+  const visite = interventions.find(i => i.id === p.intervention_id);
+
+  return `- ${texte(p.nom)} → \`${cheminDePiece(p)}\`${
+    visite === undefined ? "" : ` (intervention du ${texte(visite.fait_le)})`
+  }`;
 }
 
 function section(titre: string, lignes: readonly string[]): string[] {
@@ -165,8 +178,8 @@ function fiche(f: Ligne, t: Instantane["tables"]): string[] {
     ...section("### Attributs", attributs(f.attributs)),
     ...section(
       "### Pièces jointes",
-      de(t.pieces_jointes, "fiche_id", f.id).map(
-        p => `- ${texte(p.nom)} → \`${cheminDePiece(p)}\``,
+      de(t.pieces_jointes, "fiche_id", f.id).map(p =>
+        piece(p, t.interventions),
       ),
     ),
     ...section(
