@@ -1,29 +1,29 @@
 /**
- * Vérifie qu'un webhook vient bien de Neon Auth : signature Ed25519 en JWS
- * détaché, horodatage lié à la signature (documentation Neon Auth,
+ * Checks that a webhook really comes from Neon Auth: Ed25519 signature as a
+ * detached JWS, timestamp bound to the signature (Neon Auth documentation,
  * « Webhooks › Signature verification »).
  *
- * ⚠️ Sans cette vérification, n'importe qui pourrait appeler la route : se
- * faire autoriser une adresse par `user.before_create`, ou faire envoyer des
- * e-mails au nom du foyer par `send.otp`.
+ * ⚠️ Without this check, anyone could call the route: have an address
+ * authorised by `user.before_create`, or have e-mails sent on behalf of the
+ * household by `send.otp`.
  */
 import { createPublicKey, type JsonWebKey, verify } from "node:crypto";
 
 export interface SignedRequest {
-  /** Le corps tel que reçu, AVANT tout `JSON.parse` : la signature porte sur ces octets. */
+  /** The body as received, BEFORE any `JSON.parse`: the signature covers these bytes. */
   readonly rawBody: string;
   readonly signature: string | null;
   readonly kid: string | null;
-  /** Millisecondes Unix, en texte (en-tête `X-Neon-Timestamp`). */
+  /** Unix milliseconds, as text (`X-Neon-Timestamp` header). */
   readonly timestamp: string | null;
 }
 
-/** Trouve la clé publique d'identifiant `kid`, ou `undefined`. */
+/** Finds the public key identified by `kid`, or `undefined`. */
 export type KeyLookup = (kid: string) => Promise<JsonWebKey | undefined>;
 
-/** Au-delà, une requête signée est un rejeu possible. */
+/** Beyond, a signed request is a possible replay. */
 const MAX_AGE_MS = 5 * 60 * 1000;
-/** Tolérance d'horloge dans l'autre sens. */
+/** Clock tolerance the other way. */
 const MAX_SKEW_MS = 60 * 1000;
 
 export async function verifyNeonSignature(
@@ -60,8 +60,8 @@ export async function verifyNeonSignature(
     return false;
   }
 
-  // JWS détaché, double encodage : l'horodatage est lié au corps dans la
-  // charge utile signée.
+  // Detached JWS, double encoding: the timestamp is bound to the body in the
+  // signed payload.
   const payload = Buffer.from(
     `${timestamp}.${Buffer.from(rawBody, "utf8").toString("base64url")}`,
     "utf8",
@@ -75,19 +75,24 @@ export async function verifyNeonSignature(
       Buffer.from(signed, "base64url"),
     );
   } catch {
-    // Clé d'un type inattendu, signature mal formée : pas une preuve.
+    // Key of an unexpected type, malformed signature: not a proof.
     return false;
   }
 }
 
-/** Délai minimal entre deux relectures du JWKS pour une clé inconnue. */
+/** The least delay between two readings of the JWKS. */
 const REFRESH_INTERVAL_MS = 60 * 1000;
+/** Beyond, a known key is read again: Neon Auth may have withdrawn it. */
+const KEY_MAX_AGE_MS = 10 * 60 * 1000;
+/** Beyond, it is refused, if Neon Auth has not answered in the meantime. */
+const KEY_GRACE_MS = 60 * 60 * 1000;
 
 /**
- * Les clés publiées par Neon Auth (`<base>/.well-known/jwks.json`), gardées en
- * mémoire et relues quand une clé inconnue se présente (rotation), au plus une
- * fois par minute : un appelant qui invente des `kid` ne fait pas marteler
- * Neon Auth.
+ * The keys published by Neon Auth (`<base>/.well-known/jwks.json`), kept in
+ * memory and read again when an unknown key shows up (rotation) or when they
+ * are ten minutes old (withdrawal), at most once a minute: a caller who
+ * makes up `kid`s does not hammer Neon Auth. If it does not answer, the known
+ * keys still serve, up to one hour: a short outage closes nothing.
  */
 export function jwksLookup(
   baseUrl: string,
@@ -95,29 +100,42 @@ export function jwksLookup(
   clock: () => number = Date.now,
 ): KeyLookup {
   let keys: readonly JsonWebKey[] = [];
-  let loadedAt = Number.NEGATIVE_INFINITY;
+  let readAt = Number.NEGATIVE_INFINITY;
+  let triedAt = Number.NEGATIVE_INFINITY;
+  let reading: Promise<void> = Promise.resolve();
   const url = `${baseUrl.replace(/\/$/, "")}/.well-known/jwks.json`;
 
-  const find = (kid: string) =>
-    keys.find(key => (key as { kid?: string }).kid === kid);
+  const find = (kid: string, maxAge: number) =>
+    clock() - readAt < maxAge
+      ? keys.find(key => (key as { kid?: string }).kid === kid)
+      : undefined;
+
+  const read = async () => {
+    const response = await fetchJwks(url);
+
+    if (response.ok) {
+      const body = (await response.json()) as { keys?: JsonWebKey[] };
+      keys = body.keys ?? [];
+      readAt = clock();
+    }
+  };
 
   return async kid => {
-    const known = find(kid);
+    const known = find(kid, KEY_MAX_AGE_MS);
 
-    if (known !== undefined || clock() - loadedAt < REFRESH_INTERVAL_MS) {
+    if (known !== undefined) {
       return known;
     }
 
-    loadedAt = clock();
-    const response = await fetchJwks(url);
-
-    if (!response.ok) {
-      return undefined;
+    if (clock() - triedAt >= REFRESH_INTERVAL_MS) {
+      triedAt = clock();
+      // A network failure is worth no answer: the grace period applies.
+      reading = read().catch(() => undefined);
     }
 
-    const body = (await response.json()) as { keys?: JsonWebKey[] };
-    keys = body.keys ?? [];
+    // Shared: a webhook that arrives during the reading waits for it.
+    await reading;
 
-    return find(kid);
+    return find(kid, KEY_GRACE_MS);
   };
 }
