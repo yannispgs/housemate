@@ -1,10 +1,8 @@
-<!-- BEGIN:nextjs-agent-rules -->
-# This is NOT the Next.js you know
-
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
-<!-- END:nextjs-agent-rules -->
-
 # HouseMate
+
+Next.js here is newer than your training data: read the relevant guide in
+`node_modules/next/dist/docs/` before writing Next code, and heed deprecation
+notices.
 
 Product spec and design brief are **not in this repository**: the repo is
 public, and both are full of real household examples. They live in the Claude
