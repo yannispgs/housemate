@@ -108,6 +108,9 @@ official docs of each tool (Next.js in `node_modules/next/dist/docs/`).
 - Ranges pin the full version with a caret (`^4.3.0`, never `^4`); exact pin
   for critical or non-semver deps (Next.js, TypeScript). Updates go to the
   latest version, newest major included.
+- `resolutions` only force a fixed version where a parent pins a vulnerable one
+  (today `@neondatabase/auth` and its UI kit). At each parent update, drop the
+  entries it no longer needs.
 
 ## 10. CI / CD
 

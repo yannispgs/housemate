@@ -28,19 +28,19 @@
     "collecteur:deploy": "wrangler deploy --config workers/collecteur/wrangler.jsonc"
   },
   "dependencies": {
-    "@neondatabase/auth": "0.5.0-beta",
+    "@neondatabase/auth": "0.7.0-beta",
     "@neondatabase/serverless": "^1.1.0",
     "@supabase/ssr": "^0.10.3",
     "@supabase/supabase-js": "^2.107.0",
     "age-encryption": "0.3.1",
     "aws4fetch": "1.0.20",
     "nanotar": "^0.3.0",
-    "next": "16.2.7",
+    "next": "16.5.3",
     "postgres": "^3.4.9",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "web-push": "^3.6.7",
-    "zod": "^4.4.3"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.16",
@@ -51,11 +51,23 @@
     "@types/react": "^19.2.16",
     "@types/react-dom": "^19.2.3",
     "@types/web-push": "^3.6.4",
-    "@vitest/coverage-v8": "^4.1.9",
-    "sharp": "^0.35.3",
+    "@vitest/coverage-v8": "^4.1.12",
+    "sharp": "^0.35.6",
     "tailwindcss": "^4.3.0",
     "typescript": "5.9.3",
-    "vitest": "^4.1.9",
-    "wrangler": "^4.141.0"
+    "vitest": "^4.1.12",
+    "wrangler": "^4.177.0"
+  },
+  "resolutions": {
+    "@better-auth/core": "1.7.32",
+    "@better-auth/oauth-provider": "1.7.32",
+    "@better-auth/passkey": "1.7.32",
+    "@better-auth/utils": "0.5.3",
+    "@better-fetch/fetch": "1.3.3",
+    "better-auth": "1.7.32",
+    "better-call": "1.4.6",
+    "@neondatabase/auth/zod": "^4.6.7",
+    "@neondatabase/auth-ui/zod": "^4.6.7",
+    "domutils": "^4.1.2"
   }
 }
