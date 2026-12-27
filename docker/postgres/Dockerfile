@@ -33,11 +33,18 @@ RUN apt-get update \
 RUN cargo install --locked "cargo-pgrx@${PGRX_VERSION}"
 
 # Postgres server headers from the PGDG repository, matching the runtime image.
+# The repository's signing key is what vouches for every package below, so it
+# is checked itself (fingerprint B97B 0AFC AA1A 47F0 44F2 44A0 7FCC 7D46 ACCC
+# 4CF8). A build that fails here means the key was replaced: check the new one
+# on postgresql.org before updating the checksum.
 ARG PG_MAJOR
+ARG PGDG_KEY_SHA256=0144068502a1eddd2a0280ede10ef607d1ec592ce819940991203941564e8e76
 RUN install -d /usr/share/postgresql-common/pgdg \
   && curl -fsSL --proto "=https" --tlsv1.2 \
     -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
     https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+  && echo "${PGDG_KEY_SHA256}  /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc" \
+    | sha256sum --check --strict \
   && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt trixie-pgdg main" \
     > /etc/apt/sources.list.d/pgdg.list \
   && apt-get update \

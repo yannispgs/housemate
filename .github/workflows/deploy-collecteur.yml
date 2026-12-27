@@ -27,10 +27,15 @@ permissions:
 jobs:
   deploy:
     name: Deploy to Cloudflare Workers
+    # A manual run can pick any branch: only main, the reviewed code, may use
+    # the Cloudflare token.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout source code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Set up Node & dependencies
         uses: ./.github/actions/setup
       - name: Deploy
