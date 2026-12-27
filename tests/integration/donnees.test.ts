@@ -25,6 +25,7 @@ import {
   creerFiche,
   creerGarantie,
   deriver,
+  libererEnvoi,
   lireAnniversaire,
   lireCarnet,
   lireFiche,
@@ -53,10 +54,10 @@ import {
   reglerEntretien,
   remplacerConsommable,
   renommerFiche,
+  reserverEnvoi,
   restaurerFiche,
   suivreEntretien,
   supprimerFiche,
-  volumePiecesJointes,
 } from "@/lib/data/store";
 import { homeDeadlines, recap, situer, upcomingItems } from "@/lib/data/views";
 import { etatConsommable } from "@/lib/domain/entretien";
@@ -1041,6 +1042,13 @@ describe("pièces jointes", () => {
     ).resolves.toBeTypeOf("string");
   });
 
+  const enAttente = () => `attente/fiches/x/${crypto.randomUUID()}.pdf`;
+
+  const reserver = (m: Membre, taille: number, quota: number) =>
+    commeMembre(sql(), m.compte, tx =>
+      reserverEnvoi(tx, enAttente(), taille, quota),
+    );
+
   it("⚠️ le quota compte les fiches privées des autres, pas les autres foyers", async () => {
     const privee = await fiche(moi, true);
     const commune = await fiche(moi);
@@ -1053,9 +1061,83 @@ describe("pièces jointes", () => {
       ajouterPieceJointe(tx, piece(ailleurs)),
     );
 
-    expect(await commeMembre(sql(), conjoint.compte, volumePiecesJointes)).toBe(
-      2 * 1234,
-    );
+    expect(await reserver(conjoint, 101, 2 * 1234 + 100)).toBe(false);
+    expect(await reserver(conjoint, 100, 2 * 1234 + 100)).toBe(true);
+  });
+
+  it("⚠️ le quota compte les envois en attente du foyer, pas ceux des autres", async () => {
+    expect(await reserver(voisin, 900, 1000)).toBe(true);
+    expect(await reserver(moi, 900, 1000)).toBe(true);
+    expect(await reserver(conjoint, 101, 1000)).toBe(false);
+    expect(await reserver(conjoint, 100, 1000)).toBe(true);
+  });
+
+  it("⚠️ deux demandes simultanées ne prennent pas la même place", async () => {
+    const autre = postgres(DIRECT_URL, { max: 1, onnotice: () => {} });
+    const premiere = Promise.withResolvers<void>();
+    const suite = Promise.withResolvers<void>();
+
+    try {
+      const une = commeMembre(sql(), moi.compte, async tx => {
+        const obtenue = await reserverEnvoi(tx, enAttente(), 600, 1000);
+        premiere.resolve();
+        await suite.promise;
+
+        return obtenue;
+      });
+      await premiere.promise;
+      const deux = commeMembre(autre, conjoint.compte, tx =>
+        reserverEnvoi(tx, enAttente(), 600, 1000),
+      );
+      // Time for the second request to reach the database.
+      const issue = await Promise.race([
+        deux,
+        new Promise(resolve => setTimeout(resolve, 300, "attend")),
+      ]);
+      suite.resolve();
+
+      expect(issue).toBe("attend");
+      expect(await Promise.all([une, deux])).toEqual([true, false]);
+    } finally {
+      suite.resolve();
+      await autre.end();
+    }
+  });
+
+  it("réserve une seule fois la même clé, et rend sa place", async () => {
+    const cle = enAttente();
+    const encore = () =>
+      commeMembre(sql(), moi.compte, tx => reserverEnvoi(tx, cle, 900, 1000));
+
+    expect(await encore()).toBe(true);
+    expect(await encore()).toBe(true);
+    expect(await reserver(moi, 900, 1000)).toBe(false);
+
+    // Another household cannot release it.
+    await commeMembre(sql(), voisin.compte, tx => libererEnvoi(tx, cle));
+    expect(await reserver(moi, 900, 1000)).toBe(false);
+
+    await commeMembre(sql(), conjoint.compte, tx => libererEnvoi(tx, cle));
+    expect(await reserver(moi, 900, 1000)).toBe(true);
+  });
+
+  it("oublie une réservation au bout d'un jour", async () => {
+    expect(await reserver(moi, 900, 1000)).toBe(true);
+    await owner`
+      update app.envois_en_attente set reserve_le = now() - interval '25 hours'
+      where foyer_id = ${moi.foyer}`;
+
+    expect(await reserver(moi, 900, 1000)).toBe(true);
+  });
+
+  it("⚠️ les réservations ne se lisent ni ne s'effacent directement", async () => {
+    await expect(
+      commeMembre(
+        sql(),
+        moi.compte,
+        tx => tx`delete from app.envois_en_attente`,
+      ),
+    ).rejects.toThrow(/permission denied/);
   });
 
   it("⚠️ rien ne s'efface : ni modification ni suppression", async () => {

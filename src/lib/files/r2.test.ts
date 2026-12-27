@@ -204,7 +204,7 @@ describe("creerStockage", () => {
     });
   });
 
-  // 403 plutôt que 5xx : aws4fetch relance d'office les erreurs du serveur.
+  // 403 rather than 5xx: aws4fetch retries server errors on its own.
   it("signale un refus du stockage", async () => {
     stub(() => new Response(null, { status: 403 }));
 
@@ -242,22 +242,6 @@ describe("creerStockage", () => {
     );
     expect(copie?.headers.get("authorization")).toMatch(/^AWS4-HMAC-SHA256/);
     expect(suppression?.method).toBe("DELETE");
-  });
-
-  it("additionne le volume d'un préfixe, page après page", async () => {
-    const appels = stub(req =>
-      new URL(req.url).searchParams.has("continuation-token")
-        ? new Response("<Contents><Size>5</Size></Contents>")
-        : new Response(
-            "<Contents><Size>10</Size></Contents><Contents><Size>20</Size></Contents><NextContinuationToken>suite</NextContinuationToken>",
-          ),
-    );
-
-    expect(await creerStockage(CONFIG).volume("attente/")).toBe(35);
-    const [premiere, seconde] = appels().map(r => new URL(r.url));
-    expect(premiere?.searchParams.get("prefix")).toBe("attente/");
-    expect(premiere?.searchParams.get("list-type")).toBe("2");
-    expect(seconde?.searchParams.get("continuation-token")).toBe("suite");
   });
 
   it("⚠️ produit un lien de lecture signé, temporaire, sous un nom lisible", async () => {

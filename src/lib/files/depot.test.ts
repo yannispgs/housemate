@@ -5,7 +5,7 @@ import {
   type DepotDeps,
   nomAffiche,
 } from "@/lib/files/depot";
-import { QUOTA_FOYER, TAILLE_MAX } from "@/lib/files/r2";
+import { TAILLE_MAX } from "@/lib/files/r2";
 
 const FICHE = "6f1c2c9e-5a5b-4e3e-9d3c-2b1f0a9e8d7c";
 const ID = "0b8f8c51-3d2e-4f8a-9a63-0d1c2b3a4f5e";
@@ -16,15 +16,15 @@ const PDF = new TextEncoder().encode("%PDF-1.7 la suite");
 function deps(
   options: {
     visible?: boolean;
-    enregistre?: number;
-    enAttente?: number;
+    place?: boolean;
     recu?: { taille: number; type: string } | null;
     debut?: Uint8Array;
   } = {},
 ) {
   const d = {
     ficheVisible: vi.fn(() => Promise.resolve(options.visible ?? true)),
-    volumeFoyer: vi.fn(() => Promise.resolve(options.enregistre ?? 0)),
+    reserver: vi.fn(() => Promise.resolve(options.place ?? true)),
+    liberer: vi.fn(() => Promise.resolve()),
     enregistrer: vi.fn(() => Promise.resolve("piece-1")),
     stockage: {
       lienDEnvoi: vi.fn(() => Promise.resolve("https://r2/lien-signe")),
@@ -38,7 +38,6 @@ function deps(
       debut: vi.fn(() => Promise.resolve(options.debut ?? PDF)),
       copier: vi.fn(() => Promise.resolve()),
       supprimer: vi.fn(() => Promise.resolve()),
-      volume: vi.fn(() => Promise.resolve(options.enAttente ?? 0)),
       lienDeLecture: vi.fn(),
     },
     identifiant: () => ID,
@@ -68,7 +67,7 @@ describe("autoriserEnvoi", () => {
       "application/pdf",
       2048,
     );
-    expect(d.stockage.volume).toHaveBeenCalledWith("attente/");
+    expect(d.reserver).toHaveBeenCalledWith(ATTENTE, 2048);
   });
 
   it("⚠️ ne signe rien pour une fiche invisible, et ne dit pas pourquoi", async () => {
@@ -98,17 +97,14 @@ describe("autoriserEnvoi", () => {
     expect(d.ficheVisible).not.toHaveBeenCalled();
   });
 
-  it("⚠️ refuse au-delà du quota du foyer, envois en attente compris", async () => {
-    const d = deps({ enregistre: QUOTA_FOYER - 3000, enAttente: 1000 });
+  it("⚠️ ne signe rien sans place réservée dans le quota du foyer", async () => {
+    const d = deps({ place: false });
 
     expect(await autoriserEnvoi(demande(), d)).toMatchObject({
       ok: false,
       statut: 413,
     });
     expect(d.stockage.lienDEnvoi).not.toHaveBeenCalled();
-    expect(await autoriserEnvoi(demande({ taille: 2000 }), d)).toMatchObject({
-      ok: true,
-    });
   });
 });
 
@@ -137,6 +133,8 @@ describe("confirmerEnvoi", () => {
       cle: DEFINITIVE,
     });
     expect(d.stockage.supprimer).toHaveBeenCalledWith(ATTENTE);
+    expect(d.reserver).toHaveBeenCalledWith(ATTENTE, 2048);
+    expect(d.liberer).toHaveBeenCalledWith(ATTENTE);
   });
 
   it.each([
@@ -205,10 +203,12 @@ describe("confirmerEnvoi", () => {
     expect(d.stockage.supprimer).toHaveBeenCalledWith(ATTENTE);
     expect(d.stockage.copier).not.toHaveBeenCalled();
     expect(d.enregistrer).not.toHaveBeenCalled();
+    // Its link may still serve: its room stays reserved.
+    expect(d.liberer).not.toHaveBeenCalled();
   });
 
   it("refuse et efface si le quota a été dépassé entre-temps", async () => {
-    const d = deps({ enregistre: QUOTA_FOYER, enAttente: 2048 });
+    const d = deps({ place: false });
 
     expect(await confirmerEnvoi(confirmation(), d)).toMatchObject({
       statut: 413,

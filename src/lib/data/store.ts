@@ -426,11 +426,25 @@ export async function ajouterPieceJointe(
   return row?.id as string;
 }
 
-/** The household's attachments volume, in bytes, private fiches included. */
-export async function volumePiecesJointes(tx: Tx): Promise<number> {
-  const [row] = await tx`select app.volume_pieces_jointes()::text as volume`;
+/**
+ * Reserve the room of an upload in the household's quota, in bytes, private
+ * fiches and pending uploads included (migration 0024). `false`: no room.
+ */
+export async function reserverEnvoi(
+  tx: Tx,
+  cle: string,
+  taille: number,
+  quota: number,
+): Promise<boolean> {
+  const [row] = await tx`
+    select app.reserver_envoi(${cle}, ${taille}, ${quota}) as reserve`;
 
-  return Number(row?.volume);
+  return row?.reserve as boolean;
+}
+
+/** The upload is saved: its reservation has no more reason to be. */
+export async function libererEnvoi(tx: Tx, cle: string): Promise<void> {
+  await tx`select app.liberer_envoi(${cle})`;
 }
 
 /* ------------------------------------------------------------------------ */

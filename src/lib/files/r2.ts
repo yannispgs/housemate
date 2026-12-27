@@ -1,25 +1,25 @@
 /**
- * Le stockage des pièces jointes : Cloudflare R2, dans l'UE, buckets privés
- * (`housemate-prod`, `housemate-previews`). Jamais d'adresse publique (SPEC
- * § 7.1) : tout accès passe par un lien signé, court, produit par le serveur
- * après vérification des droits.
+ * The attachments storage: Cloudflare R2, in the EU, private buckets
+ * (`housemate-prod`, `housemate-previews`). Never a public address (SPEC
+ * § 7.1): every access goes through a short signed link, produced by the
+ * server after checking the rights.
  *
- * Le fichier va directement du navigateur au stockage (décision du foyer,
- * 2026-10-14) : la limite de 4,5 Mo des fonctions Vercel ne s'applique pas.
- * D'où deux zones :
- * - `attente/` : ce que le navigateur envoie, par un lien qui fige la clé, le
- *   type et la taille. Effacé par le stockage au bout d'un jour (règle de
- *   cycle de vie du bucket) : un envoi jamais confirmé ne reste pas.
- * - `fiches/` : ce que le serveur a vérifié (taille, type, premiers octets)
- *   puis recopié. Seule cette zone est enregistrée en base.
+ * The file goes straight from the browser to the storage (household decision,
+ * 2026-10-14): the 4.5 MB limit of Vercel functions does not apply. Hence two
+ * areas:
+ * - `attente/`: what the browser sends, by a link that fixes the key, the type
+ *   and the size. Erased by the storage after a day (lifecycle rule of the
+ *   bucket): an upload never confirmed does not stay.
+ * - `fiches/`: what the server has checked (size, type, first bytes) then
+ *   copied. Only this area is saved in the database.
  *
- * Les clés d'accès sont limitées à UN bucket (Object Read & Write) : une clé
- * de preview ne peut rien sur la prod.
+ * The access keys are limited to ONE bucket (Object Read & Write): a preview
+ * key can do nothing on prod.
  */
 import { AwsClient } from "aws4fetch";
 
 export interface R2Config {
-  /** Adresse S3 du compte, juridiction UE : `https://<compte>.eu.r2…`. */
+  /** S3 address of the account, EU jurisdiction: `https://<compte>.eu.r2…`. */
   readonly endpoint: string;
   readonly bucket: string;
   readonly accessKeyId: string;
@@ -55,15 +55,15 @@ export function r2Config(
 }
 
 /* ------------------------------------------------------------------------ */
-/* Fichiers acceptés                                                        */
+/* Accepted files                                                           */
 /* ------------------------------------------------------------------------ */
 
-/** 25 Mo : large pour une facture ou un contrat scanné de plusieurs pages. */
+/** 25 MB: ample for an invoice or a scanned contract of several pages. */
 export const TAILLE_MAX = 25 * 1024 * 1024;
 
 /**
- * 2 Go par foyer, envois en attente compris : un compte volé ou un script
- * fou ne peut pas remplir le stockage (10 Go gratuits pour tout le compte).
+ * 2 GB per household, pending uploads included: a stolen account or a runaway
+ * script cannot fill the storage (10 GB free for the whole account).
  */
 export const QUOTA_FOYER = 2 * 1024 * 1024 * 1024;
 
@@ -102,11 +102,11 @@ export function verifierFichier(fichier: {
   return { ok: true, type: fichier.type as TypeAccepte };
 }
 
-/** Les premiers octets attendus de chaque type (`null` : octet quelconque). */
+/** The first bytes expected of each type (`null`: any byte). */
 const SIGNATURES: Record<TypeAccepte, readonly (number | null)[]> = {
   "image/jpeg": [0xff, 0xd8, 0xff],
   "image/png": [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
-  // « RIFF », la taille sur 4 octets, puis « WEBP ».
+  // « RIFF », the size on 4 bytes, then « WEBP ».
   "image/webp": [
     0x52,
     0x49,
@@ -124,12 +124,12 @@ const SIGNATURES: Record<TypeAccepte, readonly (number | null)[]> = {
   "application/pdf": [0x25, 0x50, 0x44, 0x46, 0x2d], // « %PDF- »
 };
 
-/** Nombre d'octets à lire pour reconnaître n'importe quel type accepté. */
+/** Number of bytes to read to recognise any accepted type. */
 export const OCTETS_SIGNATURE = 12;
 
 /**
- * Le contenu est-il bien du type annoncé ? Le type est déclaré par le
- * navigateur : un HTML ou un exécutable renommé en `.pdf` est refusé ici.
+ * Is the content really of the announced type? The type is declared by the
+ * browser: an HTML file or an executable renamed to `.pdf` is refused here.
  */
 export function signatureConforme(
   type: TypeAccepte,
@@ -144,20 +144,20 @@ export function signatureConforme(
 }
 
 /* ------------------------------------------------------------------------ */
-/* Clés                                                                     */
+/* Keys                                                                     */
 /* ------------------------------------------------------------------------ */
 
 /**
- * La clé d'un fichier vérifié : sous sa fiche, avec un identifiant aléatoire.
- * Jamais le nom d'origine, qui peut dire des choses (« facture-dupont-12-rue-… »).
+ * The key of a checked file: under its fiche, with a random id. Never the
+ * original name, which can tell things (« facture-dupont-12-rue-… »).
  */
 export function cleDe(ficheId: string, type: TypeAccepte, id: string): string {
   return `fiches/${ficheId}/${id}.${EXTENSIONS[type]}`;
 }
 
-export const ZONE_ATTENTE = "attente/";
+const ZONE_ATTENTE = "attente/";
 
-/** La clé d'un envoi en attente de vérification. */
+/** The key of an upload waiting to be checked. */
 export function cleEnAttente(
   ficheId: string,
   type: TypeAccepte,
@@ -170,9 +170,9 @@ const ATTENTE =
   /^attente\/fiches\/([0-9a-f-]{36})\/([0-9a-f-]{36})\.(jpg|png|webp|pdf)$/;
 
 /**
- * Relit une clé en attente envoyée par le navigateur. Rend `null` si elle
- * n'a pas la forme exacte produite par `cleEnAttente`, ou si elle relève
- * d'une autre fiche : le navigateur ne peut désigner rien d'autre.
+ * Reads back a pending key sent by the browser. Returns `null` if it does not
+ * have the exact form produced by `cleEnAttente`, or if it belongs to another
+ * fiche: the browser cannot designate anything else.
  */
 export function lireCleEnAttente(
   cle: string,
@@ -192,33 +192,31 @@ export function lireCleEnAttente(
 }
 
 /* ------------------------------------------------------------------------ */
-/* Accès                                                                    */
+/* Access                                                                   */
 /* ------------------------------------------------------------------------ */
 
-/** Durée de validité d'un lien, d'envoi comme de lecture. */
+/** How long a link is valid, for uploading as for reading. */
 export const LIEN_SECONDES = 300;
 
 export interface Stockage {
   /**
-   * Un lien d'envoi signé pour UN fichier. Sa clé, son type, sa taille et
-   * l'interdiction d'écraser (`if-none-match: *`) sont dans la signature
-   * (mesuré le 2026-10-14 : autre taille ou autre type → 403, second envoi
-   * → 412). Valable `LIEN_SECONDES`.
+   * A signed upload link for ONE file. Its key, its type, its size and the
+   * ban on overwriting (`if-none-match: *`) are in the signature (measured on
+   * 2026-10-14: another size or type → 403, second upload → 412). Valid for
+   * `LIEN_SECONDES`.
    */
   lienDEnvoi(cle: string, type: string, taille: number): Promise<string>;
-  /** Ce que le stockage contient vraiment à cette clé, ou `null`. */
+  /** What the storage really holds at this key, or `null`. */
   decrire(cle: string): Promise<{ taille: number; type: string } | null>;
-  /** Les `n` premiers octets de l'objet. */
+  /** The first `n` bytes of the object. */
   debut(cle: string, n: number): Promise<Uint8Array>;
-  /** Copie côté stockage : rien ne transite par le serveur. */
+  /** Copy on the storage side: nothing goes through the server. */
   copier(source: string, destination: string): Promise<void>;
   supprimer(cle: string): Promise<void>;
-  /** Le volume total des objets sous ce préfixe, en octets. */
-  volume(prefixe: string): Promise<number>;
   lienDeLecture(cle: string, nom: string): Promise<string>;
 }
 
-/** Les en-têtes que le navigateur doit envoyer avec le lien d'envoi. */
+/** The headers the browser must send with the upload link. */
 export function enTetesDEnvoi(type: string): Record<string, string> {
   return { "content-type": type, "if-none-match": "*" };
 }
@@ -299,40 +297,10 @@ export function creerStockage(config: R2Config): Stockage {
       exiger(await client.fetch(url(cle), { method: "DELETE" }), "Suppression");
     },
 
-    volume(prefixe) {
-      // Page après page : chacune donne le jeton de la suivante.
-      const depuis = async (suite: string | null): Promise<number> => {
-        const liste = new URL(racine);
-        liste.searchParams.set("list-type", "2");
-        liste.searchParams.set("prefix", prefixe);
-
-        if (suite !== null) {
-          liste.searchParams.set("continuation-token", suite);
-        }
-
-        const xml = await exiger(
-          await client.fetch(liste.toString()),
-          "Liste",
-        ).text();
-        const total = [...xml.matchAll(/<Size>(\d+)<\/Size>/g)].reduce(
-          (somme, [, taille]) => somme + Number(taille),
-          0,
-        );
-        const prochaine =
-          /<NextContinuationToken>([^<]+)<\/NextContinuationToken>/.exec(xml);
-
-        return prochaine === null
-          ? total
-          : total + (await depuis(prochaine[1] as string));
-      };
-
-      return depuis(null);
-    },
-
     async lienDeLecture(cle, nom) {
       const lien = new URL(url(cle));
       lien.searchParams.set("X-Amz-Expires", String(LIEN_SECONDES));
-      // Ouvert dans le navigateur, sous un nom lisible.
+      // Opened in the browser, under a readable name.
       lien.searchParams.set(
         "response-content-disposition",
         `inline; filename*=UTF-8''${encodeURIComponent(nom)}`,

@@ -1,37 +1,38 @@
 /**
- * Joindre un fichier à une fiche (la facture d'un objet), en deux temps :
+ * Attach a file to a fiche (an object's invoice), in two steps:
  *
- * 1. `autoriserEnvoi` : le fichier annoncé est-il acceptable, la fiche
- *    visible de la personne connectée, le quota respecté ? Si oui, un lien
- *    d'envoi signé vers la zone d'attente du stockage, valable 5 minutes, pour
- *    ce type et cette taille seulement.
- * 2. `confirmerEnvoi` : une fois le fichier envoyé par le navigateur, le
- *    serveur relit ce que le stockage a VRAIMENT reçu (taille, type, premiers
- *    octets) sans croire le navigateur, le recopie dans la zone des fiches, et
- *    l'enregistre.
+ * 1. `autoriserEnvoi`: is the announced file acceptable, the fiche visible to
+ *    the signed-in person, the quota respected? If so, its room is reserved,
+ *    and a signed upload link to the storage's waiting area is given, valid
+ *    5 minutes, for this type and this size only.
+ * 2. `confirmerEnvoi`: once the browser has sent the file, the server reads
+ *    back what the storage REALLY received (size, type, first bytes) without
+ *    believing the browser, copies it to the fiches area, and saves it.
  *
- * Logique pure : la base, le stockage et l'identifiant aléatoire sont
- * injectés. Un échec laisse au pire un objet orphelin dans le stockage
- * (effacé au bout d'un jour en zone d'attente), jamais une ligne qui pointe
- * vers rien.
+ * Pure logic: the database, the storage and the random id are injected. A
+ * failure leaves at worst an orphan object in the storage (erased after a day
+ * in the waiting area), never a row that points to nothing.
  */
 import { z } from "zod";
 import {
   cleEnAttente,
   lireCleEnAttente,
   OCTETS_SIGNATURE,
-  QUOTA_FOYER,
   type Stockage,
   signatureConforme,
   TAILLE_MAX,
   verifierFichier,
-  ZONE_ATTENTE,
 } from "@/lib/files/r2";
 
 export interface DepotDeps {
   ficheVisible(ficheId: string): Promise<boolean>;
-  /** Le volume des pièces jointes déjà enregistrées par le foyer. */
-  volumeFoyer(): Promise<number>;
+  /**
+   * Reserve this upload's room in the household's quota, `false` if there is
+   * none. The same key again: the same reservation.
+   */
+  reserver(cle: string, taille: number): Promise<boolean>;
+  /** The upload is saved: it now counts as an attachment. */
+  liberer(cle: string): Promise<void>;
   enregistrer(piece: {
     ficheId: string;
     nom: string;
@@ -71,25 +72,11 @@ const PLEIN: Refus = {
   erreur: "L'espace des pièces jointes du foyer est plein (2 Go).",
 };
 
-/** Le nom affiché : celui donné, sinon celui du fichier, raccourci. */
+/** The displayed name: the one given, otherwise the file's, shortened. */
 export function nomAffiche(donne: string | null, fichier: string): string {
   const nom = (donne ?? "").trim() || fichier.trim() || "Pièce jointe";
 
   return nom.slice(0, 120);
-}
-
-/**
- * Le foyer peut-il recevoir `taille` octets de plus ? Les envois en attente
- * comptent aussi : demander des liens sans jamais confirmer ne contourne pas
- * le quota.
- */
-async function place(taille: number, deps: DepotDeps): Promise<boolean> {
-  const [enregistre, enAttente] = await Promise.all([
-    deps.volumeFoyer(),
-    deps.stockage.volume(ZONE_ATTENTE),
-  ]);
-
-  return enregistre + enAttente + taille <= QUOTA_FOYER;
 }
 
 export async function autoriserEnvoi(
@@ -115,19 +102,20 @@ export async function autoriserEnvoi(
     return { ok: false, statut: 400, erreur: verification.erreur };
   }
 
-  // Une fiche privée d'un autre, ou d'un autre foyer, est invisible : même
-  // réponse qu'une fiche qui n'existe pas.
+  // Someone else's private fiche, or another household's, is invisible: same
+  // answer as a fiche that does not exist.
   if (!(await deps.ficheVisible(id.data))) {
     return INTROUVABLE;
   }
 
   const taille = demande.taille as number;
+  const cle = cleEnAttente(id.data, verification.type, deps.identifiant());
 
-  if (!(await place(taille, deps))) {
+  // Reserved BEFORE signing: links requested without ever confirming, or all
+  // at once, do not go around the quota.
+  if (!(await deps.reserver(cle, taille))) {
     return PLEIN;
   }
-
-  const cle = cleEnAttente(id.data, verification.type, deps.identifiant());
 
   return {
     ok: true,
@@ -170,8 +158,8 @@ export async function confirmerEnvoi(
     };
   }
 
-  // Le lien d'envoi fige déjà le type et la taille ; on relit malgré tout ce
-  // qui a été reçu, puis le contenu lui-même.
+  // The upload link already fixes the type and the size; what was received is
+  // read back all the same, then the content itself.
   const conforme =
     recu.type === attente.type &&
     recu.taille > 0 &&
@@ -181,6 +169,8 @@ export async function confirmerEnvoi(
       await deps.stockage.debut(source, OCTETS_SIGNATURE),
     );
 
+  // Refused, here or below, the upload keeps its reservation: its link could
+  // still serve once the object is erased.
   if (!conforme) {
     await deps.stockage.supprimer(source);
 
@@ -191,8 +181,8 @@ export async function confirmerEnvoi(
     };
   }
 
-  // L'envoi en attente est déjà compté dans le volume du stockage.
-  if (!(await place(0, deps))) {
+  // Usually already reserved: only an expired reservation counts again.
+  if (!(await deps.reserver(source, recu.taille))) {
     await deps.stockage.supprimer(source);
 
     return PLEIN;
@@ -206,7 +196,8 @@ export async function confirmerEnvoi(
     taille: recu.taille,
     cle: attente.definitive,
   });
-  // Sans gravité si cela échoue : la zone d'attente se vide d'elle-même.
+  await deps.liberer(source);
+  // Harmless if it fails: the waiting area empties by itself.
   await deps.stockage.supprimer(source).catch(() => undefined);
 
   return { ok: true, id: piece };

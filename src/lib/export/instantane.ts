@@ -1,8 +1,8 @@
 /**
- * L'instantané exporté (SPEC § 14.1) : toutes les lignes des données du
- * foyer, sérialisées de façon canonique — clés triées, lignes ordonnées par
- * identifiant — pour qu'un même contenu donne toujours le même texte, donc la
- * même empreinte (§ 14.2 : on n'exporte que ce qui a changé).
+ * The exported snapshot (SPEC § 14.1): every row of the household's data,
+ * serialised canonically — sorted keys, rows ordered by id — so that the same
+ * content always gives the same text, hence the same fingerprint (§ 14.2: only
+ * what has changed is exported).
  */
 import { createHash } from "node:crypto";
 
@@ -17,9 +17,9 @@ export type Json =
 export type Ligne = Readonly<Record<string, Json>>;
 
 /**
- * Les tables exportées. Restent dehors : la météo (le hub et Open-Meteo en
- * gardent l'historique), les sessions et appareils, les abonnements push et
- * les journaux d'envoi — techniques, ou secrets.
+ * The exported tables. Left out: the weather (the hub and Open-Meteo keep its
+ * history), sessions and devices, push subscriptions and sending logs —
+ * technical, or secret.
  */
 export const TABLES = [
   "foyers",
@@ -47,19 +47,20 @@ export const TABLES = [
 export type Table = (typeof TABLES)[number];
 
 /**
- * Les tables du schéma `app` laissées dehors exprès, avec leur raison. Une
- * table nouvelle doit entrer dans l'une des deux listes : un test le vérifie.
+ * The tables of the `app` schema left out on purpose, with their reason. A
+ * new table must go into one of the two lists: a test checks it.
  */
 export const HORS_EXPORT = [
-  "abonnements_push", // secrets du navigateur
-  "appareils", // technique
-  "exports", // le journal de l'export lui-même
-  "liste_blanche", // adresses de connexion, réglées hors de l'app
-  "push_envoyes", // journal d'envoi
-  "resumes_envoyes", // journal d'envoi
+  "abonnements_push", // browser secrets
+  "appareils", // technical
+  "envois_en_attente", // upload reservations, one day at most
+  "exports", // the export's own log
+  "liste_blanche", // sign-in addresses, set outside the app
+  "push_envoyes", // sending log
+  "resumes_envoyes", // sending log
 ] as const;
 
-/** Le format de l'export : à incrémenter à tout changement de forme. */
+/** The export's format: to increment at any change of shape. */
 export const FORMAT = { nom: "housemate-export", version: 3 } as const;
 
 export interface Instantane {
@@ -68,8 +69,8 @@ export interface Instantane {
 }
 
 /**
- * L'ordre des unités de code, et non `localeCompare` : l'ordre linguistique
- * dépend de la version d'ICU, et une forme canonique ne doit dépendre de rien.
+ * The order of code units, not `localeCompare`: the linguistic order depends
+ * on the ICU version, and a canonical form must depend on nothing.
  */
 export function ordreBinaire(a: string, b: string): number {
   if (a === b) {
@@ -79,7 +80,7 @@ export function ordreBinaire(a: string, b: string): number {
   return a < b ? -1 : 1;
 }
 
-/** Ce qui identifie une ligne pour la trier : son `id`, sinon toutes ses valeurs. */
+/** What identifies a row to sort it: its `id`, otherwise all its values. */
 function cleDeTri(ligne: Ligne): string {
   return typeof ligne.id === "string" ? ligne.id : jsonCanonique(ligne);
 }
@@ -97,7 +98,7 @@ export function instantane(
   return { format: FORMAT, tables: triees };
 }
 
-/** JSON aux clés triées à tous les niveaux, sans espace : une forme unique. */
+/** JSON with keys sorted at every level, without spaces: a single form. */
 export function jsonCanonique(valeur: Json): string {
   if (Array.isArray(valeur)) {
     return `[${valeur.map(jsonCanonique).join(",")}]`;
@@ -115,7 +116,7 @@ export function jsonCanonique(valeur: Json): string {
   return JSON.stringify(valeur);
 }
 
-/** L'empreinte SHA-256 (hexadécimale) d'un texte. */
+/** The SHA-256 fingerprint (hexadecimal) of a text. */
 export function empreinte(texte: string): string {
   return createHash("sha256").update(texte, "utf8").digest("hex");
 }
