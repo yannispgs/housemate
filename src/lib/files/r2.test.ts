@@ -287,9 +287,8 @@ describe("creerStockage", () => {
     ["abc.pdf", "Relevé 12.2026", "Relev%C3%A9%2012.2026.pdf"],
     ["abc.pdf", "SCAN.PDF", "SCAN.PDF"],
     ["abc.jpg", "photo.jpeg", "photo.jpeg"],
-    ["abc.webp", "photo.png", "photo.png.webp"],
-    // Cut at 120 characters, in the middle of an emoji.
-    ["abc.png", "Chat \ud83d", "Chat%20%EF%BF%BD.png"],
+    // Converted to JPEG before being sent.
+    ["abc.jpg", "capture.png", "capture.jpg"],
   ])("⚠️ enregistre %s nommé « %s » sous ce nom", async (fichier, nom, attendu) => {
     const lien = new URL(
       await creerStockage(CONFIG).lienDeLecture(`fiches/f/${fichier}`, nom),

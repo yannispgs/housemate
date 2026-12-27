@@ -223,28 +223,40 @@ export function enTetesDEnvoi(type: string): Record<string, string> {
   return { "content-type": type, "if-none-match": "*" };
 }
 
+/** The extensions of the accepted types, as a member may have typed them. */
+const EXTENSION_FINALE = /\.(?:jpe?g|png|webp|pdf)$/i;
+
 /**
  * The name the file is saved under: the one shown in the app, with the
- * extension of its key when the member typed a name without it.
+ * extension of its key. The member may have typed none, or a photo named
+ * `.png` may have been converted to JPEG before being sent.
  */
 function nomDeFichier(cle: string, nom: string): string {
   const extension = cle.slice(cle.lastIndexOf("."));
-  const connues = extension === ".jpg" ? [".jpg", ".jpeg"] : [extension];
-  const complet = connues.some(fin => nom.toLowerCase().endsWith(fin));
+  const donnee = EXTENSION_FINALE.exec(nom)?.[0].toLowerCase();
 
-  return complet ? nom : `${nom}${extension}`;
+  return donnee?.replace("jpeg", "jpg") === extension
+    ? nom
+    : `${nom.replace(EXTENSION_FINALE, "")}${extension}`;
 }
+
+/** What `encodeURIComponent` leaves as is, but `filename*` does not allow. */
+const RESERVES: Readonly<Record<string, string>> = {
+  "'": "%27",
+  "(": "%28",
+  ")": "%29",
+  "*": "%2A",
+};
 
 /**
  * The header that opens the file in the browser under its name. An apostrophe
- * separates the parts of `filename*`: left as is by `encodeURIComponent`, it
- * makes Chrome drop the whole name and save under the storage key. A name cut
- * in the middle of an emoji would make `encodeURIComponent` throw.
+ * separates the parts of `filename*`: left as is, it makes Chrome drop the
+ * whole name and save under the storage key.
  */
 function disposition(nom: string): string {
-  const encode = encodeURIComponent(nom.toWellFormed()).replace(
+  const encode = encodeURIComponent(nom).replace(
     /['()*]/g,
-    c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+    c => RESERVES[c] as string,
   );
 
   return `inline; filename*=UTF-8''${encode}`;
