@@ -1,11 +1,13 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import { headers } from "next/headers";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/AppShell";
 import { DEMO_HOUSEHOLD } from "@/demo/data";
 import { demoEnabled } from "@/demo/mode";
 import { foyerConnecte } from "@/lib/data/server";
+import { NONCE_HEADER } from "@/lib/security/http-headers";
 import { THEME_BOOT_SCRIPT } from "@/lib/ui/theme";
 import "./globals.css";
 
@@ -95,6 +97,10 @@ async function household(): Promise<string> {
 export default async function RootLayout({
   children,
 }: Readonly<{ children: ReactNode }>) {
+  // Reading it also renders every page per request, which the nonce needs: a
+  // page built once would carry none.
+  const nonce = (await headers()).get(NONCE_HEADER) ?? undefined;
+
   return (
     <html
       lang="fr"
@@ -105,8 +111,13 @@ export default async function RootLayout({
       <head>
         {/* Avant le premier rendu : sans lui, un mode sombre CHOISI
             s'afficherait d'abord en clair. Voir `THEME_BOOT_SCRIPT`. */}
-        {/* biome-ignore lint/security/noDangerouslySetInnerHtml: script constant, écrit dans le dépôt, sans aucune donnée extérieure. */}
-        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+        <script
+          nonce={nonce}
+          // Browsers hide the nonce from the page once read.
+          suppressHydrationWarning
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: a constant script, written in the repository, with no outside data.
+          dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }}
+        />
       </head>
       <body>
         <AppShell household={await household()}>{children}</AppShell>
