@@ -275,4 +275,27 @@ describe("creerStockage", () => {
       "inline; filename*=UTF-8''Facture%20balance.pdf",
     );
   });
+
+  it.each([
+    // Chrome drops the whole name on a bare apostrophe.
+    [
+      "abc.pdf",
+      "Facture d'eau (mars)*.pdf",
+      "Facture%20d%27eau%20%28mars%29%2A.pdf",
+    ],
+    ["abc.pdf", "Facture balance", "Facture%20balance.pdf"],
+    ["abc.pdf", "Relevé 12.2026", "Relev%C3%A9%2012.2026.pdf"],
+    ["abc.pdf", "SCAN.PDF", "SCAN.PDF"],
+    ["abc.jpg", "photo.jpeg", "photo.jpeg"],
+    // Converted to JPEG before being sent.
+    ["abc.jpg", "capture.png", "capture.jpg"],
+  ])("⚠️ enregistre %s nommé « %s » sous ce nom", async (fichier, nom, attendu) => {
+    const lien = new URL(
+      await creerStockage(CONFIG).lienDeLecture(`fiches/f/${fichier}`, nom),
+    );
+
+    expect(lien.searchParams.get("response-content-disposition")).toBe(
+      `inline; filename*=UTF-8''${attendu}`,
+    );
+  });
 });

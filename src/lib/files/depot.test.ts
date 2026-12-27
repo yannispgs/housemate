@@ -242,5 +242,9 @@ describe("nomAffiche", () => {
     expect(nomAffiche(null, "scan.pdf")).toBe("scan.pdf");
     expect(nomAffiche("", "  ")).toBe("Pièce jointe");
     expect(nomAffiche("x".repeat(200), "")).toHaveLength(120);
+    // An emoji at the limit stays whole.
+    expect(nomAffiche(`${"x".repeat(119)}🐈🐈`, "")).toBe(
+      `${"x".repeat(119)}🐈`,
+    );
   });
 });

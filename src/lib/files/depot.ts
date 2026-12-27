@@ -75,7 +75,8 @@ const PLEIN: Refus = {
 export function nomAffiche(donne: string | null, fichier: string): string {
   const nom = (donne ?? "").trim() || fichier.trim() || "Pièce jointe";
 
-  return nom.slice(0, 120);
+  // By character, so as not to cut an emoji in half.
+  return [...nom].slice(0, 120).join("");
 }
 
 /**

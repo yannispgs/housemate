@@ -223,6 +223,45 @@ export function enTetesDEnvoi(type: string): Record<string, string> {
   return { "content-type": type, "if-none-match": "*" };
 }
 
+/** The extensions of the accepted types, as a member may have typed them. */
+const EXTENSION_FINALE = /\.(?:jpe?g|png|webp|pdf)$/i;
+
+/**
+ * The name the file is saved under: the one shown in the app, with the
+ * extension of its key. The member may have typed none, or a photo named
+ * `.png` may have been converted to JPEG before being sent.
+ */
+function nomDeFichier(cle: string, nom: string): string {
+  const extension = cle.slice(cle.lastIndexOf("."));
+  const donnee = EXTENSION_FINALE.exec(nom)?.[0].toLowerCase();
+
+  return donnee?.replace("jpeg", "jpg") === extension
+    ? nom
+    : `${nom.replace(EXTENSION_FINALE, "")}${extension}`;
+}
+
+/** What `encodeURIComponent` leaves as is, but `filename*` does not allow. */
+const RESERVES: Readonly<Record<string, string>> = {
+  "'": "%27",
+  "(": "%28",
+  ")": "%29",
+  "*": "%2A",
+};
+
+/**
+ * The header that opens the file in the browser under its name. An apostrophe
+ * separates the parts of `filename*`: left as is, it makes Chrome drop the
+ * whole name and save under the storage key.
+ */
+function disposition(nom: string): string {
+  const encode = encodeURIComponent(nom).replace(
+    /['()*]/g,
+    c => RESERVES[c] as string,
+  );
+
+  return `inline; filename*=UTF-8''${encode}`;
+}
+
 function exiger(reponse: Response, action: string): Response {
   if (!reponse.ok) {
     throw new Error(
@@ -332,10 +371,10 @@ export function creerStockage(config: R2Config): Stockage {
     async lienDeLecture(cle, nom) {
       const lien = new URL(url(cle));
       lien.searchParams.set("X-Amz-Expires", String(LIEN_SECONDES));
-      // Ouvert dans le navigateur, sous un nom lisible.
+      // Opened in the browser, under a readable name.
       lien.searchParams.set(
         "response-content-disposition",
-        `inline; filename*=UTF-8''${encodeURIComponent(nom)}`,
+        disposition(nomDeFichier(cle, nom)),
       );
       const signe = await client.sign(lien.toString(), {
         method: "GET",
