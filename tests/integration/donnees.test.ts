@@ -313,6 +313,28 @@ describe("complétions", () => {
     expect(lignes.map(l => l.annulee).sort()).toEqual([false, true]);
   });
 
+  it("⚠️ rejouer une annulation n'écrit rien de plus", async () => {
+    const id = await echeanceDe(moi, { titre: "Rejouée" });
+    const completion = await commeMembre(sql(), moi.compte, tx =>
+      completer(tx, id, fromISO("2026-10-20"), fromISO("2026-10-09")),
+    );
+    const lignes = () => owner<{ id: string; annulee: boolean }[]>`
+      select id::text, annulee from app.completions
+      where echeance_id = ${id} order by annulee`;
+
+    await commeMembre(sql(), moi.compte, tx =>
+      annulerCompletions(tx, [completion]),
+    );
+    const annulation = (await lignes())[1]?.id as string;
+
+    // Neither the cancelled completion, nor the cancellation itself.
+    await commeMembre(sql(), conjoint.compte, tx =>
+      annulerCompletions(tx, [completion, annulation]),
+    );
+
+    expect((await lignes()).map(l => l.annulee)).toEqual([false, true]);
+  });
+
   it("⚠️ refuse de cocher l'échéance d'un autre foyer", async () => {
     const id = await echeanceDe(moi, { titre: "Chez nous" });
 
@@ -1376,7 +1398,7 @@ describe("plan d'entretien (§ 5.3)", () => {
           values
             ('Surprise', ${tx.json({ kind: "once", on: "2026-10-20" })},
               'souple', ${ficheId}, true, null),
-            -- Créée avant le 27/10/2026 : dérivée, mais sans source.
+            -- Created before 27/10/2026: derived, but without a source.
             ('Fin de garantie — La voiture', ${tx.json({
               kind: "derived",
               sourceDate: "2025-03-12",

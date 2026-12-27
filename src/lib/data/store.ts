@@ -170,7 +170,7 @@ export async function listerEcheances(tx: Tx): Promise<EcheanceRow[]> {
       e.id::text, e.titre,
       coalesce(e.recurrence->>'source' = ${LIBELLE_PREMIERE_IMMATRICULATION},
         false) as controle,
-      -- Liée à une fiche, l'échéance en tient sa catégorie (§ 5.4).
+      -- Linked to a fiche, the échéance takes its category (§ 5.4).
       case when e.fiche_id is null then e.categorie else f.categorie end
         as categorie,
       e.recurrence, e.tolerance_jours,
@@ -188,8 +188,8 @@ export async function listerEcheances(tx: Tx): Promise<EcheanceRow[]> {
           case when e.destinataire_groupe is null then 'Un membre'
             else 'Un groupe' end)
       end as destinataire,
-      -- Ce qui me concerne (§ 6) : à moi, à l'un de mes groupes, ou à tout
-      -- le foyer.
+      -- What concerns me (§ 6): mine, one of my groups', or the whole
+      -- household's.
       coalesce(
         (e.destinataire_membre is null and e.destinataire_groupe is null)
           or e.destinataire_membre = app.membre_courant()
@@ -214,18 +214,18 @@ export async function listerEcheances(tx: Tx): Promise<EcheanceRow[]> {
           'push', r.push) order by r.nombre, r.unite)
         from app.rappels r where r.echeance_id = e.id
       ), '[]') as rappels,
-      -- La RLS ne me laisse lire que mes exceptions.
+      -- The RLS only lets me read my own exceptions.
       (select x.notifier from app.exceptions_push x
         where x.echeance_id = e.id) as notifier
     from app.echeances e
     left join app.fiches f on f.id = e.fiche_id
-    -- Les échéances d'une fiche archivée s'arrêtent avec elle (§ 4.5), et
-    -- reprennent si on la restaure — même pour qui ne voit pas la fiche.
+    -- The échéances of an archived fiche stop with it (§ 4.5), and resume
+    -- if it is restored — even for whoever does not see the fiche.
     where e.archivee_le is null
       and (e.fiche_id is null or not app.fiche_archivee(e.fiche_id))
-      -- Les rappels d'anniversaire s'arrêtent quand la fiche n'est plus une
-      -- personne (décision du 09/12/2026), et reprennent si elle le redevient.
-      -- Une fiche que je ne vois pas n'en décide pas : le rappel reste.
+      -- Birthday reminders stop when the fiche is no longer a person
+      -- (decision of 09/12/2026), and resume if it becomes one again.
+      -- A fiche I do not see does not decide: the reminder stays.
       and (f.id is null or f.nature = 'personne' or not exists (
         select from app.anniversaires a where a.echeance_id = e.id))`) as unknown as EcheanceSql[];
 
@@ -284,6 +284,8 @@ export async function completer(
 /**
  * Cancel a completion. The log is never erased (§ 3.3): the cancellation
  * is a new row, which corrects the previous one by declaring it cancelled.
+ * Replayed, it writes nothing more: a row already corrected, or itself a
+ * cancellation, is left alone.
  */
 export async function annulerCompletions(
   tx: Tx,
@@ -292,8 +294,12 @@ export async function annulerCompletions(
   await tx`
     insert into app.completions
       (echeance_id, occurrence, faite_le, corrige, annulee)
-    select echeance_id, occurrence, faite_le, id, true
-    from app.completions where id = any(${completionIds as string[]}::uuid[])`;
+    select c.echeance_id, c.occurrence, c.faite_le, c.id, true
+    from app.completions c
+    where c.id = any(${completionIds as string[]}::uuid[])
+      and not c.annulee
+      and not exists (
+        select from app.completions v where v.corrige = c.id)`;
 }
 
 /* ------------------------------------------------------------------------ */
