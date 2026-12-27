@@ -223,6 +223,33 @@ export function enTetesDEnvoi(type: string): Record<string, string> {
   return { "content-type": type, "if-none-match": "*" };
 }
 
+/**
+ * The name the file is saved under: the one shown in the app, with the
+ * extension of its key when the member typed a name without it.
+ */
+function nomDeFichier(cle: string, nom: string): string {
+  const extension = cle.slice(cle.lastIndexOf("."));
+  const connues = extension === ".jpg" ? [".jpg", ".jpeg"] : [extension];
+  const complet = connues.some(fin => nom.toLowerCase().endsWith(fin));
+
+  return complet ? nom : `${nom}${extension}`;
+}
+
+/**
+ * The header that opens the file in the browser under its name. An apostrophe
+ * separates the parts of `filename*`: left as is by `encodeURIComponent`, it
+ * makes Chrome drop the whole name and save under the storage key. A name cut
+ * in the middle of an emoji would make `encodeURIComponent` throw.
+ */
+function disposition(nom: string): string {
+  const encode = encodeURIComponent(nom.toWellFormed()).replace(
+    /['()*]/g,
+    c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+
+  return `inline; filename*=UTF-8''${encode}`;
+}
+
 function exiger(reponse: Response, action: string): Response {
   if (!reponse.ok) {
     throw new Error(
@@ -332,10 +359,10 @@ export function creerStockage(config: R2Config): Stockage {
     async lienDeLecture(cle, nom) {
       const lien = new URL(url(cle));
       lien.searchParams.set("X-Amz-Expires", String(LIEN_SECONDES));
-      // Ouvert dans le navigateur, sous un nom lisible.
+      // Opened in the browser, under a readable name.
       lien.searchParams.set(
         "response-content-disposition",
-        `inline; filename*=UTF-8''${encodeURIComponent(nom)}`,
+        disposition(nomDeFichier(cle, nom)),
       );
       const signe = await client.sign(lien.toString(), {
         method: "GET",
