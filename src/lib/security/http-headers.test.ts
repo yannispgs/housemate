@@ -37,4 +37,10 @@ describe("contentSecurityPolicy", () => {
     );
     expect(contentSecurityPolicy(BASE)).toContain("connect-src 'self';");
   });
+
+  it("leaves out a malformed storage address instead of failing the page", () => {
+    expect(
+      contentSecurityPolicy({ ...BASE, filesEndpoint: "compte.r2" }),
+    ).toContain("connect-src 'self';");
+  });
 });

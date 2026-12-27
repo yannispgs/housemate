@@ -78,7 +78,11 @@ export function contentSecurityPolicy({
   filesEndpoint,
   dev,
 }: PolicyOptions): string {
-  const files = filesEndpoint ? ` ${new URL(filesEndpoint).origin}` : "";
+  // A malformed address costs the attachments, never every page.
+  const files =
+    filesEndpoint && URL.canParse(filesEndpoint)
+      ? ` ${new URL(filesEndpoint).origin}`
+      : "";
 
   return [
     `default-src 'self'`,

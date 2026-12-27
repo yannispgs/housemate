@@ -14,5 +14,7 @@ export default defineConfig({
     name: "unit",
     environment: "node",
     include: ["src/**/*.test.ts", "workers/*/src/**/*.test.ts"],
+    // It imports `next/headers`, which only a bundler resolves, not Node.
+    server: { deps: { inline: ["@neondatabase/auth"] } },
   },
 });
