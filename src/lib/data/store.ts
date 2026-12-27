@@ -1179,19 +1179,26 @@ export interface NouvelleIntervention {
 /**
  * Record an intervention in one go: every replacement and every
  * completion ticked, at its date and its counter, the free lines, and the
- * mileage as a counter reading (§ 5.3). Returns its id.
+ * mileage as a counter reading (§ 5.3). Returns its id, or `null` if the
+ * fiche is archived: its log is closed, nothing is written.
  */
 export async function noterIntervention(
   tx: Tx,
   intervention: NouvelleIntervention,
-): Promise<string> {
+): Promise<string | null> {
   const le = toISO(intervention.le);
   const [row] = await tx`
     insert into app.interventions (fiche_id, fait_le, compteur, cout)
-    values (${intervention.ficheId}, ${le}, ${intervention.compteur},
-      ${intervention.cout})
+    select ${intervention.ficheId}, ${le}, ${intervention.compteur}::integer,
+      ${intervention.cout}::numeric
+    where not app.fiche_archivee(${intervention.ficheId})
     returning id::text`;
-  const id = row?.id as string;
+
+  if (row === undefined) {
+    return null;
+  }
+
+  const id = row.id as string;
 
   await tx`
     insert into app.remplacements

@@ -1794,6 +1794,34 @@ describe("plan d'entretien (§ 5.3)", () => {
         .entrees,
     ).toEqual([]);
   });
+
+  it("⚠️ refuse une intervention sur une fiche archivée, sans rien écrire", async () => {
+    const ficheId = await voiture(moi);
+    const huile = await commeMembre(sql(), moi.compte, tx =>
+      ajouterConsommable(tx, ficheId, "Vidange", COURROIE),
+    );
+    await commeMembre(sql(), moi.compte, tx => archiverFiche(tx, ficheId));
+
+    expect(
+      await commeMembre(sql(), moi.compte, tx =>
+        noterIntervention(tx, {
+          ficheId,
+          le: fromISO("2026-03-03"),
+          compteur: 45_000,
+          cout: null,
+          consommables: [huile as string],
+          echeances: [],
+          libres: ["Lavage"],
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      await commeMembre(sql(), moi.compte, tx => lireCarnet(tx, ficheId)),
+    ).toMatchObject({ entrees: [] });
+    expect(
+      await owner`select from app.releves where fiche_id = ${ficheId}`,
+    ).toHaveLength(0);
+  });
 });
 
 describe("remplissage d'une preview", () => {
