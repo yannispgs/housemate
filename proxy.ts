@@ -12,7 +12,9 @@ const POLICY_HEADER = "Content-Security-Policy";
  * `/connexion`. An invalid configuration fails the request: never a free pass
  * by default (`src/lib/auth/mode.ts`).
  */
-async function sessionGate(request: NextRequest): Promise<NextResponse> {
+function sessionGate(
+  request: NextRequest,
+): NextResponse | Promise<NextResponse> {
   if (authMode().kind === "desactivee") {
     return NextResponse.next({ request: { headers: request.headers } });
   }

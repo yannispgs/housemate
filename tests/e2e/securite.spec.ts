@@ -29,7 +29,7 @@ test("sends the security headers, and a policy the pages comply with", {
   const nonce = /'nonce-([^']+)'/.exec(
     headers["content-security-policy"] ?? "",
   )?.[1];
-  const scripts = ((await response?.text()) ?? "").match(/<script\b[^>]*>/g);
+  const scripts = ((await response?.text()) ?? "").match(/<script\b[^>]*>/gi);
 
   expect(nonce).toBeTruthy();
   expect(scripts?.length).toBeGreaterThan(0);
