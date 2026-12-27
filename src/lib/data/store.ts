@@ -1344,14 +1344,23 @@ export async function noterRemplacement(
 /**
  * « Done » on a consumable (§ 5.3): the replacement, and — if
  * given — the day's mileage, which is also a reading of the
- * counter series of its fiche. Both together, or nothing.
+ * counter series of its fiche. Both together, or nothing: `false` if the
+ * fiche is archived, its log is closed.
  */
 export async function remplacerConsommable(
   tx: Tx,
   consommableId: string,
   le: PlainDate,
   compteur: number | null,
-): Promise<void> {
+): Promise<boolean> {
+  const [archivee] = await tx`
+    select from app.consommables
+    where id = ${consommableId} and app.fiche_archivee(fiche_id)`;
+
+  if (archivee !== undefined) {
+    return false;
+  }
+
   await noterRemplacement(tx, consommableId, le, compteur);
 
   if (compteur !== null) {
@@ -1360,6 +1369,8 @@ export async function remplacerConsommable(
       select fiche_id, ${toISO(le)}, ${compteur}
       from app.consommables where id = ${consommableId}`;
   }
+
+  return true;
 }
 
 /**

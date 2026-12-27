@@ -39,7 +39,7 @@ export async function remplacer(
     return "La date ne peut pas être dans le futur.";
   }
 
-  await enMonNom(tx =>
+  const enregistre = await enMonNom(tx =>
     remplacerConsommable(
       tx,
       saisie.valeur.consommableId,
@@ -47,6 +47,11 @@ export async function remplacer(
       saisie.valeur.compteur,
     ),
   );
+
+  if (!enregistre) {
+    return "Cette fiche est archivée.";
+  }
+
   revalidatePath("/");
   revalidatePath("/a-venir");
 

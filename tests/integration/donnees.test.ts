@@ -1904,6 +1904,26 @@ describe("plan d'entretien (§ 5.3)", () => {
       await owner`select from app.releves where fiche_id = ${ficheId}`,
     ).toHaveLength(0);
   });
+
+  it("⚠️ refuse « Fait » sur une fiche archivée, sans rien écrire", async () => {
+    const ficheId = await voiture(moi);
+    const id = await commeMembre(sql(), moi.compte, tx =>
+      ajouterConsommable(tx, ficheId, "Vidange", COURROIE),
+    );
+    await commeMembre(sql(), moi.compte, tx => archiverFiche(tx, ficheId));
+
+    expect(
+      await commeMembre(sql(), moi.compte, tx =>
+        remplacerConsommable(tx, id as string, fromISO("2026-03-03"), 45_000),
+      ),
+    ).toBe(false);
+    expect(
+      await owner`select from app.remplacements where consommable_id = ${id}`,
+    ).toHaveLength(0);
+    expect(
+      await owner`select from app.releves where fiche_id = ${ficheId}`,
+    ).toHaveLength(0);
+  });
 });
 
 describe("remplissage d'une preview", () => {
