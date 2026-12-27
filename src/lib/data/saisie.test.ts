@@ -19,6 +19,7 @@ import {
   garantieSaisie,
   interventionSaisie,
   interventionValide,
+  LIGNES_MAX,
   lire,
   marqueConnue,
   marquesConnues,
@@ -1210,6 +1211,47 @@ describe("intervention du carnet (§ 5.3)", () => {
     expect(
       lire(interventionSaisie, { ...base, cout: "beaucoup" }),
     ).toMatchObject({ ok: false, erreurs: { cout: expect.any(String) } });
+  });
+
+  it.each([
+    ["consommables", () => crypto.randomUUID()],
+    [
+      "echeances",
+      () => ({ id: crypto.randomUUID(), occurrence: "2026-03-03" }),
+    ],
+    ["libres", () => "Lavage"],
+  ])("⚠️ borne le nombre de lignes : %s", (champ, ligne) => {
+    const lignes = (n: number) =>
+      lire(interventionSaisie, {
+        ...base,
+        [champ]: Array.from({ length: n }, () => ligne()),
+      });
+
+    expect(lignes(LIGNES_MAX)).toMatchObject({ ok: true });
+    expect(lignes(LIGNES_MAX + 1)).toMatchObject({
+      ok: false,
+      erreurs: { [champ]: "100 lignes au plus." },
+    });
+  });
+
+  it("⚠️ refuse deux fois le même consommable ou la même échéance", () => {
+    const echeance = { id: FICHE, occurrence: "2026-03-03" };
+
+    expect(
+      lire(interventionSaisie, { ...base, consommables: [VIDANGE, VIDANGE] }),
+    ).toMatchObject({
+      ok: false,
+      erreurs: { consommables: "La même ligne est cochée deux fois." },
+    });
+    expect(
+      lire(interventionSaisie, {
+        ...base,
+        echeances: [echeance, { ...echeance, occurrence: "2026-04-03" }],
+      }),
+    ).toMatchObject({
+      ok: false,
+      erreurs: { echeances: "La même ligne est cochée deux fois." },
+    });
   });
 
   it("⚠️ refuse une date dans le futur", () => {
