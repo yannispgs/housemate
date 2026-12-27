@@ -11,6 +11,7 @@ import {
 } from "@/lib/data/saisie";
 import { enMonNom } from "@/lib/data/server";
 import {
+  ficheEstArchivee,
   lireCarnet,
   listerEcheances,
   noterIntervention,
@@ -19,6 +20,8 @@ import {
 import { aujourdhuiAParis } from "@/lib/data/today";
 import { echeancesACocher } from "@/lib/data/views";
 import { fromISO } from "@/lib/domain/plain-date";
+
+const FICHE_ARCHIVEE = "Cette fiche est archivée.";
 
 /**
  * « Done » on a consumable, once the date and the counter are confirmed
@@ -49,7 +52,7 @@ export async function remplacer(
   );
 
   if (!enregistre) {
-    return "Cette fiche est archivée.";
+    return FICHE_ARCHIVEE;
   }
 
   revalidatePath("/");
@@ -77,6 +80,12 @@ export async function intervenir(
   const { valeur } = saisie;
 
   const erreur = await enMonNom(async tx => {
+    // Before the échéances: those of an archived fiche are no longer listed,
+    // and a ticked one would pass for already done.
+    if (await ficheEstArchivee(tx, valeur.ficheId)) {
+      return FICHE_ARCHIVEE;
+    }
+
     const carnet = await lireCarnet(tx, valeur.ficheId);
     const invalide = interventionValide(valeur, today, carnet.controles);
 
@@ -105,7 +114,7 @@ export async function intervenir(
       libres: valeur.libres,
     });
 
-    return id === null ? "Cette fiche est archivée." : null;
+    return id === null ? FICHE_ARCHIVEE : null;
   });
 
   if (erreur === null) {

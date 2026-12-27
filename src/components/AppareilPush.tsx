@@ -105,7 +105,16 @@ export function AppareilPush({
       userVisibleOnly: true,
       applicationServerKey: octets(clePublique),
     });
-    await abonner(abonnement.toJSON());
+
+    try {
+      await abonner(abonnement.toJSON());
+    } catch (cause) {
+      // Not saved: without this, the next visit would show it as active.
+      await abonnement.unsubscribe();
+
+      throw cause;
+    }
+
     setEtat("actif");
   };
 

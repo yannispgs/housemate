@@ -86,6 +86,8 @@ const REFRESH_INTERVAL_MS = 60 * 1000;
 const KEY_MAX_AGE_MS = 10 * 60 * 1000;
 /** Beyond, it is refused, if Neon Auth has not answered in the meantime. */
 const KEY_GRACE_MS = 60 * 60 * 1000;
+/** Beyond, a reading is given up: a silent Neon Auth holds no webhook. */
+const READ_TIMEOUT_MS = 2 * 1000;
 
 /**
  * The keys published by Neon Auth (`<base>/.well-known/jwks.json`), kept in
@@ -96,8 +98,9 @@ const KEY_GRACE_MS = 60 * 60 * 1000;
  */
 export function jwksLookup(
   baseUrl: string,
-  fetchJwks: (url: string) => Promise<Response> = fetch,
+  fetchJwks: (url: string, init: RequestInit) => Promise<Response> = fetch,
   clock: () => number = Date.now,
+  readTimeoutMs = READ_TIMEOUT_MS,
 ): KeyLookup {
   let keys: readonly JsonWebKey[] = [];
   let readAt = Number.NEGATIVE_INFINITY;
@@ -111,7 +114,9 @@ export function jwksLookup(
       : undefined;
 
   const read = async () => {
-    const response = await fetchJwks(url);
+    const response = await fetchJwks(url, {
+      signal: AbortSignal.timeout(readTimeoutMs),
+    });
 
     if (response.ok) {
       const body = (await response.json()) as { keys?: JsonWebKey[] };
@@ -129,7 +134,7 @@ export function jwksLookup(
 
     if (clock() - triedAt >= REFRESH_INTERVAL_MS) {
       triedAt = clock();
-      // A network failure is worth no answer: the grace period applies.
+      // A network failure, or too long a silence, is worth no answer: the grace period applies.
       reading = read().catch(() => undefined);
     }
 

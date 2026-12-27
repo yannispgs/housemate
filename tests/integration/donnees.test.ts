@@ -25,6 +25,7 @@ import {
   creerFiche,
   creerGarantie,
   deriver,
+  ficheEstArchivee,
   libererEnvoi,
   lireAnniversaire,
   lireCarnet,
@@ -1882,8 +1883,16 @@ describe("plan d'entretien (§ 5.3)", () => {
     const huile = await commeMembre(sql(), moi.compte, tx =>
       ajouterConsommable(tx, ficheId, "Vidange", COURROIE),
     );
+
+    expect(
+      await commeMembre(sql(), moi.compte, tx => ficheEstArchivee(tx, ficheId)),
+    ).toBe(false);
+
     await commeMembre(sql(), moi.compte, tx => archiverFiche(tx, ficheId));
 
+    expect(
+      await commeMembre(sql(), moi.compte, tx => ficheEstArchivee(tx, ficheId)),
+    ).toBe(true);
     expect(
       await commeMembre(sql(), moi.compte, tx =>
         noterIntervention(tx, {

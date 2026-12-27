@@ -1190,6 +1190,19 @@ export interface NouvelleIntervention {
   readonly libres: readonly string[];
 }
 
+/** Whether the fiche is archived: its log is closed. */
+export async function ficheEstArchivee(
+  tx: Tx,
+  ficheId: string,
+): Promise<boolean> {
+  const [{ archivee }] = (await tx`
+    select app.fiche_archivee(${ficheId}) as archivee`) as unknown as [
+    { archivee: boolean },
+  ];
+
+  return archivee;
+}
+
 /**
  * Record an intervention in one go: every replacement and every
  * completion ticked, at its date and its counter, the free lines, and the

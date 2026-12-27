@@ -176,6 +176,7 @@ describe("jwksLookup", () => {
     expect(fetchJwks).toHaveBeenCalledTimes(1);
     expect(fetchJwks).toHaveBeenCalledWith(
       "https://ep-exemple.neonauth.example/base/auth/.well-known/jwks.json",
+      { signal: expect.any(AbortSignal) },
     );
   });
 
@@ -233,6 +234,28 @@ describe("jwksLookup", () => {
     // Back up: found again, one minute after the last attempt.
     now += 60 * 1000;
     reponse = () => jwks([JWK]);
+    expect(await find(KID)).toEqual(JWK);
+  });
+
+  it("⚠️ n'attend pas un JWKS muet : la clé connue sert", async () => {
+    let now = NOW;
+    let reponse = (_signal: AbortSignal) => jwks([JWK]);
+    const find = jwksLookup(
+      BASE,
+      (_url, init) => reponse(init.signal as AbortSignal),
+      () => now,
+      10,
+    );
+
+    expect(await find(KID)).toEqual(JWK);
+
+    now += 11 * 60 * 1000;
+    // Accepts the connection, then never answers.
+    reponse = signal =>
+      new Promise((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason));
+      });
+
     expect(await find(KID)).toEqual(JWK);
   });
 
