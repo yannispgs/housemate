@@ -1,3 +1,5 @@
+import { createServer, type IncomingHttpHeaders } from "node:http";
+import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   cleDe,
@@ -145,10 +147,36 @@ describe("creerStockage", () => {
   type Appel = (req: Request) => Response;
 
   function stub(repondre: Appel = () => new Response(null, { status: 200 })) {
-    const fetchMock = vi.fn((req: Request) => Promise.resolve(repondre(req)));
+    const fetchMock = vi.fn((adresse: string, init?: RequestInit) =>
+      Promise.resolve(repondre(new Request(adresse, init))),
+    );
     vi.stubGlobal("fetch", fetchMock);
 
-    return () => fetchMock.mock.calls.map(([req]) => req);
+    return () =>
+      fetchMock.mock.calls.map(([adresse, init]) => new Request(adresse, init));
+  }
+
+  /** Runs `action` to its end, skipping the waits between two tries. */
+  async function sansAttendre<T>(action: () => Promise<T>): Promise<T> {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+
+    try {
+      let finie = false;
+      const resultat = action().finally(() => {
+        finie = true;
+      });
+      // The caller reads the failure; here, it must only not go unhandled.
+      resultat.catch(() => undefined);
+
+      while (!finie) {
+        await vi.advanceTimersByTimeAsync(1100);
+        await new Promise(resolve => setImmediate(resolve));
+      }
+
+      return await resultat;
+    } finally {
+      vi.useRealTimers();
+    }
   }
 
   const BASE = "https://compte.eu.r2.cloudflarestorage.com/housemate-previews";
@@ -204,7 +232,7 @@ describe("creerStockage", () => {
     });
   });
 
-  // 403 rather than 5xx: aws4fetch retries server errors on its own.
+  // 403 rather than 5xx: server errors are tried again.
   it("signale un refus du stockage", async () => {
     stub(() => new Response(null, { status: 403 }));
 
@@ -232,7 +260,7 @@ describe("creerStockage", () => {
       () => new Response(new Uint8Array([1, 2, 3, 4]), { status: 200 }),
     );
 
-    expect(await creerStockage(CONFIG).lire("a/b.jpg")).toEqual(
+    expect(await creerStockage(CONFIG).lire("a/b.jpg", 4)).toEqual(
       new Uint8Array([1, 2, 3, 4]),
     );
     expect(appels()[0]?.method).toBe("GET");
@@ -262,12 +290,154 @@ describe("creerStockage", () => {
 
     stub(() => new Response(null, { status: 403 }));
 
-    await expect(stockage.lire("a/b.jpg")).rejects.toThrow(
+    await expect(stockage.lire("a/b.jpg", 4)).rejects.toThrow(
       /Lecture .* HTTP 403/,
     );
     await expect(
       stockage.ecrire("a/b.jpg", new Uint8Array(), "image/jpeg"),
     ).rejects.toThrow(/Écriture .* HTTP 403/);
+  });
+
+  // Next's patched `fetch` turns the body of a `Request` into a stream: no
+  // `Content-Length`, and R2 answers 411. An address and bytes go through.
+  it("⚠️ donne à fetch une adresse et des octets, jamais une Request", async () => {
+    stub();
+    const octets = new Uint8Array([1, 2, 3]);
+    await creerStockage(CONFIG).ecrire("a/b.jpg", octets, "image/jpeg");
+
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      `${BASE}/a/b.jpg`,
+      expect.objectContaining({ method: "PUT", body: octets }),
+    );
+  });
+
+  it("⚠️ envoie la longueur du corps, et pas de découpage, sur le réseau", async () => {
+    const recues: IncomingHttpHeaders[] = [];
+    const serveur = createServer((req, res) => {
+      recues.push(req.headers);
+      req.resume().on("end", () => res.end());
+    });
+    await new Promise<void>(resolve =>
+      serveur.listen(0, "127.0.0.1", () => resolve()),
+    );
+    const { port } = serveur.address() as AddressInfo;
+
+    try {
+      // A view into a larger buffer, as `nettoyerMetadonnees` returns.
+      await creerStockage({
+        ...CONFIG,
+        endpoint: `http://127.0.0.1:${port}`,
+      }).ecrire("a/b.jpg", new Uint8Array(100).subarray(0, 42), "image/jpeg");
+    } finally {
+      serveur.closeAllConnections();
+      serveur.close();
+    }
+
+    expect(recues).toHaveLength(1);
+    expect(recues[0]?.["content-length"]).toBe("42");
+    expect(recues[0]?.["transfer-encoding"]).toBeUndefined();
+  });
+
+  type Operation = (s: ReturnType<typeof creerStockage>) => Promise<unknown>;
+  const OPERATIONS: [string, Operation][] = [
+    ["decrire", s => s.decrire("a/b.pdf")],
+    ["debut", s => s.debut("a/b.pdf", 12)],
+    ["lire", s => s.lire("a/b.pdf", 12)],
+    ["ecrire", s => s.ecrire("a/b.pdf", new Uint8Array(1), "image/png")],
+    ["copier", s => s.copier("a/b.pdf", "c/d.pdf")],
+    ["supprimer", s => s.supprimer("a/b.pdf")],
+  ];
+
+  it.each(
+    OPERATIONS,
+  )("⚠️ %s : trois essais au plus, dans un délai de 20 s pour l'ensemble", async (_nom, operation) => {
+    const delai = vi.spyOn(AbortSignal, "timeout");
+    const appels = stub(() => new Response("occupé", { status: 503 }));
+
+    await expect(
+      sansAttendre(() => operation(creerStockage(CONFIG))),
+    ).rejects.toThrow(/HTTP 503/);
+    expect(appels()).toHaveLength(3);
+    expect(delai).toHaveBeenCalledExactlyOnceWith(20_000);
+
+    const signal = delai.mock.results[0]?.value;
+
+    for (const [, init] of vi.mocked(fetch).mock.calls) {
+      expect(init?.signal).toBe(signal);
+    }
+
+    delai.mockRestore();
+  });
+
+  it("réussit au deuxième essai, sans réessayer un refus", async () => {
+    const statuts = [429, 200];
+    const appels = stub(
+      () => new Response(null, { status: statuts.shift() ?? 500 }),
+    );
+    await sansAttendre(() => creerStockage(CONFIG).supprimer("a/b.pdf"));
+
+    expect(appels()).toHaveLength(2);
+
+    const refus = stub(() => new Response(null, { status: 403 }));
+
+    await expect(creerStockage(CONFIG).supprimer("a/b.pdf")).rejects.toThrow(
+      /403/,
+    );
+    expect(refus()).toHaveLength(1);
+  });
+
+  it("⚠️ n'ouvre pas un contenu compressé : le corps est abandonné sans être lu", async () => {
+    // Even a body that cannot be cancelled only gives a refusal.
+    const abandons = vi.fn(() => Promise.reject(new Error("coupé")));
+    stub(
+      () =>
+        new Response(new ReadableStream({ cancel: abandons }), {
+          headers: { "content-encoding": "gzip" },
+        }),
+    );
+    const stockage = creerStockage(CONFIG);
+
+    expect(await stockage.lire("a/b.jpg", 4)).toBeNull();
+    expect(await stockage.debut("a/b.jpg", 4)).toBeNull();
+    expect(abandons).toHaveBeenCalledTimes(2);
+  });
+
+  it("⚠️ ne lit pas au-delà de la taille attendue", async () => {
+    const abandons = vi.fn();
+    let morceaux = 0;
+    stub(
+      () =>
+        // Never ends: only a bounded read comes back.
+        new Response(
+          new ReadableStream({
+            pull(controle) {
+              morceaux++;
+              controle.enqueue(new Uint8Array(1000).fill(7));
+            },
+            cancel: abandons,
+          }),
+        ),
+    );
+    const stockage = creerStockage(CONFIG);
+
+    expect(await stockage.lire("a/b.jpg", 2500)).toBeNull();
+    expect(await stockage.debut("a/b.jpg", 12)).toEqual(
+      new Uint8Array(12).fill(7),
+    );
+    expect(abandons).toHaveBeenCalledTimes(2);
+    expect(morceaux).toBeLessThan(10);
+  });
+
+  it("refuse un objet plus court que prévu, ou vide", async () => {
+    const stockage = creerStockage(CONFIG);
+    stub(() => new Response(new Uint8Array(3)));
+
+    expect(await stockage.lire("a/b.jpg", 4)).toBeNull();
+
+    stub(() => new Response(null));
+
+    expect(await stockage.lire("a/b.jpg", 4)).toBeNull();
+    expect(await stockage.debut("a/b.jpg", 4)).toEqual(new Uint8Array());
   });
 
   it("copie côté stockage, et supprime", async () => {
@@ -335,7 +505,7 @@ describe("creerStockage", () => {
       .mockReturnValue(AbortSignal.abort());
     vi.stubGlobal(
       "fetch",
-      vi.fn((_req: Request, init?: RequestInit) =>
+      vi.fn((_adresse: string, init?: RequestInit) =>
         init?.signal?.aborted
           ? Promise.reject(init.signal.reason)
           : Promise.resolve(new Response(null, { status: 200 })),
@@ -353,23 +523,18 @@ describe("creerStockage", () => {
   });
 
   it("recopie une fois quand deux appuis se suivent de trop près", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout"] });
     const reponses = [429, 200];
     const appels = stub(
       () => new Response(null, { status: reponses.shift() ?? 500 }),
     );
-    const ouverture = creerStockage(CONFIG).lienDeLecture(
-      "fiches/f/abc.pdf",
-      "Facture",
+    const lien = await sansAttendre(() =>
+      creerStockage(CONFIG).lienDeLecture("fiches/f/abc.pdf", "Facture"),
     );
-    await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
-    await vi.runAllTimersAsync();
 
-    expect(new URL(await ouverture).pathname).toBe(
+    expect(new URL(lien).pathname).toBe(
       "/housemate-previews/attente/ouvertures/abc/Facture.pdf",
     );
     expect(appels()).toHaveLength(2);
-    vi.useRealTimers();
   });
 
   it.each([

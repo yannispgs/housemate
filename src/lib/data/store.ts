@@ -452,6 +452,18 @@ export async function ajouterPieceJointe(
   return row?.id as string;
 }
 
+/**
+ * Is a file already recorded at this storage key? The caller has checked that
+ * the fiche named in the key is visible, and an attachment is visible with its
+ * fiche: under RLS, none is missed.
+ */
+export async function pieceEnregistree(tx: Tx, cle: string): Promise<boolean> {
+  const rows = await tx`
+    select 1 from app.pieces_jointes where cle = ${cle}`;
+
+  return rows.length > 0;
+}
+
 /** Is it a visible intervention of this very fiche? */
 export async function interventionDeFiche(
   tx: Tx,

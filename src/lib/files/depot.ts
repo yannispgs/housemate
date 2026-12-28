@@ -18,7 +18,9 @@
  * Pure logic: the database, the storage and the random identifier are
  * injected. A failure leaves at worst an orphan object in the storage (erased
  * after a day in the waiting area, or overwritten by a retry), never a row
- * that points to nothing: the row is written last.
+ * that points to nothing: the row is written last. A file already recorded is
+ * never written again: its upload link lives a few minutes more, and could
+ * bring other content to confirm under the same key.
  */
 import { z } from "zod";
 import { estPhoto, nettoyerMetadonnees } from "@/lib/files/metadonnees";
@@ -29,6 +31,7 @@ import {
   type Stockage,
   signatureConforme,
   TAILLE_MAX,
+  type TypeAccepte,
   verifierFichier,
 } from "@/lib/files/r2";
 
@@ -44,6 +47,12 @@ export interface DepotDeps {
    * none. The same key again: the same reservation.
    */
   reserver(cle: string, taille: number): Promise<boolean>;
+  /**
+   * Is a file already recorded at this final key? Asked once `reserver` holds
+   * the lock of the household, so a confirmation of the same upload running at
+   * the same time is over, and seen.
+   */
+  dejaEnregistree(cle: string): Promise<boolean>;
   /** The upload is saved: it now counts as an attachment. */
   liberer(cle: string): Promise<void>;
   enregistrer(piece: {
@@ -98,6 +107,12 @@ const PLEIN: Refus = {
   ok: false,
   statut: 413,
   erreur: "L'espace des pièces jointes du foyer est plein (2 Go).",
+};
+
+const DEJA_ENREGISTRE: Refus = {
+  ok: false,
+  statut: 409,
+  erreur: "Ce fichier est déjà enregistré.",
 };
 
 /** Refuses an upload: erases it, and keeps its reservation. */
@@ -192,6 +207,51 @@ export async function autoriserEnvoi(
   };
 }
 
+/** Is what the storage holds the announced file, judging by its first bytes? */
+async function envoiConforme(
+  source: string,
+  type: TypeAccepte,
+  recu: { readonly taille: number; readonly type: string },
+  stockage: Stockage,
+): Promise<boolean> {
+  if (recu.type !== type || recu.taille <= 0 || recu.taille > TAILLE_MAX) {
+    return false;
+  }
+
+  const debut = await stockage.debut(source, OCTETS_SIGNATURE);
+
+  return debut !== null && signatureConforme(type, debut);
+}
+
+/**
+ * Puts the checked upload in its final place: a PDF as is, a photo without its
+ * metadata. The size stored, or `null` if the photo cannot be read.
+ */
+async function ranger(
+  source: string,
+  { type, definitive }: { type: TypeAccepte; definitive: string },
+  taille: number,
+  stockage: Stockage,
+): Promise<number | null> {
+  if (!estPhoto(type)) {
+    await stockage.copier(source, definitive);
+
+    return taille;
+  }
+
+  // Exactly what was measured and reserved, or nothing.
+  const octets = await stockage.lire(source, taille);
+  const propre = octets && nettoyerMetadonnees(type, octets);
+
+  if (propre === null) {
+    return null;
+  }
+
+  await stockage.ecrire(definitive, propre, type);
+
+  return propre.length;
+}
+
 export async function confirmerEnvoi(
   demande: {
     readonly ficheId: unknown;
@@ -231,47 +291,28 @@ export async function confirmerEnvoi(
   }
 
   // The upload link already fixes the type and the size; what was received is
-  // still read again, then the content itself.
-  const conforme =
-    recu.type === attente.type &&
-    recu.taille > 0 &&
-    recu.taille <= TAILLE_MAX &&
-    signatureConforme(
-      attente.type,
-      await deps.stockage.debut(source, OCTETS_SIGNATURE),
-    );
-
-  // Refused, here or below, the upload keeps its reservation: its link could
-  // still serve once the object is erased.
-  if (!conforme) {
+  // still read again, then the content itself. Refused, here or below, the
+  // upload keeps its reservation: its link could still serve once the object
+  // is erased.
+  if (!(await envoiConforme(source, attente.type, recu, deps.stockage))) {
     return ecarter(source, INVALIDE, deps);
   }
 
   // Usually already reserved: only an expired reservation counts again. What
-  // is stored is never bigger than what was received, so this room is enough.
+  // is stored is never bigger than what was received (but for one padding
+  // byte, see `metadonnees.ts`), so this room is enough.
   if (!(await deps.reserver(source, recu.taille))) {
     return ecarter(source, PLEIN, deps);
   }
 
-  let taille = recu.taille;
+  if (await deps.dejaEnregistree(attente.definitive)) {
+    return ecarter(source, DEJA_ENREGISTRE, deps);
+  }
 
-  if (estPhoto(attente.type)) {
-    const octets = await deps.stockage.lire(source);
-    // Read again in full: it must be what was measured and reserved, so the
-    // cleaned file, never bigger, fits in the reservation.
-    const propre =
-      octets.length === recu.taille
-        ? nettoyerMetadonnees(attente.type, octets)
-        : null;
+  const taille = await ranger(source, attente, recu.taille, deps.stockage);
 
-    if (propre === null) {
-      return ecarter(source, INVALIDE, deps);
-    }
-
-    await deps.stockage.ecrire(attente.definitive, propre, attente.type);
-    taille = propre.length;
-  } else {
-    await deps.stockage.copier(source, attente.definitive);
+  if (taille === null) {
+    return ecarter(source, INVALIDE, deps);
   }
 
   const piece = await deps.enregistrer({

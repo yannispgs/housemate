@@ -24,7 +24,7 @@ function jpegAvecGps(): Uint8Array {
     marqueur,
     0,
     charge.length + 2,
-    ...Array.from(charge, c => c.charCodeAt(0)),
+    ...Array.from(charge, c => c.codePointAt(0) as number),
   ];
 
   return Uint8Array.from([
@@ -40,7 +40,7 @@ function jpegAvecGps(): Uint8Array {
     0x34,
     0xff,
     0xd9,
-    ...Array.from("apres la fin", c => c.charCodeAt(0)),
+    ...Array.from("apres la fin", c => c.codePointAt(0) as number),
   ]);
 }
 
@@ -48,8 +48,14 @@ function jpegAvecGps(): Uint8Array {
 const JPEG_PROPRE = Uint8Array.from([
   0xff,
   0xd8,
-  ...[0xff, 0xdb, 0, 8, ...Array.from("tables", c => c.charCodeAt(0))],
-  ...[0xff, 0xda, 0, 6, ...Array.from("scan", c => c.charCodeAt(0))],
+  ...[
+    0xff,
+    0xdb,
+    0,
+    8,
+    ...Array.from("tables", c => c.codePointAt(0) as number),
+  ],
+  ...[0xff, 0xda, 0, 6, ...Array.from("scan", c => c.codePointAt(0) as number)],
   ...[0x12, 0xff, 0x00, 0x34, 0xff, 0xd9],
 ]);
 
@@ -58,15 +64,17 @@ function deps(
     visible?: boolean;
     place?: boolean;
     visite?: boolean;
+    enregistree?: boolean;
     recu?: { taille: number; type: string } | null;
-    debut?: Uint8Array;
-    lu?: Uint8Array;
+    debut?: Uint8Array | null;
+    lu?: Uint8Array | null;
   } = {},
 ) {
   const d = {
     ficheVisible: vi.fn(() => Promise.resolve(options.visible ?? true)),
     interventionDeFiche: vi.fn(() => Promise.resolve(options.visite ?? true)),
     reserver: vi.fn(() => Promise.resolve(options.place ?? true)),
+    dejaEnregistree: vi.fn(() => Promise.resolve(options.enregistree ?? false)),
     liberer: vi.fn(() => Promise.resolve()),
     enregistrer: vi.fn(() => Promise.resolve("piece-1")),
     stockage: {
@@ -78,8 +86,12 @@ function deps(
             : options.recu,
         ),
       ),
-      debut: vi.fn(() => Promise.resolve(options.debut ?? PDF)),
-      lire: vi.fn(() => Promise.resolve(options.lu ?? PDF)),
+      debut: vi.fn(() =>
+        Promise.resolve(options.debut === undefined ? PDF : options.debut),
+      ),
+      lire: vi.fn(() =>
+        Promise.resolve(options.lu === undefined ? PDF : options.lu),
+      ),
       ecrire: vi.fn(() => Promise.resolve()),
       copier: vi.fn(() => Promise.resolve()),
       supprimer: vi.fn(() => Promise.resolve()),
@@ -246,6 +258,7 @@ describe("confirmerEnvoi", () => {
         recu: { taille: 2048, type: "text/html" },
       },
     ],
+    ["un contenu compressé par l'expéditeur", { debut: null }],
     ["un fichier vide", { recu: { taille: 0, type: "application/pdf" } }],
     [
       "un fichier trop gros",
@@ -313,7 +326,7 @@ describe("confirmerEnvoi d'une photo", () => {
       ok: true,
       id: "piece-1",
     });
-    expect(d.stockage.lire).toHaveBeenCalledWith(ATTENTE_PHOTO);
+    expect(d.stockage.lire).toHaveBeenCalledWith(ATTENTE_PHOTO, source.length);
     expect(d.stockage.ecrire).toHaveBeenCalledExactlyOnceWith(
       DEFINITIVE_PHOTO,
       JPEG_PROPRE,
@@ -361,12 +374,8 @@ describe("confirmerEnvoi d'une photo", () => {
     expect(d.liberer).not.toHaveBeenCalled();
   });
 
-  it("⚠️ refuse un objet qui n'a plus la taille mesurée", async () => {
-    const source = jpegAvecGps();
-    const d = deps({
-      ...recuPhoto(source),
-      recu: { taille: source.length - 1, type: "image/jpeg" },
-    });
+  it("⚠️ refuse un objet qui n'a plus la taille mesurée, ou compressé", async () => {
+    const d = deps({ ...recuPhoto(jpegAvecGps()), lu: null });
 
     expect(await confirmerEnvoi(confirmation(), d)).toMatchObject({
       ok: false,
@@ -405,6 +414,36 @@ describe("confirmerEnvoi d'une photo", () => {
       // The upload stays, so the person can try again.
       expect(d.stockage.supprimer).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe("⚠️ un fichier déjà enregistré ne se remplace pas", () => {
+  // The upload link lives 5 minutes: other content, then a second confirmation.
+  it.each([
+    ["un PDF", ATTENTE, DEFINITIVE, {}],
+    ["une photo", ATTENTE_PHOTO, DEFINITIVE_PHOTO, recuPhoto(jpegAvecGps())],
+  ])("%s", async (_cas, cle, definitive, options) => {
+    const d = deps({ ...options, enregistree: true });
+
+    expect(
+      await confirmerEnvoi(
+        { ficheId: FICHE, cle, nom: "Facture", nomFichier: "scan" },
+        d,
+      ),
+    ).toEqual({
+      ok: false,
+      statut: 409,
+      erreur: "Ce fichier est déjà enregistré.",
+    });
+    expect(d.dejaEnregistree).toHaveBeenCalledWith(definitive);
+    // Only the lock taken by the reservation makes the answer certain.
+    expect(d.dejaEnregistree).toHaveBeenCalledAfter(d.reserver);
+    expect(d.stockage.ecrire).not.toHaveBeenCalled();
+    expect(d.stockage.copier).not.toHaveBeenCalled();
+    expect(d.enregistrer).not.toHaveBeenCalled();
+    expect(d.liberer).not.toHaveBeenCalled();
+    // The new content goes, the recorded file is not touched.
+    expect(d.stockage.supprimer).toHaveBeenCalledExactlyOnceWith(cle);
   });
 });
 

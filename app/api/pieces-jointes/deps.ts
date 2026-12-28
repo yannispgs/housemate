@@ -4,6 +4,7 @@ import {
   interventionDeFiche,
   libererEnvoi,
   lireFiche,
+  pieceEnregistree,
   reserverEnvoi,
 } from "@/lib/data/store";
 import type { DepotDeps } from "@/lib/files/depot";
@@ -17,6 +18,7 @@ export function depotDeps(tx: Tx): DepotDeps {
     interventionDeFiche: (ficheId, interventionId) =>
       interventionDeFiche(tx, ficheId, interventionId),
     reserver: (cle, taille) => reserverEnvoi(tx, cle, taille, QUOTA_FOYER),
+    dejaEnregistree: cle => pieceEnregistree(tx, cle),
     liberer: cle => libererEnvoi(tx, cle),
     enregistrer: piece => ajouterPieceJointe(tx, piece),
     stockage: stockageDesPieces(),

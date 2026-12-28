@@ -204,11 +204,37 @@ export function lireCleEnAttente(
 /** How long a link is valid, for uploading as for reading. */
 export const LIEN_SECONDES = 300;
 
-/** How long the copy to open may take before the file opens without it. */
-const COPIE_MS = 5000;
-
 /** R2 accepts about one write per second on a key. */
 const REPRISE_MS = 1100;
+
+/** How long one storage operation may last, and what is tried again. */
+interface Patience {
+  /** For the whole operation: every try, the waits and the body. */
+  readonly delaiMs: number;
+  readonly essais: number;
+  reprendre(statut: number): boolean;
+}
+
+/**
+ * The confirmation of an upload calls the storage while a database transaction
+ * holds the lock of the household: a storage that hangs must not keep it.
+ * (`client.fetch` would try eleven times, for half a minute.)
+ */
+const CONFIRMATION: Patience = {
+  delaiMs: 20_000,
+  essais: 3,
+  reprendre: statut => statut === 429 || statut >= 500,
+};
+
+/**
+ * The copy that gives an opened file its name: a convenience, the file opens
+ * without it. Tried again only on a 429: two quick taps on the same file.
+ */
+const OUVERTURE: Patience = {
+  delaiMs: 5000,
+  essais: 2,
+  reprendre: statut => statut === 429,
+};
 
 export interface Stockage {
   /**
@@ -220,13 +246,23 @@ export interface Stockage {
   lienDEnvoi(cle: string, type: string, taille: number): Promise<string>;
   /** What the storage really holds at this key, or `null`. */
   decrire(cle: string): Promise<{ taille: number; type: string } | null>;
-  /** The first `n` bytes of the object. */
-  debut(cle: string, n: number): Promise<Uint8Array>;
-  /** The whole object. Only for what is already known to be small enough. */
-  lire(cle: string): Promise<Uint8Array>;
   /**
-   * Writes the object under its type, replacing any previous one at this key
-   * (a retry of a confirmation writes the same key again).
+   * The first `n` bytes of the object, or `null` if it is stored compressed
+   * (see `lire`).
+   */
+  debut(cle: string, n: number): Promise<Uint8Array | null>;
+  /**
+   * The whole object, or `null` if it does not hold exactly `taille` bytes: no
+   * more than that is read. Also `null` if it carries a `Content-Encoding`,
+   * which the sender chooses: `fetch` would decompress it, and 2 MB can give
+   * hundreds.
+   */
+  lire(cle: string, taille: number): Promise<Uint8Array | null>;
+  /**
+   * Writes the object under its type, replacing any previous one at this key.
+   * Not `if-none-match`: when the database fails after the write, the retry of
+   * the confirmation writes the same key again, and would get a 412 for ever.
+   * What is already recorded is protected before, by `confirmerEnvoi`.
    */
   ecrire(
     cle: string,
@@ -310,6 +346,42 @@ function exiger(reponse: Response, action: string): Response {
   return reponse;
 }
 
+/** Is the content compressed by whoever stored it? */
+function estEncode(reponse: Response): boolean {
+  return reponse.headers.has("content-encoding");
+}
+
+/** Gives up on a body: the connection is freed, a failure does not matter. */
+async function abandonner(reponse: Response): Promise<void> {
+  await reponse.body?.cancel().catch(() => undefined);
+}
+
+/**
+ * The first `max` bytes of the body, never more in memory whatever the storage
+ * sends: the rest is not read.
+ */
+async function lireAuPlus(reponse: Response, max: number): Promise<Uint8Array> {
+  const octets = new Uint8Array(max);
+  const lecteur = reponse.body?.getReader();
+  let lus = 0;
+
+  while (lecteur && lus < max) {
+    const { done, value } = await lecteur.read();
+
+    if (done) {
+      break;
+    }
+
+    const utiles = value.subarray(0, max - lus);
+    octets.set(utiles, lus);
+    lus += utiles.length;
+  }
+
+  await lecteur?.cancel();
+
+  return octets.subarray(0, lus);
+}
+
 export function creerStockage(config: R2Config): Stockage {
   const client = new AwsClient({
     accessKeyId: config.accessKeyId,
@@ -326,26 +398,58 @@ export function creerStockage(config: R2Config): Stockage {
   });
 
   /**
+   * One storage operation, within its `patience`.
+   *
+   * The signed request is NOT handed to `fetch` as a `Request` (what
+   * `client.fetch` does): Next's patched `fetch` rebuilds it with a stream for
+   * body, so without `Content-Length`, and R2 refuses it (411). With an
+   * address and plain bytes, the length is known and sent.
+   */
+  async function demander(
+    cle: string,
+    demande: {
+      readonly method: string;
+      readonly headers?: Record<string, string>;
+      readonly body?: Uint8Array<ArrayBuffer>;
+    },
+    patience: Patience = CONFIRMATION,
+  ): Promise<Response> {
+    const { method, headers, body } = demande;
+    const signal = AbortSignal.timeout(patience.delaiMs);
+    const essayer = async () => {
+      // The body is not part of the signature (`UNSIGNED-PAYLOAD`).
+      const signee = await client.sign(url(cle), { method, headers });
+
+      return fetch(signee.url, {
+        method,
+        headers: signee.headers,
+        body,
+        signal,
+      });
+    };
+    let reponse = await essayer();
+
+    for (
+      let essai = 1;
+      essai < patience.essais && patience.reprendre(reponse.status);
+      essai++
+    ) {
+      await abandonner(reponse);
+      await new Promise(resolve => setTimeout(resolve, REPRISE_MS));
+      reponse = await essayer();
+    }
+
+    return reponse;
+  }
+
+  /**
    * The key to open: the named copy, or the file itself when the copy fails.
-   * The name is a convenience: a short attempt (`client.fetch` would retry for
-   * half a minute), and the file opens anyway. Tried again only on a 429: two
-   * quick taps on the same file.
    */
   async function cleAOuvrir(cle: string, fichier: string): Promise<string> {
     const copie = cleDOuverture(cle, fichier);
-    const signal = AbortSignal.timeout(COPIE_MS);
-    const essayer = async () =>
-      fetch(await client.sign(url(copie), demandeDeCopie(cle)), { signal });
 
     try {
-      let reponse = await essayer();
-
-      if (reponse.status === 429) {
-        await new Promise(resolve => setTimeout(resolve, REPRISE_MS));
-        reponse = await essayer();
-      }
-
-      exiger(reponse, "Copie");
+      exiger(await demander(copie, demandeDeCopie(cle), OUVERTURE), "Copie");
 
       return copie;
     } catch (error_) {
@@ -369,7 +473,7 @@ export function creerStockage(config: R2Config): Stockage {
     },
 
     async decrire(cle) {
-      const reponse = await client.fetch(url(cle), { method: "HEAD" });
+      const reponse = await demander(cle, { method: "HEAD" });
 
       if (reponse.status === 404) {
         return null;
@@ -385,24 +489,40 @@ export function creerStockage(config: R2Config): Stockage {
 
     async debut(cle, n) {
       const reponse = exiger(
-        await client.fetch(url(cle), {
+        await demander(cle, {
+          method: "GET",
           headers: { range: `bytes=0-${n - 1}` },
         }),
         "Lecture",
       );
 
-      return new Uint8Array(await reponse.arrayBuffer());
+      if (estEncode(reponse)) {
+        await abandonner(reponse);
+
+        return null;
+      }
+
+      return lireAuPlus(reponse, n);
     },
 
-    async lire(cle) {
-      const reponse = exiger(await client.fetch(url(cle)), "Lecture");
+    async lire(cle, taille) {
+      const reponse = exiger(await demander(cle, { method: "GET" }), "Lecture");
 
-      return new Uint8Array(await reponse.arrayBuffer());
+      if (estEncode(reponse)) {
+        await abandonner(reponse);
+
+        return null;
+      }
+
+      // One byte more than expected is enough to know it is too long.
+      const octets = await lireAuPlus(reponse, taille + 1);
+
+      return octets.length === taille ? octets : null;
     },
 
     async ecrire(cle, octets, type) {
       exiger(
-        await client.fetch(url(cle), {
+        await demander(cle, {
           method: "PUT",
           headers: { "content-type": type },
           body: octets,
@@ -412,14 +532,11 @@ export function creerStockage(config: R2Config): Stockage {
     },
 
     async copier(source, destination) {
-      exiger(
-        await client.fetch(url(destination), demandeDeCopie(source)),
-        "Copie",
-      );
+      exiger(await demander(destination, demandeDeCopie(source)), "Copie");
     },
 
     async supprimer(cle) {
-      exiger(await client.fetch(url(cle), { method: "DELETE" }), "Suppression");
+      exiger(await demander(cle, { method: "DELETE" }), "Suppression");
     },
 
     async lienDeLecture(cle, nom) {
