@@ -4,9 +4,14 @@
  * the whole page with an error, and what was typed would be lost.
  */
 import { unstable_rethrow } from "next/navigation";
+import type { EtatAjout } from "@/lib/data/ajout-etat";
 
 export const HORS_LIGNE =
   "Pas de réseau, ou le serveur ne répond pas. Réessaie.";
+
+/** An addition sent twice makes two: it may have been saved before the cut. */
+export const AJOUT_INCERTAIN =
+  "Pas de réponse du serveur. L'ajout est peut-être déjà enregistré : vérifie avant de renvoyer.";
 
 /**
  * What the action answers, or `enEchec` of a message to show if no answer came.
@@ -33,3 +38,10 @@ export const tenterMessage = (action: () => Promise<string | null>) =>
 export const tenterChamps = (
   action: () => Promise<Readonly<Record<string, string>> | null>,
 ) => tenter(action, message => ({ formulaire: message }));
+
+/** For the action of a form that adds something. */
+export const tenterAjout = (action: () => Promise<EtatAjout>) =>
+  tenter<EtatAjout>(action, () => ({
+    etape: "saisie",
+    erreurs: { formulaire: AJOUT_INCERTAIN },
+  }));

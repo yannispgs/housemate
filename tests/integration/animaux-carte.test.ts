@@ -168,7 +168,7 @@ describe("the pets' care card", () => {
     await soigner([{ echeanceId: rex.id, limite: LIMITE }], "2024-12-08");
 
     expect(await soigner(affiches, "2024-12-14")).toBe(
-      "Un soin a changé entre-temps : recharge la page.",
+      "Une échéance a changé entre-temps : recharge la page.",
     );
 
     const rows = await enMonNom(listerEcheances);

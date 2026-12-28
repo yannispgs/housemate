@@ -23,9 +23,10 @@ import { ChoixCategorie } from "../forms/ChoixCategorie";
 import { ErreurFormulaire } from "../forms/ErreurFormulaire";
 import { useAjout } from "../forms/envoi";
 import { envoyerPieceJointe } from "../forms/fichier";
+import { useJourCourant } from "../forms/jour";
 
 export function GarantieForm({
-  aujourdhui,
+  aujourdhui: rendu,
   categories,
   marques,
 }: Readonly<{
@@ -35,6 +36,9 @@ export function GarantieForm({
   marques: readonly string[];
 }>) {
   const { etat, erreurs, enCours, envoyer } = useAjout(ajouterGarantie);
+  const aujourdhui = useJourCourant(rendu);
+  // `null`: untouched, it follows the current day.
+  const [achat, setAchat] = useState<string | null>(null);
   const facture = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const [envoi, setEnvoi] = useState<
@@ -103,7 +107,8 @@ export function GarantieForm({
           name="dateAchat"
           type="date"
           className={DATE}
-          defaultValue={aujourdhui}
+          value={achat ?? aujourdhui}
+          onChange={event => setAchat(event.target.value)}
           max={aujourdhui}
           required
         />

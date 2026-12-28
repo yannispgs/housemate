@@ -27,6 +27,7 @@ import {
 import { ChoixCategorie } from "../forms/ChoixCategorie";
 import { ErreurFormulaire } from "../forms/ErreurFormulaire";
 import { useAjout } from "../forms/envoi";
+import { useJourCourant } from "../forms/jour";
 import { RappelsSaisie } from "./RappelsSaisie";
 
 type Motif = "once" | "interval" | "annual" | "sinceCompletion";
@@ -94,7 +95,7 @@ const MOIS = Array.from({ length: 12 }, (_, i) => i + 1);
 
 export function EcheanceForm({
   fiches,
-  aujourdhui,
+  aujourdhui: rendu,
   categories,
 }: Readonly<{
   fiches: readonly { readonly id: string; readonly titre: string }[];
@@ -102,6 +103,9 @@ export function EcheanceForm({
   categories: readonly string[];
 }>) {
   const { erreurs, enCours, envoyer } = useAjout(ajouterEcheance);
+  const aujourdhui = useJourCourant(rendu);
+  // `null`: untouched, it follows the current day.
+  const [date, setDate] = useState<string | null>(null);
   const [motif, setMotif] = useState<Motif>("once");
   // Linked to a fiche, the échéance inherits its category (§ 5.4).
   const [ficheId, setFicheId] = useState("");
@@ -263,7 +267,8 @@ export function EcheanceForm({
             name="date"
             type="date"
             className={DATE}
-            defaultValue={motif === "sinceCompletion" ? "" : aujourdhui}
+            value={date ?? (motif === "sinceCompletion" ? "" : aujourdhui)}
+            onChange={event => setDate(event.target.value)}
             max={motif === "sinceCompletion" ? aujourdhui : undefined}
             required={motif !== "sinceCompletion"}
           />

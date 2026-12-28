@@ -231,7 +231,7 @@ describe("noter une visite", () => {
     const deNoisette = await soin(noisette, "vaccin", "2026-12-20");
     const changee = {
       ok: false,
-      erreur: "Un soin a changé entre-temps : recharge la page.",
+      erreur: "Une échéance a changé entre-temps : recharge la page.",
     };
 
     expect(
@@ -347,6 +347,16 @@ describe("les échéances saisies à la main", () => {
     ).toMatchObject([
       { cle: visite, cout: 80, lignes: [{ libelle: "Détartrage" }] },
     ]);
+    // A series on fixed dates is not ticked ahead: that reminder would be lost.
+    const rage = await main(rex, "Rage", { kind: "annual", month: 3, day: 1 });
+
+    expect(await proposees()).toEqual([]);
+    expect(
+      await visiter(moi, {
+        ficheId: rex,
+        soins: [{ echeanceId: rage, limite: "2027-03-01" }],
+      }),
+    ).toMatchObject({ ok: false });
     // Private, it is refused even if it is sent.
     expect(
       await visiter(moi, {

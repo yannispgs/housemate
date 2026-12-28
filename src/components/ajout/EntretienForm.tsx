@@ -11,6 +11,7 @@ import { ajouterEntretien } from "../../../app/_actions/ajout";
 import { BOUTON, CHAMP, Champ, DATE, LISTE, NOMBRE } from "../forms/Champ";
 import { ErreurFormulaire } from "../forms/ErreurFormulaire";
 import { useAjout } from "../forms/envoi";
+import { useJourCourant } from "../forms/jour";
 
 /** A fiche that can have maintenance. */
 export interface FicheEntretenue {
@@ -26,7 +27,7 @@ export interface FicheEntretenue {
 export function EntretienForm({
   fiches,
   ficheId = "",
-  aujourdhui,
+  aujourdhui: rendu,
 }: Readonly<{
   /** The household's vehicles and equipments. */
   fiches: readonly FicheEntretenue[];
@@ -35,6 +36,7 @@ export function EntretienForm({
   aujourdhui: string;
 }>) {
   const { erreurs, enCours, envoyer } = useAjout(ajouterEntretien);
+  const aujourdhui = useJourCourant(rendu);
   // Coming from a fiche missing from the list, nothing is chosen in advance:
   // the maintenance would silently go to another vehicle.
   const [choisie, setChoisie] = useState(

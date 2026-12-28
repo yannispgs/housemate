@@ -18,6 +18,7 @@ import type { ChampsVisite } from "@/lib/data/saisie";
 import type { ResultatVisite, SoinPropose } from "@/lib/data/visite";
 import { fromISO } from "@/lib/domain/plain-date";
 import { prochainSoin } from "@/lib/domain/soins";
+import { HORS_LIGNE } from "@/lib/ui/envoi";
 import { BOUTON, BOUTON_SECONDAIRE, CHAMP, Champ, DATE } from "./forms/Champ";
 import { envoyerPieceJointe } from "./forms/fichier";
 import { useJourOuverture } from "./forms/jour";
@@ -81,20 +82,21 @@ function Soin({
 }
 
 function Formulaire({
+  id: idVisite,
   options,
   envoi,
   setEnvoi,
+  surEnregistree,
   fermer,
 }: Readonly<{
+  id: string;
   options: OptionsVisite;
   envoi: boolean;
   setEnvoi: (envoi: boolean) => void;
+  surEnregistree: () => void;
   fermer: () => void;
 }>) {
   const router = useRouter();
-  // The same at each attempt: sent again because its answer was lost, a visit
-  // already saved is recognised instead of being noted twice.
-  const [nouvelId] = useState(() => crypto.randomUUID());
   const aujourdhui = useJourOuverture();
   const [le, setLe] = useState(aujourdhui);
   const [motif, setMotif] = useState("");
@@ -120,7 +122,7 @@ function Formulaire({
     }
 
     const resultat = await options.noter({
-      id: nouvelId,
+      id: idVisite,
       ficheId: options.ficheId,
       le,
       motif,
@@ -136,6 +138,8 @@ function Formulaire({
 
       return null;
     }
+
+    surEnregistree();
 
     return resultat.interventionId;
   };
@@ -173,7 +177,7 @@ function Formulaire({
     setEnvoi(true);
     setErreur(null);
     enregistrer()
-      .catch(() => setErreur("L'enregistrement a échoué. Réessaie."))
+      .catch(() => setErreur(HORS_LIGNE))
       .finally(() => setEnvoi(false));
   };
 
@@ -315,6 +319,10 @@ export function NoterVisite({
 }>) {
   const [ouvert, setOuvert] = useState(false);
   const [envoi, setEnvoi] = useState(false);
+  // The same until a visit is saved, even if the window is closed meanwhile:
+  // sent again because its answer was lost, a visit already saved is
+  // recognised instead of being noted twice.
+  const [id, setId] = useState(() => crypto.randomUUID());
 
   return (
     <>
@@ -335,9 +343,11 @@ export function NoterVisite({
         >
           {fermer => (
             <Formulaire
+              id={id}
               options={options}
               envoi={envoi}
               setEnvoi={setEnvoi}
+              surEnregistree={() => setId(crypto.randomUUID())}
               fermer={fermer}
             />
           )}

@@ -7,7 +7,7 @@
  */
 import { type FormEvent, useActionState, useTransition } from "react";
 import { ETAT_AJOUT, type EtatAjout } from "@/lib/data/ajout-etat";
-import { tenter } from "@/lib/ui/envoi";
+import { tenterAjout } from "@/lib/ui/envoi";
 
 function useEnvoi(agir: (donnees: FormData) => void) {
   const [, demarrer] = useTransition();
@@ -28,10 +28,7 @@ export function useAjout(
 ) {
   const [etat, agir, enCours] = useActionState(
     (precedent: EtatAjout, donnees: FormData) =>
-      tenter<EtatAjout>(
-        () => ajouter(precedent, donnees),
-        formulaire => ({ etape: "saisie", erreurs: { formulaire } }),
-      ),
+      tenterAjout(() => ajouter(precedent, donnees)),
     ETAT_AJOUT,
   );
   const envoyer = useEnvoi(agir);

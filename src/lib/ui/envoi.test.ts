@@ -1,6 +1,13 @@
 import { redirect } from "next/navigation";
 import { describe, expect, it } from "vitest";
-import { HORS_LIGNE, tenter, tenterChamps, tenterMessage } from "./envoi";
+import {
+  AJOUT_INCERTAIN,
+  HORS_LIGNE,
+  tenter,
+  tenterAjout,
+  tenterChamps,
+  tenterMessage,
+} from "./envoi";
 
 const lire = (message: string) => `refusé : ${message}`;
 
@@ -25,6 +32,15 @@ describe("tenter", () => {
 
     expect(await tenterMessage(coupe)).toBe(HORS_LIGNE);
     expect(await tenterChamps(coupe)).toEqual({ formulaire: HORS_LIGNE });
+  });
+
+  it("⚠️ warns that an addition may have been saved before the cut", async () => {
+    expect(
+      await tenterAjout(() => Promise.reject(new TypeError("Failed to fetch"))),
+    ).toEqual({ etape: "saisie", erreurs: { formulaire: AJOUT_INCERTAIN } });
+    expect(
+      await tenterAjout(async () => ({ etape: "creee", ficheId: "f" })),
+    ).toEqual({ etape: "creee", ficheId: "f" });
   });
 
   it("⚠️ lets a redirection through: the action succeeded", async () => {

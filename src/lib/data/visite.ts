@@ -18,7 +18,7 @@ import {
 import {
   derniereFois,
   type EcheanceRow,
-  occurrenceACocher,
+  occurrenceDatee,
   vuesACocher,
 } from "@/lib/data/views";
 import { fromISO, type PlainDate, toISO } from "@/lib/domain/plain-date";
@@ -45,8 +45,9 @@ export interface SoinPropose {
 }
 
 /**
- * What a visit can tick on a fiche, even early: its followed care first, then
- * its other open échéances, entered by hand (decision of 28/12/2026).
+ * What a visit can tick on a fiche: its followed care first, then its other
+ * open échéances, entered by hand (decision of 28/12/2026); early too, except a
+ * series on fixed dates (`occurrenceDatee`).
  */
 export function soinsProposables(
   rows: readonly EcheanceRow[],
@@ -58,7 +59,7 @@ export function soinsProposables(
   );
 
   return proposables.flatMap(row => {
-    const occurrence = occurrenceACocher(row, today, true);
+    const occurrence = occurrenceDatee(row, today);
 
     if (occurrence === null) {
       return [];
@@ -149,10 +150,10 @@ export async function enregistrerVisite(
 
   const le = fromISO(visite.le);
   const carnet = await lireCarnet(tx, visite.ficheId);
-  const ouverts = [...carnet.soins, ...carnet.echeances];
+  const ouverts = new Set([...carnet.soins, ...carnet.echeances]);
   const rows = await listerEcheances(tx);
   const coches = vuesACocher(
-    rows.filter(row => ouverts.includes(row.id)),
+    rows.filter(row => ouverts.has(row.id)),
     visite.soins,
     le,
     today,

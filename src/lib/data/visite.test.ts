@@ -80,13 +80,35 @@ describe("soinsProposables", () => {
     expect(main({})).toEqual([
       { ...propose, every: { count: 1, unit: "year" } },
     ]);
-    // On fixed dates, or only once, it does not depend on the visit.
+    // Only once: there is no next one.
     expect(main({ recurrence: { kind: "once", on: d("2027-03-01") } })).toEqual(
       [{ ...propose, every: null }],
     );
-    expect(main({ recurrence: { kind: "annual", month: 3, day: 1 } })).toEqual([
-      { ...propose, every: null },
-    ]);
+  });
+
+  it("⚠️ n'avance pas une série à dates fixes : son prochain rappel se perdrait", () => {
+    const serie = (champs: Partial<EcheanceRow>) =>
+      proposer(
+        vaccin({ id: "main", titre: "Rage", soin: undefined, ...champs }),
+        [],
+        ["main"],
+      ).map(s => [s.limite, s.every]);
+    const annuelle = { kind: "annual", month: 12, day: 20 } as const;
+
+    // Announced, or due: this is the one the visit deals with.
+    expect(serie({ recurrence: annuelle })).toEqual([["2026-12-20", null]]);
+    // Already done: the next one, a year away, is not offered.
+    expect(
+      serie({
+        recurrence: annuelle,
+        completions: [
+          { occurrence: d("2026-12-20"), faiteLe: d("2026-12-13") },
+        ],
+      }),
+    ).toEqual([]);
+    expect(serie({ recurrence: { kind: "annual", month: 3, day: 1 } })).toEqual(
+      [],
+    );
   });
 
   it("met les soins suivis avant les autres échéances", () => {
