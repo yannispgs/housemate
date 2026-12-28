@@ -1,45 +1,42 @@
 "use client";
 
 /**
- * Ajouter un entretien à suivre (SPEC § 5.3, décision du 12/12/2026) : ce
- * qui se remplace sur un véhicule ou un équipement, tous les tant de
- * kilomètres et/ou tous les tant de mois, et son dernier remplacement s'il
- * est connu. Dessiné avec le propriétaire le 12/12/2026.
+ * Add maintenance to follow (SPEC § 5.3, decision of 12/12/2026): what is
+ * replaced on a vehicle or an equipment, every so many kilometres and/or
+ * months, and its last replacement if it is known. Drawn with the owner on
+ * 12/12/2026.
  */
-import { useActionState, useState } from "react";
-import { ETAT_AJOUT } from "@/lib/data/ajout-etat";
+import { useState } from "react";
 import { ajouterEntretien } from "../../../app/_actions/ajout";
 import { BOUTON, CHAMP, Champ, DATE, LISTE, NOMBRE } from "../forms/Champ";
-import { useEnvoi } from "../forms/envoi";
+import { ErreurFormulaire } from "../forms/ErreurFormulaire";
+import { useAjout } from "../forms/envoi";
 
-/** Une fiche qui peut avoir un entretien. */
+/** A fiche that can have maintenance. */
 export interface FicheEntretenue {
   readonly id: string;
   readonly titre: string;
-  /** Un véhicule compte en kilomètres ; un équipement, au temps seul. */
+  /** A vehicle counts in kilometres; an equipment, by time only. */
   readonly vehicule: boolean;
 }
 
 /**
- * Le formulaire d'un entretien à suivre. Les kilomètres n'apparaissent que
- * pour un véhicule.
+ * The form of maintenance to follow. The kilometres only appear for a vehicle.
  */
 export function EntretienForm({
   fiches,
   ficheId = "",
   aujourdhui,
 }: Readonly<{
-  /** Les véhicules et équipements du foyer. */
+  /** The household's vehicles and equipments. */
   fiches: readonly FicheEntretenue[];
-  /** La fiche choisie d'avance, depuis son carnet. */
+  /** The fiche chosen in advance, from its log. */
   ficheId?: string;
   aujourdhui: string;
 }>) {
-  const [etat, agir, enCours] = useActionState(ajouterEntretien, ETAT_AJOUT);
-  const erreurs = etat.etape === "saisie" ? (etat.erreurs ?? {}) : {};
-  const envoyer = useEnvoi(agir);
-  // Venue d'une fiche absente de la liste, rien n'est choisi d'avance :
-  // l'entretien n'irait pas en silence sur un autre véhicule.
+  const { erreurs, enCours, envoyer } = useAjout(ajouterEntretien);
+  // Coming from a fiche missing from the list, nothing is chosen in advance:
+  // the maintenance would silently go to another vehicle.
   const [choisie, setChoisie] = useState(
     ficheId === "" ? (fiches[0]?.id ?? "") : ficheId,
   );
@@ -111,7 +108,7 @@ export function EntretienForm({
         erreur={
           erreurs.dureeNombre ??
           erreurs.dureeUnite ??
-          // Sans kilomètres, le « ni l'un ni l'autre » s'affiche ici.
+          // Without kilometres, the « neither one » error shows here.
           (connue?.vehicule === false ? erreurs.dureeKm : undefined)
         }
       >
@@ -172,6 +169,7 @@ export function EntretienForm({
           <option value="ferme">Ferme</option>
         </select>
       </Champ>
+      <ErreurFormulaire erreur={erreurs.formulaire} />
       <button type="submit" className={BOUTON} disabled={enCours}>
         Ajouter
       </button>

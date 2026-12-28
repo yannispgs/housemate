@@ -1,36 +1,35 @@
 "use client";
 
 /**
- * « Fait » sur un contrôle technique (décision du 14/12/2026) : avant
- * d'enregistrer, la date du passage — aujourd'hui, modifiable, souvent
- * antérieure — et les défauts relevés. Le prochain contrôle s'annonce avant
- * l'envoi (SPEC § 3.3). Pas d'« Annuler » après coup : cette étape évite
- * l'erreur de doigt, comme pour un consommable. Une date loin de la limite
- * du contrôle coché fait avertir, sans bloquer (décision du 14/12/2026).
+ * « Fait » on a technical inspection (decision of 14/12/2026): before saving,
+ * the date it was passed — today, editable, often earlier — and the defects
+ * found. The next inspection is announced before saving (SPEC § 3.3). No
+ * « Annuler » afterwards: this step prevents the slip of the finger, as for a
+ * consumable. A date far from the due one of the inspection ticked warns,
+ * without blocking (decision of 14/12/2026).
  */
 import { useState } from "react";
 import { controleEloigne } from "@/lib/data/controle";
 import { prochainControle } from "@/lib/data/infos";
 import { fromISO } from "@/lib/domain/plain-date";
 import { BOUTON, BOUTON_SECONDAIRE, Champ, DATE } from "./forms/Champ";
+import { useJourOuverture } from "./forms/jour";
 import { dateLongue, ZONE_DE_TEXTE } from "./NoterIntervention";
 
 export function ConfirmerControle({
   dernier,
   limite,
-  aujourdhui,
   onConfirm,
   onClose,
 }: Readonly<{
-  /** AAAA-MM-JJ du précédent passage, ou `null`. */
+  /** YYYY-MM-DD of the previous one, or `null`. */
   dernier: string | null;
-  /** AAAA-MM-JJ : la date limite du contrôle qu'on coche. */
+  /** YYYY-MM-DD: the due date of the inspection ticked. */
   limite: string;
-  /** AAAA-MM-JJ. */
-  aujourdhui: string;
   onConfirm: (le: string, note: string) => Promise<string | null>;
   onClose: () => void;
 }>) {
+  const aujourdhui = useJourOuverture();
   const [le, setLe] = useState(aujourdhui);
   const [defauts, setDefauts] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);

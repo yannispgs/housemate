@@ -17,6 +17,7 @@ import {
   type SoinSuivi,
   soinsProposes,
 } from "@/lib/domain/soins";
+import { tenterChamps } from "@/lib/ui/envoi";
 import { suivreSoins } from "../../../app/_actions/soins";
 import { BOUTON, BOUTON_SECONDAIRE } from "../forms/Champ";
 import { ChampsSoins } from "../forms/ChampsSoins";
@@ -72,7 +73,6 @@ export function SoinsFiche({
   espece,
   soins,
   echeances,
-  aujourdhui,
   modifiable,
 }: Readonly<{
   ficheId: string;
@@ -81,8 +81,6 @@ export function SoinsFiche({
   soins: readonly SoinSuivi[];
   /** `listerEcheancesSoins`. */
   echeances: readonly EcheanceSoin[];
-  /** YYYY-MM-DD, in Paris. */
-  aujourdhui: string;
   /** An archived fiche is read-only. */
   modifiable: boolean;
 }>) {
@@ -138,7 +136,9 @@ export function SoinsFiche({
               ),
             );
             demarrer(async () => {
-              const probleme = await suivreSoins(ficheId, champs);
+              const probleme = await tenterChamps(() =>
+                suivreSoins(ficheId, champs),
+              );
 
               if (probleme === null) {
                 fermer();
@@ -154,7 +154,6 @@ export function SoinsFiche({
             espece={espece}
             suivis={soins}
             echeances={echeances}
-            aujourdhui={aujourdhui}
             erreurs={erreurs}
           />
           {erreurs.formulaire && (

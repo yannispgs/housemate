@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * Son rappel pour l'anniversaire d'une personne (SPEC § 4.1, décision du
- * 27/10/2026) : chacun le sien, que lui seul voit. ⚠️ Provisoire : pas encore
- * dessiné dans Claude Design.
+ * One's reminder for a person's birthday (SPEC § 4.1, decision of 27/10/2026):
+ * each member has their own, that no one else sees. ⚠️ Provisional: not yet
+ * drawn in Claude Design.
  */
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -14,6 +14,7 @@ import {
   preavisLisible,
   type ReglagesAnniversaires,
 } from "@/lib/data/anniversaires";
+import { tenterMessage } from "@/lib/ui/envoi";
 import { choisirRappel } from "../../../app/_actions/anniversaires";
 import { Panel, SectionLabel } from "../Screen";
 
@@ -28,7 +29,7 @@ export function AnniversaireFiche({
   ficheId: string;
   niveau: Niveau | null;
   reglages: ReglagesAnniversaires;
-  /** Sans date de naissance, rien à rappeler. */
+  /** Without a date of birth, nothing to remind. */
   avecDate: boolean;
 }>) {
   const [erreur, setErreur] = useState<string | null>(null);
@@ -37,7 +38,9 @@ export function AnniversaireFiche({
 
   const choisir = (choisi: Niveau | null) =>
     demarrer(async () => {
-      const probleme = await choisirRappel(ficheId, choisi);
+      const probleme = await tenterMessage(() =>
+        choisirRappel(ficheId, choisi),
+      );
       setErreur(probleme);
 
       if (probleme === null) {
@@ -69,7 +72,7 @@ export function AnniversaireFiche({
                 color: on ? "var(--ink-primary)" : "var(--ink-secondary)",
               }}
             >
-              {/* Le choix ne se lit pas qu'à la couleur : il est coché. */}
+              {/* The choice is not told by its colour alone: it is ticked. */}
               {on && <span aria-hidden="true">✓ </span>}
               {option === null ? "Pas de rappel" : NIVEAU_LABELS[option]}
             </button>

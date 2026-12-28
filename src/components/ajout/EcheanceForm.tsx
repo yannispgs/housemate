@@ -1,11 +1,10 @@
 "use client";
 
 /**
- * Ajouter une échéance, aux quatre récurrences courantes (décision du foyer,
- * 2026-10-13). ⚠️ Provisoire : pas encore dessiné dans Claude Design.
+ * Add an échéance, with the four common recurrences (household decision,
+ * 2026-10-13). ⚠️ Provisional: not yet drawn in Claude Design.
  */
-import { useActionState, useRef, useState } from "react";
-import { ETAT_AJOUT } from "@/lib/data/ajout-etat";
+import { useRef, useState } from "react";
 import { erreursDesRappels, type Precision, SAISONS } from "@/lib/data/saisie";
 import { type Month, monthName } from "@/lib/domain/month";
 import { fromISO } from "@/lib/domain/plain-date";
@@ -26,7 +25,8 @@ import {
   NOMBRE,
 } from "../forms/Champ";
 import { ChoixCategorie } from "../forms/ChoixCategorie";
-import { useEnvoi } from "../forms/envoi";
+import { ErreurFormulaire } from "../forms/ErreurFormulaire";
+import { useAjout } from "../forms/envoi";
 import { RappelsSaisie } from "./RappelsSaisie";
 
 type Motif = "once" | "interval" | "annual" | "sinceCompletion";
@@ -38,7 +38,7 @@ const MOTIFS: readonly (readonly [Motif, string])[] = [
   ["sinceCompletion", "Un certain temps après la dernière fois"],
 ];
 
-/** Les unités d'un délai, pour « Tous les » et « Première fois après ». */
+/** A delay's units, for « Tous les » and « Première fois après ». */
 const UNITES = [
   ["day", "jours"],
   ["week", "semaines"],
@@ -54,9 +54,9 @@ const DATE_LIBELLE: Readonly<Record<Motif, string>> = {
 };
 
 /**
- * L'importance choisie se voit sur la liste même : contour et texte de sa
- * couleur, et jamais la couleur seule (§ 5) — le libellé reste écrit, et
- * « pour mémoire » passe en italique.
+ * The importance chosen shows on the list itself: outline and text in its
+ * colour, and never the colour alone (§ 5) — the label stays written, and
+ * « pour mémoire » turns italic.
  */
 const STYLE_IMPORTANCE: Readonly<Record<Importance, React.CSSProperties>> = {
   critique: {
@@ -66,7 +66,7 @@ const STYLE_IMPORTANCE: Readonly<Record<Importance, React.CSSProperties>> = {
   },
   important: {
     border: "2px solid var(--ink-serious)",
-    // L'orange seul se lit mal sur le fond clair : foncé vers l'encre.
+    // Orange alone reads badly on the light background: darkened to the ink.
     color: "color-mix(in srgb, var(--ink-serious) 65%, var(--ink-primary))",
     fontWeight: 600,
   },
@@ -78,7 +78,7 @@ const STYLE_IMPORTANCE: Readonly<Record<Importance, React.CSSProperties>> = {
   },
 };
 
-/** Ferme : gras et contour épais. Souple : police normale, contour en pointillés. */
+/** Firm: bold and thick outline. Flexible: normal weight, dashed outline. */
 const STYLE_TENUE: Readonly<Record<Tenure, React.CSSProperties>> = {
   ferme: { border: "2.5px solid var(--ink-primary)", fontWeight: 700 },
   souple: { border: "1.5px dashed var(--baseline)", fontWeight: 400 },
@@ -101,32 +101,30 @@ export function EcheanceForm({
   aujourdhui: string;
   categories: readonly string[];
 }>) {
-  const [etat, agir, enCours] = useActionState(ajouterEcheance, ETAT_AJOUT);
+  const { erreurs, enCours, envoyer } = useAjout(ajouterEcheance);
   const [motif, setMotif] = useState<Motif>("once");
-  // Liée à une fiche, l'échéance en hérite la catégorie (§ 5.4).
+  // Linked to a fiche, the échéance inherits its category (§ 5.4).
   const [ficheId, setFicheId] = useState("");
   const [importance, setImportance] = useState<Importance>("normal");
   const [tenue, setTenue] = useState<Tenure>("souple");
   const [precision, setPrecision] = useState<Precision>("jour");
-  // « Régulièrement », la première fois après un autre délai (§ 3.4c).
+  // « Régulièrement », the first time after another delay (§ 3.4c).
   const [premierSaut, setPremierSaut] = useState(false);
   const avecPremierSaut = motif === "interval" && premierSaut;
-  const erreurs = etat.etape === "saisie" ? (etat.erreurs ?? {}) : {};
   const repetee = motif === "interval" || motif === "sinceCompletion";
-  // Une seule fois ou chaque année : un jour, un mois ou une saison.
+  // Only once or every year: a day, a month or a season.
   const periodique = motif === "once" || motif === "annual";
   const parPeriode = periodique && precision !== "jour";
   const anneeCourante = Number(aujourdhui.slice(0, 4));
 
-  const envoyer = useEnvoi(agir);
   const formulaire = useRef<HTMLFormElement>(null);
-  // Les erreurs des rappels, recalculées à chaque modification : un rappel
-  // déjà passé se voit avant l'envoi. `null` juste après un envoi : ce sont
-  // alors celles que le serveur a rendues.
+  // The reminders' errors, computed again at each change: a reminder already
+  // past shows before sending. `null` right after sending: they are then the
+  // ones the server returned.
   const [direct, setDirect] = useState<Record<string, string> | null>(null);
   const bloque = direct !== null && Object.keys(direct).length > 0;
 
-  // Après le rendu : changer de récurrence remplace le champ de date.
+  // After rendering: changing the recurrence replaces the date field.
   const recalculer = () =>
     setTimeout(() => {
       if (formulaire.current === null) {
@@ -371,7 +369,7 @@ export function EcheanceForm({
             className={CHAMP}
           />
         </Champ>
-        {/* Ferme : pas de tolérance. Un mois ou une saison : toute la période. */}
+        {/* Firm: no tolerance. A month or a season: the whole period. */}
         {tenue === "souple" && !parPeriode && (
           <Champ
             libelle="Tolérance"
@@ -425,6 +423,7 @@ export function EcheanceForm({
       {ficheId === "" && (
         <ChoixCategorie categories={categories} erreur={erreurs.categorie} />
       )}
+      <ErreurFormulaire erreur={erreurs.formulaire} />
       <button type="submit" className={BOUTON} disabled={enCours || bloque}>
         Créer l'échéance
       </button>

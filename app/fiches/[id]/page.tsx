@@ -267,7 +267,6 @@ export default async function Page({
           espece={especeDe(fiche.attributs)}
           soins={soinsDe(fiche.attributs)}
           echeances={echeancesSoins}
-          aujourdhui={jour.iso}
           modifiable={fiche.archiveeLe === null}
         />
       )}

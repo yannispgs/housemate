@@ -3,10 +3,9 @@
 import { useEffect, useState } from "react";
 
 /**
- * « Aujourd'hui », tel que le lit la personne. Une date figée (démonstration)
- * est connue dès le rendu serveur ; sinon, elle n'est lue qu'une fois dans le
- * navigateur, pour ne jamais afficher le jour UTC du serveur (conventions
- * § 12).
+ * « Today », as the person reads it. A fixed date (demo) is known from the
+ * server's rendering; otherwise it is read once, in the browser, never to show
+ * the server's UTC day (conventions § 12).
  */
 export function useToday(fixed: string | null): Date | null {
   const [today, setToday] = useState<Date | null>(() =>
@@ -27,18 +26,7 @@ const SHORT = new Intl.DateTimeFormat("fr-FR", {
   month: "short",
 });
 
-/** « 13 sept. » : la date qu'enregistre une plante cochée. */
+/** « 13 sept. »: the date a ticked plant records. */
 export function shortDate(day: Date | null): string {
   return day === null ? "" : SHORT.format(day);
-}
-
-/** « 2026-10-17 », au jour local ; vide tant que le jour n'est pas connu. */
-export function isoDay(day: Date | null): string {
-  if (day === null) {
-    return "";
-  }
-
-  const deux = (n: number) => String(n).padStart(2, "0");
-
-  return `${day.getFullYear()}-${deux(day.getMonth() + 1)}-${deux(day.getDate())}`;
 }

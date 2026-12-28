@@ -144,7 +144,6 @@ export default async function Page({
             categories={categories}
             emplacements={emplacementsProposes(places)}
             marques={marques}
-            aujourdhui={aujourdhui}
           />
         )}
       </Panel>

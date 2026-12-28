@@ -16,7 +16,7 @@ import { type FrostActions, FrostCard } from "../FrostCard";
 import { CheckIcon } from "../icons";
 import { Screen } from "../Screen";
 import { type AsideContent, DeadlinesAside } from "./Aside";
-import { isoDay, shortDate, useToday } from "./useToday";
+import { shortDate, useToday } from "./useToday";
 
 function EmptyState({ nextUp }: Readonly<{ nextUp: string | null }>) {
   return (
@@ -195,7 +195,6 @@ export function HomeScreen({
               todayLabel={shortDate(today)}
               onToggle={() => toggle(deadline.id)}
               onDone={() => faire(deadline.id)}
-              aujourdhui={isoDay(today)}
               onReplace={remplacer(deadline)}
               onControl={controler(deadline)}
               onCare={soigner(deadline)}

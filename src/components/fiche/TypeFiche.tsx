@@ -1,10 +1,9 @@
 "use client";
 
 /**
- * Le sous-titre d'une fiche — son type, sa catégorie — et le crayon qui les
- * change (décision du foyer du 09/12/2026). Avant d'enregistrer, la fenêtre
- * annonce ce que l'ancien type arrête. ⚠️ Provisoire : pas encore dessiné
- * dans Claude Design.
+ * A fiche's subtitle — its type, its category — and the pencil that changes
+ * them (household decision of 09/12/2026). Before saving, the window announces
+ * what the old type stops. ⚠️ Provisional: not yet drawn in Claude Design.
  */
 import { useRouter } from "next/navigation";
 import {
@@ -16,6 +15,7 @@ import {
 import { createPortal } from "react-dom";
 import type { Nature } from "@/lib/data/views";
 import { NATURE_LABELS, NATURES } from "@/lib/data/views";
+import { tenterMessage } from "@/lib/ui/envoi";
 import { reclasser } from "../../../app/_actions/fiche";
 import { BOUTON, BOUTON_SECONDAIRE, Champ, LISTE } from "../forms/Champ";
 import { ChoixCategorie } from "../forms/ChoixCategorie";
@@ -37,7 +37,7 @@ function Formulaire({
   categorie: string | null;
   categories: readonly string[];
   consequences: Readonly<Record<Nature, readonly string[]>>;
-  /** Tenu par la modale, qui ne se referme pas pendant l'envoi. */
+  /** Held by the modal, which does not close while sending. */
   envoi: readonly [boolean, TransitionStartFunction];
   fermer: () => void;
 }>) {
@@ -52,16 +52,12 @@ function Formulaire({
     const choisie = typeof saisie === "string" ? saisie : "";
 
     demarrer(async () => {
-      let probleme: string | null;
-
-      try {
-        probleme = await reclasser(ficheId, {
+      const probleme = await tenterMessage(() =>
+        reclasser(ficheId, {
           nature: choix,
           categorie: choisie,
-        });
-      } catch {
-        probleme = "Pas de réseau, ou le serveur ne répond pas. Réessaie.";
-      }
+        }),
+      );
 
       if (probleme === null) {
         fermer();
@@ -143,10 +139,10 @@ export function TypeFiche({
   modifiable: boolean;
   nature: Nature;
   categorie: string | null;
-  /** Ce qui suit dans le sous-titre : les labels d'une plante. */
+  /** What follows in the subtitle: a plant's labels. */
   details: readonly string[];
   categories: readonly string[];
-  /** Pour chaque type possible, ce que le passer à lui arrêterait. */
+  /** For each possible type, what changing to it would stop. */
   consequences: Readonly<Record<Nature, readonly string[]>>;
 }>) {
   const [ouvert, setOuvert] = useState(false);
@@ -170,7 +166,7 @@ export function TypeFiche({
       >
         <PencilIcon size={16} />
       </button>
-      {/* Hors du sous-titre : un <p> n'accepte pas de <dialog>. */}
+      {/* Out of the subtitle: a <p> does not accept a <dialog>. */}
       {ouvert &&
         createPortal(
           <Modale

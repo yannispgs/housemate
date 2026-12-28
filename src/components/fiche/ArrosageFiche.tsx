@@ -25,6 +25,7 @@ import {
   type Volume,
 } from "@/lib/domain/arrosage";
 import type { Month } from "@/lib/domain/month";
+import { tenterMessage } from "@/lib/ui/envoi";
 import { arroser } from "../../../app/_actions/fiche";
 import { BOUTON, BOUTON_SECONDAIRE, LISTE, NOMBRE } from "../forms/Champ";
 import { PencilIcon } from "../icons";
@@ -222,7 +223,9 @@ export function ArrosageFiche({
               disabled={enCours || !valides}
               onClick={() =>
                 demarrer(async () => {
-                  const probleme = await arroser(ficheId, courantes);
+                  const probleme = await tenterMessage(() =>
+                    arroser(ficheId, courantes),
+                  );
 
                   if (probleme === null) {
                     setErreur(null);

@@ -42,7 +42,7 @@ export interface ActionsFiche {
 
 /** Today's dates, computed in Paris by the page. */
 export interface JourFiche {
-  /** YYYY-MM-DD: the date offered when « Fait » asks for one. */
+  /** YYYY-MM-DD. */
   readonly iso: string;
   /** « 4 nov. » */
   readonly court: string;
@@ -82,7 +82,6 @@ function ModaleEcheance({
             todayLabel={jour.court}
             onToggle={fermerModale}
             onDone={faire}
-            aujourdhui={jour.iso}
             onReplace={remplacer}
             onControl={controler}
             onCare={soigner}

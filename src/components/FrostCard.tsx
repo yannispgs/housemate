@@ -1,16 +1,17 @@
 "use client";
 
 /**
- * La carte « Gel cette nuit » de l'accueil (SPEC § 12.8, décisions du
- * 26/10/2026 et du 07/12/2026) : une seule carte, une sous-section par
- * emplacement, et pour chacun le geste qui protège vraiment. Dehors,
- * « Rentrer » met la plante en véranda d'un geste. En véranda, « Chauffer »
- * déclare la nuit chauffée pour toute la véranda ; en dernier recours, une
- * plante en alerte peut être rentrée à l'intérieur. Chaque geste s'annule.
- * ⚠️ Provisoire : pas encore dessinée dans Claude Design.
+ * The home page's « Gel cette nuit » card (SPEC § 12.8, decisions of
+ * 26/10/2026 and 07/12/2026): a single card, a subsection per location, and
+ * for each the action that really protects. Outside, « Rentrer » moves the
+ * plant to the veranda in one tap. In the veranda, « Chauffer » declares the
+ * night heated for the whole veranda; as a last resort, a plant in alert can
+ * be brought inside. Every action can be undone.
+ * ⚠️ Provisional: not yet drawn in Claude Design.
  */
 import { useState, useTransition } from "react";
 import { cardFrame } from "@/lib/ui/deadline";
+import { tenterMessage } from "@/lib/ui/envoi";
 import {
   type FrostCardView,
   type FrostLevel,
@@ -22,7 +23,7 @@ import { CHAMP, LISTE } from "./forms/Champ";
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon, FrostIcon } from "./icons";
 import { SectionLabel } from "./Screen";
 
-/** Les gestes réels, quand l'accueil lit la base (absents en démo). */
+/** The real actions, when the home page reads the database (absent in demo). */
 export interface FrostActions {
   readonly deplacer: (ficheId: string, vers: string) => Promise<string | null>;
   readonly chauffer: (chauffee: boolean) => Promise<string | null>;
@@ -32,8 +33,8 @@ const PILULE =
   "inline-flex min-h-11 flex-none cursor-pointer items-center rounded-full border border-border bg-surface px-[18px] font-display text-[14px] text-ink hover:bg-grid disabled:opacity-60";
 
 /**
- * Un geste qui vaut pour une plante : plus discret que « Chauffer », qui vaut
- * pour toute la véranda. Même cible tactile, sans bordure ni fond.
+ * An action for one plant: quieter than « Chauffer », which is for the whole
+ * veranda. Same touch target, without border nor background.
  */
 const DISCRET =
   "inline-flex min-h-11 flex-none cursor-pointer items-center rounded-full bg-transparent px-3 text-[13.5px] font-semibold text-ink-secondary hover:bg-grid hover:text-ink";
@@ -49,7 +50,7 @@ const TEINTE: Record<FrostLevel, string> = {
 const ANNULER =
   "touch-target cursor-pointer bg-transparent p-1.5 text-[12.5px] leading-none text-ink-secondary underline";
 
-/** Le dernier recours d'une plante de la véranda : le choix de la pièce. */
+/** The last resort of a plant in the veranda: choosing the room. */
 function RentrerALInterieur({
   plante,
   emplacements,
@@ -77,7 +78,7 @@ function RentrerALInterieur({
         event.preventDefault();
         demarrer(async () => {
           const probleme = deplacer
-            ? await deplacer(plante.ficheId, vers)
+            ? await tenterMessage(() => deplacer(plante.ficheId, vers))
             : null;
 
           if (probleme === null) {
@@ -151,8 +152,8 @@ export function FrostCard({
   emplacements: readonly string[];
   actions?: FrostActions;
 }>) {
-  // Ce qui a été fait depuis l'ouverture de la page, avant le rafraîchissement :
-  // la pièce où la plante a été rentrée, ou `null` si c'est annulé.
+  // What was done since the page opened, before it is refreshed: the room the
+  // plant was brought into, or `null` if that was undone.
   const [deplacees, setDeplacees] = useState<
     Readonly<Record<string, string | null>>
   >({});
@@ -167,7 +168,9 @@ export function FrostCard({
   const deplacer = (ficheId: string, vers: string, retenue: string | null) =>
     demarrer(async () => {
       setErreur(null);
-      const probleme = actions ? await actions.deplacer(ficheId, vers) : null;
+      const probleme = actions
+        ? await tenterMessage(() => actions.deplacer(ficheId, vers))
+        : null;
 
       if (probleme === null) {
         setDeplacees(d => ({ ...d, [ficheId]: retenue }));
@@ -179,7 +182,9 @@ export function FrostCard({
   const basculer = (valeur: boolean) =>
     demarrer(async () => {
       setErreur(null);
-      const probleme = actions ? await actions.chauffer(valeur) : null;
+      const probleme = actions
+        ? await tenterMessage(() => actions.chauffer(valeur))
+        : null;
 
       if (probleme === null) {
         setChauffee(valeur);

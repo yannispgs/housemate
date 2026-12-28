@@ -1,10 +1,10 @@
 "use client";
 
 /**
- * Les infos de base d'une fiche (SPEC § 4.1, décisions du 27/10/2026) : lues
- * d'un coup d'œil, modifiables avec le même crayon que la plantation. Les
- * attributs hors de la nature (anciens, ou venus d'ailleurs) restent affichés,
- * en lecture seule. ⚠️ Provisoire : pas encore dessiné dans Claude Design.
+ * A fiche's basic infos (SPEC § 4.1, decisions of 27/10/2026): read at a
+ * glance, editable with the same pencil as the plantation. The attributes that
+ * are not its nature's (old ones, or from elsewhere) stay visible, read-only.
+ * ⚠️ Provisional: not yet drawn in Claude Design.
  */
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -12,6 +12,7 @@ import { valeurAffichee } from "@/lib/data/fiche-vue";
 import type { Attribut } from "@/lib/data/saisie";
 import type { Nature } from "@/lib/data/views";
 import type { PlainDate } from "@/lib/domain/plain-date";
+import { tenterChamps } from "@/lib/ui/envoi";
 import { renseigner } from "../../../app/_actions/fiche";
 import { BOUTON, BOUTON_SECONDAIRE } from "../forms/Champ";
 import { ChampsInfos } from "../forms/ChampsInfos";
@@ -49,14 +50,14 @@ export function InfosFiche({
 }: Readonly<{
   ficheId: string;
   nature: Nature;
-  /** Les infos de la nature, remplies. */
+  /** The nature's infos, filled. */
   infos: readonly Attribut[];
-  /** Les mêmes, pour pré-remplir le formulaire. */
+  /** The same, to prefill the form. */
   valeurs: Readonly<Record<string, string>>;
-  /** Les autres attributs, en lecture seule. */
+  /** The other attributes, read-only. */
   autres: readonly Attribut[];
   marques: readonly string[];
-  /** Pour l'âge d'une personne née une année connue. */
+  /** For the age of someone whose year of birth is known. */
   aujourdhui?: PlainDate;
 }>) {
   const [edition, setEdition] = useState(false);
@@ -103,7 +104,9 @@ export function InfosFiche({
               ),
             );
             demarrer(async () => {
-              const probleme = await renseigner(ficheId, champs);
+              const probleme = await tenterChamps(() =>
+                renseigner(ficheId, champs),
+              );
 
               if (probleme === null) {
                 fermer();
