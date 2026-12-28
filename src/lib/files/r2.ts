@@ -215,6 +215,12 @@ export interface Stockage {
   supprimer(cle: string): Promise<void>;
   /** Le volume total des objets sous ce préfixe, en octets. */
   volume(prefixe: string): Promise<number>;
+  /**
+   * A signed link that opens the file under its name. Safari ignores the name
+   * of an inline file and saves it under the end of its address: the link
+   * points to a copy whose key ends with that name, in the pending area, which
+   * the storage empties after a day.
+   */
   lienDeLecture(cle: string, nom: string): Promise<string>;
 }
 
@@ -238,6 +244,14 @@ function nomDeFichier(cle: string, nom: string): string {
   return donnee?.replace("jpeg", "jpg") === extension
     ? nom
     : `${nom.replace(EXTENSION_FINALE, "")}${extension}`;
+}
+
+/** The key of the copy opened by the member, the same at each opening. */
+function cleDOuverture(cle: string, fichier: string): string {
+  const id = cle.slice(cle.lastIndexOf("/") + 1, cle.lastIndexOf("."));
+
+  // A slash would start another folder, and cut the name.
+  return `${ZONE_ATTENTE}ouvertures/${id}/${fichier.replace(/[/\\\p{Cc}]/gu, "-")}`;
 }
 
 /** What `encodeURIComponent` leaves as is, but `filename*` does not allow. */
@@ -283,6 +297,18 @@ export function creerStockage(config: R2Config): Stockage {
   const url = (cle: string) =>
     `${racine}/${cle.split("/").map(encodeURIComponent).join("/")}`;
 
+  async function copier(source: string, destination: string): Promise<void> {
+    exiger(
+      await client.fetch(url(destination), {
+        method: "PUT",
+        headers: {
+          "x-amz-copy-source": `/${config.bucket}/${source.split("/").map(encodeURIComponent).join("/")}`,
+        },
+      }),
+      "Copie",
+    );
+  }
+
   return {
     async lienDEnvoi(cle, type, taille) {
       const lien = new URL(url(cle));
@@ -322,17 +348,7 @@ export function creerStockage(config: R2Config): Stockage {
       return new Uint8Array(await reponse.arrayBuffer());
     },
 
-    async copier(source, destination) {
-      exiger(
-        await client.fetch(url(destination), {
-          method: "PUT",
-          headers: {
-            "x-amz-copy-source": `/${config.bucket}/${source.split("/").map(encodeURIComponent).join("/")}`,
-          },
-        }),
-        "Copie",
-      );
-    },
+    copier,
 
     async supprimer(cle) {
       exiger(await client.fetch(url(cle), { method: "DELETE" }), "Suppression");
@@ -369,12 +385,16 @@ export function creerStockage(config: R2Config): Stockage {
     },
 
     async lienDeLecture(cle, nom) {
-      const lien = new URL(url(cle));
+      const fichier = nomDeFichier(cle, nom);
+      const copie = cleDOuverture(cle, fichier);
+      await copier(cle, copie);
+
+      const lien = new URL(url(copie));
       lien.searchParams.set("X-Amz-Expires", String(LIEN_SECONDES));
       // Opened in the browser, under a readable name.
       lien.searchParams.set(
         "response-content-disposition",
-        disposition(nomDeFichier(cle, nom)),
+        disposition(fichier),
       );
       const signe = await client.sign(lien.toString(), {
         method: "GET",

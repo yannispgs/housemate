@@ -260,7 +260,8 @@ describe("creerStockage", () => {
     expect(seconde?.searchParams.get("continuation-token")).toBe("suite");
   });
 
-  it("⚠️ produit un lien de lecture signé, temporaire, sous un nom lisible", async () => {
+  it("⚠️ ouvre une copie temporaire qui porte le nom, par un lien signé", async () => {
+    const appels = stub();
     const lien = new URL(
       await creerStockage(CONFIG).lienDeLecture(
         "fiches/f/abc.pdf",
@@ -268,11 +269,41 @@ describe("creerStockage", () => {
       ),
     );
 
-    expect(lien.pathname).toBe("/housemate-previews/fiches/f/abc.pdf");
+    // Emptied by the storage after a day; the saved file keeps its key.
+    const copie = "attente/ouvertures/abc/Facture%20balance.pdf";
+    expect(appels()).toHaveLength(1);
+    expect(appels()[0]?.method).toBe("PUT");
+    expect(appels()[0]?.url).toBe(`${BASE}/${copie}`);
+    expect(appels()[0]?.headers.get("x-amz-copy-source")).toBe(
+      "/housemate-previews/fiches/f/abc.pdf",
+    );
+    expect(lien.pathname).toBe(`/housemate-previews/${copie}`);
     expect(lien.searchParams.get("X-Amz-Expires")).toBe(String(LIEN_SECONDES));
     expect(lien.searchParams.get("X-Amz-Signature")).toMatch(/^[0-9a-f]{64}$/);
     expect(lien.searchParams.get("response-content-disposition")).toBe(
       "inline; filename*=UTF-8''Facture%20balance.pdf",
+    );
+  });
+
+  it("⚠️ n'ouvre rien si la copie échoue", async () => {
+    stub(() => new Response(null, { status: 403 }));
+
+    await expect(
+      creerStockage(CONFIG).lienDeLecture("fiches/f/abc.pdf", "Facture"),
+    ).rejects.toThrow("Copie refusé par le stockage : HTTP 403.");
+  });
+
+  it("⚠️ garde le nom d'un seul tenant au bout de l'adresse", async () => {
+    stub();
+    const lien = new URL(
+      await creerStockage(CONFIG).lienDeLecture(
+        "fiches/f/abc.pdf",
+        "Eau 12/2026\\bis\n",
+      ),
+    );
+
+    expect(decodeURIComponent(lien.pathname)).toBe(
+      "/housemate-previews/attente/ouvertures/abc/Eau 12-2026-bis-.pdf",
     );
   });
 
@@ -290,6 +321,7 @@ describe("creerStockage", () => {
     // Converted to JPEG before being sent.
     ["abc.jpg", "capture.png", "capture.jpg"],
   ])("⚠️ enregistre %s nommé « %s » sous ce nom", async (fichier, nom, attendu) => {
+    stub();
     const lien = new URL(
       await creerStockage(CONFIG).lienDeLecture(`fiches/f/${fichier}`, nom),
     );
