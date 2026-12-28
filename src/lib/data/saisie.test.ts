@@ -1331,9 +1331,13 @@ describe("intervention du carnet (§ 5.3)", () => {
 
   it("⚠️ refuse deux fois le même consommable ou la même échéance", () => {
     const echeance = { id: FICHE, occurrence: "2026-03-03" };
+    const id = "0a1b2c3d-1111-4222-8333-abcdefabcdef";
 
     expect(
-      lire(interventionSaisie, { ...base, consommables: [VIDANGE, VIDANGE] }),
+      lire(interventionSaisie, {
+        ...base,
+        consommables: [id, id.toUpperCase()],
+      }),
     ).toMatchObject({
       ok: false,
       erreurs: { consommables: "La même ligne est cochée deux fois." },

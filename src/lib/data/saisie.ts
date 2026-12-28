@@ -1035,8 +1035,9 @@ export const LIGNES_MAX = 100;
 const TROP_DE_LIGNES = `${LIGNES_MAX} lignes au plus.`;
 const LIGNE_EN_DOUBLE = "La même ligne est cochée deux fois.";
 
+/** Whatever their case: the database reads both as the same row. */
 const tousDistincts = (ids: readonly string[]) =>
-  new Set(ids).size === ids.length;
+  new Set(ids.map(id => id.toLowerCase())).size === ids.length;
 
 /** « 89,90 » is written with a comma in France; rounded to the cent. */
 const cout = z.preprocess(
@@ -1216,10 +1217,9 @@ export const visiteSaisie = z
         }),
       )
       .max(LIGNES_MAX, TROP_DE_LIGNES)
-      .refine(
-        soins => new Set(soins.map(s => s.echeanceId)).size === soins.length,
-        { error: "Un soin est coché deux fois." },
-      ),
+      .refine(soins => tousDistincts(soins.map(s => s.echeanceId)), {
+        error: "Un soin est coché deux fois.",
+      }),
     cout,
     note: z.preprocess(
       v => (typeof v === "string" && v.trim() === "" ? null : (v ?? null)),
