@@ -260,7 +260,8 @@ describe("creerStockage", () => {
     expect(seconde?.searchParams.get("continuation-token")).toBe("suite");
   });
 
-  it("⚠️ produit un lien de lecture signé, temporaire, sous un nom lisible", async () => {
+  it("⚠️ ouvre une copie temporaire qui porte le nom, par un lien signé", async () => {
+    const appels = stub();
     const lien = new URL(
       await creerStockage(CONFIG).lienDeLecture(
         "fiches/f/abc.pdf",
@@ -268,12 +269,80 @@ describe("creerStockage", () => {
       ),
     );
 
-    expect(lien.pathname).toBe("/housemate-previews/fiches/f/abc.pdf");
+    // Emptied by the storage after a day; the saved file keeps its key.
+    const copie = "attente/ouvertures/abc/Facture%20balance.pdf";
+    expect(appels()).toHaveLength(1);
+    expect(appels()[0]?.method).toBe("PUT");
+    expect(appels()[0]?.url).toBe(`${BASE}/${copie}`);
+    expect(appels()[0]?.headers.get("x-amz-copy-source")).toBe(
+      "/housemate-previews/fiches/f/abc.pdf",
+    );
+    expect(lien.pathname).toBe(`/housemate-previews/${copie}`);
     expect(lien.searchParams.get("X-Amz-Expires")).toBe(String(LIEN_SECONDES));
     expect(lien.searchParams.get("X-Amz-Signature")).toMatch(/^[0-9a-f]{64}$/);
     expect(lien.searchParams.get("response-content-disposition")).toBe(
       "inline; filename*=UTF-8''Facture%20balance.pdf",
     );
+  });
+
+  it("⚠️ ouvre le fichier lui-même, sans réessayer, si la copie échoue", async () => {
+    const journal = vi.spyOn(console, "error").mockReturnValue(undefined);
+    const appels = stub(() => new Response(null, { status: 503 }));
+    const lien = new URL(
+      await creerStockage(CONFIG).lienDeLecture("fiches/f/abc.pdf", "Facture"),
+    );
+
+    expect(appels()).toHaveLength(1);
+    expect(lien.pathname).toBe("/housemate-previews/fiches/f/abc.pdf");
+    expect(lien.searchParams.get("response-content-disposition")).toBe(
+      "inline; filename*=UTF-8''Facture.pdf",
+    );
+    expect(journal).toHaveBeenCalledOnce();
+    journal.mockRestore();
+  });
+
+  it("⚠️ n'attend pas un stockage qui ne répond plus", async () => {
+    const journal = vi.spyOn(console, "error").mockReturnValue(undefined);
+    const delai = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockReturnValue(AbortSignal.abort());
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_req: Request, init?: RequestInit) =>
+        init?.signal?.aborted
+          ? Promise.reject(init.signal.reason)
+          : Promise.resolve(new Response(null, { status: 200 })),
+      ),
+    );
+    const lien = new URL(
+      await creerStockage(CONFIG).lienDeLecture("fiches/f/abc.pdf", "Facture"),
+    );
+
+    expect(delai).toHaveBeenCalledWith(5000);
+    expect(lien.pathname).toBe("/housemate-previews/fiches/f/abc.pdf");
+    expect(journal).toHaveBeenCalledOnce();
+    delai.mockRestore();
+    journal.mockRestore();
+  });
+
+  it("recopie une fois quand deux appuis se suivent de trop près", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    const reponses = [429, 200];
+    const appels = stub(
+      () => new Response(null, { status: reponses.shift() ?? 500 }),
+    );
+    const ouverture = creerStockage(CONFIG).lienDeLecture(
+      "fiches/f/abc.pdf",
+      "Facture",
+    );
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
+    await vi.runAllTimersAsync();
+
+    expect(new URL(await ouverture).pathname).toBe(
+      "/housemate-previews/attente/ouvertures/abc/Facture.pdf",
+    );
+    expect(appels()).toHaveLength(2);
+    vi.useRealTimers();
   });
 
   it.each([
@@ -284,16 +353,22 @@ describe("creerStockage", () => {
       "Facture%20d%27eau%20%28mars%29%2A.pdf",
     ],
     ["abc.pdf", "Facture balance", "Facture%20balance.pdf"],
+    // A slash would start another folder, and cut the name.
+    ["abc.pdf", "Eau 12/2026\\bis\n", "Eau%2012-2026-bis-.pdf"],
     ["abc.pdf", "Relevé 12.2026", "Relev%C3%A9%2012.2026.pdf"],
     ["abc.pdf", "SCAN.PDF", "SCAN.PDF"],
     ["abc.jpg", "photo.jpeg", "photo.jpeg"],
     // Converted to JPEG before being sent.
     ["abc.jpg", "capture.png", "capture.jpg"],
   ])("⚠️ enregistre %s nommé « %s » sous ce nom", async (fichier, nom, attendu) => {
+    stub();
     const lien = new URL(
       await creerStockage(CONFIG).lienDeLecture(`fiches/f/${fichier}`, nom),
     );
 
+    expect(lien.pathname).toBe(
+      `/housemate-previews/attente/ouvertures/abc/${attendu}`,
+    );
     expect(lien.searchParams.get("response-content-disposition")).toBe(
       `inline; filename*=UTF-8''${attendu}`,
     );
