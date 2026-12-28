@@ -205,6 +205,9 @@ export const LIEN_SECONDES = 300;
 /** How long the copy to open may take before the file opens without it. */
 const COPIE_MS = 5000;
 
+/** R2 accepts about one write per second on a key. */
+const REPRISE_MS = 1100;
+
 export interface Stockage {
   /**
    * Un lien d'envoi signé pour UN fichier. Sa clé, son type, sa taille et
@@ -313,19 +316,25 @@ export function creerStockage(config: R2Config): Stockage {
 
   /**
    * The key to open: the named copy, or the file itself when the copy fails.
-   * The name is a convenience: a single, short attempt (`client.fetch` would
-   * retry for half a minute), and the file opens anyway.
+   * The name is a convenience: a short attempt (`client.fetch` would retry for
+   * half a minute), and the file opens anyway. Tried again only on a 429: two
+   * quick taps on the same file.
    */
   async function cleAOuvrir(cle: string, fichier: string): Promise<string> {
     const copie = cleDOuverture(cle, fichier);
+    const signal = AbortSignal.timeout(COPIE_MS);
+    const essayer = async () =>
+      fetch(await client.sign(url(copie), demandeDeCopie(cle)), { signal });
 
     try {
-      exiger(
-        await fetch(await client.sign(url(copie), demandeDeCopie(cle)), {
-          signal: AbortSignal.timeout(COPIE_MS),
-        }),
-        "Copie",
-      );
+      let reponse = await essayer();
+
+      if (reponse.status === 429) {
+        await new Promise(resolve => setTimeout(resolve, REPRISE_MS));
+        reponse = await essayer();
+      }
+
+      exiger(reponse, "Copie");
 
       return copie;
     } catch (error_) {

@@ -301,6 +301,50 @@ describe("creerStockage", () => {
     journal.mockRestore();
   });
 
+  it("⚠️ n'attend pas un stockage qui ne répond plus", async () => {
+    const journal = vi.spyOn(console, "error").mockReturnValue(undefined);
+    const delai = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockReturnValue(AbortSignal.abort());
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_req: Request, init?: RequestInit) =>
+        init?.signal?.aborted
+          ? Promise.reject(init.signal.reason)
+          : Promise.resolve(new Response(null, { status: 200 })),
+      ),
+    );
+    const lien = new URL(
+      await creerStockage(CONFIG).lienDeLecture("fiches/f/abc.pdf", "Facture"),
+    );
+
+    expect(delai).toHaveBeenCalledWith(5000);
+    expect(lien.pathname).toBe("/housemate-previews/fiches/f/abc.pdf");
+    expect(journal).toHaveBeenCalledOnce();
+    delai.mockRestore();
+    journal.mockRestore();
+  });
+
+  it("recopie une fois quand deux appuis se suivent de trop près", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    const reponses = [429, 200];
+    const appels = stub(
+      () => new Response(null, { status: reponses.shift() ?? 500 }),
+    );
+    const ouverture = creerStockage(CONFIG).lienDeLecture(
+      "fiches/f/abc.pdf",
+      "Facture",
+    );
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
+    await vi.runAllTimersAsync();
+
+    expect(new URL(await ouverture).pathname).toBe(
+      "/housemate-previews/attente/ouvertures/abc/Facture.pdf",
+    );
+    expect(appels()).toHaveLength(2);
+    vi.useRealTimers();
+  });
+
   it.each([
     // Chrome drops the whole name on a bare apostrophe.
     [
