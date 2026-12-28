@@ -13,7 +13,7 @@ function reply(code: number, text = "ok"): SmtpReply {
   return { code, lines: [text] };
 }
 
-/** Une connexion qui rejoue des réponses et note ce qu'on lui envoie. */
+/** A connection that replays replies and notes what it is sent. */
 function fakeConnection(replies: SmtpReply[]) {
   const sent: string[] = [];
   const events: string[] = [];
@@ -104,6 +104,30 @@ describe("deliver", () => {
     expect(events).toEqual(["tls", "close"]);
   });
 
+  it.each([
+    "QUIT",
+    "close",
+  ])("tient le message pour envoyé une fois accepté, même si %s échoue", async step => {
+    const { connection, sent } = fakeConnection([...HAPPY]);
+    const cut = () => Promise.reject(new Error("connexion coupée"));
+    const { send } = connection;
+
+    if (step === "close") {
+      connection.close = cut;
+    } else {
+      connection.send = line => (line === "QUIT" ? cut() : send(line));
+    }
+
+    await deliver(
+      connection,
+      { login: "l", key: "k" },
+      { from: "a@b.fr", to: "c@d.fr" },
+      "Subject: x\r\n\r\ncorps",
+    );
+
+    expect(sent).toContain("Subject: x\r\n\r\ncorps\r\n.");
+  });
+
   it("s'arrête à la première réponse refusée, en le disant, et ferme", async () => {
     const replies = [...HAPPY];
     replies[4] = { code: 535, lines: ["5.7.8 Authentication failed"] };
@@ -161,7 +185,7 @@ describe("buildMessage", () => {
     });
 
     expect(empty).toContain("From: noreply@house-mate.app\r\n");
-    // En-têtes, puis la ligne vide qui les sépare d'un corps vide.
+    // Headers, then the empty line between them and an empty body.
     expect(empty.endsWith("Content-Transfer-Encoding: base64\r\n")).toBe(true);
   });
 
