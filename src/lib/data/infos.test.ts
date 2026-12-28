@@ -525,3 +525,155 @@ describe("une date de naissance", () => {
     });
   });
 });
+
+describe("un animal (14/12/2026)", () => {
+  const lire = (champs: Record<string, string>) => lireInfos("animal", champs);
+
+  it("commence par l'espèce", () => {
+    expect(INFOS.animal.map(c => c.libelle)).toEqual([
+      "Espèce",
+      "Naissance",
+      "Vétérinaire",
+      "N° de puce",
+    ]);
+    expect(lire({ espece: "Lapin" })).toEqual({
+      ok: true,
+      valeur: [{ libelle: "Espèce", type: "texte", valeur: "Lapin" }],
+    });
+    expect(lire({ espece: "Dragon" }).ok).toBe(false);
+  });
+
+  it.each([
+    [{ naissanceJour: "1" }, { type: "date", valeur: "2020-06-01" }],
+    [{ naissanceJour: "" }, { type: "mois", valeur: "2020-06" }],
+  ] as const)("⚠️ garde la naissance avec ou sans le jour : %o", (jour, garde) => {
+    const attributs: Attribut[] = [{ libelle: "Naissance", ...garde }];
+    const lu = lire({ naissanceMois: "6", naissanceAnnee: "2020", ...jour });
+
+    expect(lu).toEqual({ ok: true, valeur: attributs });
+    expect(infosDe(attributs, "animal")).toEqual(attributs);
+    expect(valeursInfos(attributs, "animal")).toEqual({
+      naissanceMois: "6",
+      naissanceAnnee: "2020",
+      ...jour,
+    });
+    expect(avecInfos(attributs, "animal", [])).toEqual([]);
+  });
+
+  it("⚠️ un formulaire d'avant l'espèce n'efface ni elle, ni la naissance", () => {
+    const attributs: Attribut[] = [
+      { libelle: "Espèce", type: "texte", valeur: "Lapin" },
+      { libelle: "Naissance", type: "date", valeur: "2020-06-01" },
+    ];
+
+    expect(
+      lireInfos("animal", { naissance: "2020-06-01", puce: "" }, attributs),
+    ).toEqual({ ok: true, valeur: attributs });
+    expect(lireInfos("animal", { naissance: "" }, attributs)).toEqual({
+      ok: true,
+      valeur: attributs.slice(0, 1),
+    });
+    // Today's form can empty it.
+    expect(lireInfos("animal", { espece: "" }, attributs)).toEqual({
+      ok: true,
+      valeur: [],
+    });
+  });
+
+  it("⚠️ garde l'espèce hors liste d'une ancienne plante, elle seule", () => {
+    const attributs: Attribut[] = [
+      { libelle: "Espèce", type: "texte", valeur: "Lapin nain" },
+    ];
+
+    expect(lireInfos("animal", { espece: "Lapin nain" }, attributs)).toEqual({
+      ok: true,
+      valeur: attributs,
+    });
+    expect(lireInfos("animal", { espece: "Dragon" }, attributs)).toEqual({
+      ok: false,
+      erreurs: { espece: "Valeur inconnue." },
+    });
+  });
+
+  it("laisse la naissance vide", () => {
+    expect(lire({ naissanceJour: "", naissanceMois: "" })).toEqual({
+      ok: true,
+      valeur: [],
+    });
+    expect(valeursInfos([], "animal")).toEqual({});
+  });
+
+  const SANS_MOIS = "Le mois et l'année sont nécessaires.";
+
+  it.each([
+    [{ naissanceJour: "3" }, { naissanceMois: SANS_MOIS }],
+    [{ naissanceMois: "3" }, { naissanceMois: SANS_MOIS }],
+    [{ naissanceAnnee: "2020" }, { naissanceMois: SANS_MOIS }],
+    [
+      { naissanceJour: "29", naissanceMois: "2", naissanceAnnee: "2023" },
+      { naissanceJour: "Ce jour n'existe pas." },
+    ],
+  ])("refuse %o", (champs, erreurs) => {
+    expect(lire(champs as Record<string, string>)).toEqual({
+      ok: false,
+      erreurs,
+    });
+  });
+
+  it("⚠️ dérive une échéance par soin suivi", () => {
+    const attributs: Attribut[] = [
+      {
+        libelle: "Soins suivis",
+        type: "soins",
+        valeur: [
+          {
+            cle: "vaccin",
+            every: { count: 1, unit: "year" },
+            premier: "2027-05-03",
+          },
+          {
+            cle: "griffes",
+            every: { count: 6, unit: "week" },
+            premier: "2027-01-02",
+          },
+        ],
+      },
+    ];
+
+    expect(echeancesDerivees("animal", "Noisette", attributs)).toEqual([
+      {
+        source: "Soin vaccin",
+        titre: "Vaccin — Noisette",
+        recurrence: {
+          kind: "sinceCompletion",
+          after: { count: 1, unit: "year" },
+          firstOn: "2027-05-03",
+          source: "Soin vaccin",
+        },
+        toleranceJours: 0,
+        preavisJours: 30,
+        tenue: "ferme",
+        importance: "important",
+        rappels: [],
+        notifier: null,
+      },
+      {
+        source: "Soin griffes",
+        titre: "Griffes — Noisette",
+        recurrence: {
+          kind: "sinceCompletion",
+          after: { count: 6, unit: "week" },
+          firstOn: "2027-01-02",
+          source: "Soin griffes",
+        },
+        toleranceJours: 0,
+        preavisJours: 3,
+        tenue: "souple",
+        importance: "normal",
+        rappels: [],
+        notifier: null,
+      },
+    ]);
+    expect(echeancesDerivees("lieu", "Noisette", attributs)).toEqual([]);
+  });
+});

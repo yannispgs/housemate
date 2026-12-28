@@ -1,7 +1,7 @@
 /**
- * Remplir le foyer d'une preview avec le jeu fictif (`jeu-fictif.ts`), par
- * les mêmes fonctions que le formulaire d'ajout : sous la RLS, au nom d'un
- * membre du foyer (`commeMembre`).
+ * Filling a preview's household with the fictional data (`jeu-fictif.ts`),
+ * through the same functions as the add form: under RLS, on behalf of a member
+ * of the household (`commeMembre`).
  */
 import type {
   FicheFictive,
@@ -14,13 +14,15 @@ import {
   creerEcheance,
   creerFiche,
   creerGarantie,
+  modifierSoins,
   noterReleve,
   noterRemplacement,
   reglerEntretien,
   type Tx,
 } from "@/lib/data/store";
+import type { PlainDate } from "@/lib/domain/plain-date";
 
-/** Vrai si le foyer n'a encore aucune fiche ni aucune échéance. */
+/** True while the household has no fiche and no échéance yet. */
 export async function foyerVide(tx: Tx): Promise<boolean> {
   const [row] = await tx`
     select not exists (select from app.fiches)
@@ -29,7 +31,11 @@ export async function foyerVide(tx: Tx): Promise<boolean> {
   return row?.vide === true;
 }
 
-async function creerFicheFictive(tx: Tx, f: FicheFictive): Promise<number> {
+async function creerFicheFictive(
+  tx: Tx,
+  f: FicheFictive,
+  jour: PlainDate,
+): Promise<number> {
   const ficheId = await creerFiche(tx, f.fiche);
   await Promise.all([
     ...(f.entretien === null
@@ -51,7 +57,11 @@ async function creerFicheFictive(tx: Tx, f: FicheFictive): Promise<number> {
     }),
   ]);
 
-  return f.echeances.length;
+  if (f.soins.length > 0) {
+    await modifierSoins(tx, ficheId, f.soins, jour);
+  }
+
+  return f.echeances.length + f.soins.length;
 }
 
 async function creerGarantieFictive(tx: Tx, g: GarantieFictive): Promise<void> {
@@ -66,7 +76,7 @@ export async function remplirFoyer(
   jeu: JeuFictif,
 ): Promise<{ fiches: number; echeances: number; consommables: number }> {
   const [rattachees] = await Promise.all([
-    Promise.all(jeu.fiches.map(f => creerFicheFictive(tx, f))),
+    Promise.all(jeu.fiches.map(f => creerFicheFictive(tx, f, jeu.jour))),
     Promise.all(jeu.garanties.map(g => creerGarantieFictive(tx, g))),
     Promise.all(jeu.echeances.map(e => creerEcheance(tx, e))),
   ]);

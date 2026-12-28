@@ -32,7 +32,10 @@ import {
   remplacementSaisie,
   remplacementValide,
   SUGGESTIONS_MAX,
+  soinsSaisie,
   titreSaisie,
+  visiteSaisie,
+  visiteValide,
 } from "@/lib/data/saisie";
 import { fromISO } from "@/lib/domain/plain-date";
 
@@ -1160,6 +1163,86 @@ describe("erreurs des rappels pendant la saisie", () => {
   });
 });
 
+describe("visite chez le vétérinaire (14/12/2026)", () => {
+  const FICHE = "6f1c2c9e-5a5b-4e3e-9d3c-2b1f0a9e8d7c";
+  const VACCIN = {
+    echeanceId: "0b8a4c1e-2f3d-4a5b-8c6d-7e8f9a0b1c2d",
+    limite: "2026-12-20",
+  };
+  const base = {
+    ficheId: FICHE,
+    le: "2026-12-14",
+    motif: " Contrôle ",
+    soins: [],
+    cout: "",
+    note: " ",
+  };
+
+  it("lit un motif seul, ou des soins avec un coût et une note", () => {
+    expect(lire(visiteSaisie, base)).toEqual({
+      ok: true,
+      valeur: { ...base, motif: "Contrôle", cout: null, note: null },
+    });
+    expect(
+      lire(visiteSaisie, {
+        ...base,
+        motif: "",
+        soins: [VACCIN],
+        cout: "62,50",
+        note: " Tout va bien. ",
+      }),
+    ).toEqual({
+      ok: true,
+      valeur: {
+        ...base,
+        motif: null,
+        soins: [VACCIN],
+        cout: 62.5,
+        note: "Tout va bien.",
+      },
+    });
+    expect(lire(visiteSaisie, { ...base, note: undefined })).toMatchObject({
+      ok: true,
+      valeur: { note: null },
+    });
+  });
+
+  it("⚠️ refuse une visite sans motif ni soin, ou un soin coché deux fois", () => {
+    expect(lire(visiteSaisie, { ...base, motif: "  " })).toEqual({
+      ok: false,
+      erreurs: { motif: "Donne un motif ou coche au moins un soin." },
+    });
+    expect(lire(visiteSaisie, { ...base, soins: [VACCIN, VACCIN] })).toEqual({
+      ok: false,
+      erreurs: { soins: "Un soin est coché deux fois." },
+    });
+  });
+
+  it.each([
+    ["motif", "x".repeat(121)],
+    ["note", "x".repeat(2001)],
+    ["cout", "-5"],
+    ["le", "14/12/2026"],
+    ["ficheId", "x"],
+  ])("refuse un champ invalide : %s", (champ, valeur) => {
+    expect(lire(visiteSaisie, { ...base, [champ]: valeur })).toEqual({
+      ok: false,
+      erreurs: { [champ]: expect.any(String) },
+    });
+  });
+
+  it("⚠️ refuse une date dans le futur", () => {
+    const lue = lire(visiteSaisie, base);
+
+    expect(lue.ok && visiteValide(lue.valeur, fromISO("2026-12-13"))).toBe(
+      false,
+    );
+    expect(lue.ok && visiteValide(lue.valeur, fromISO("2026-12-14"))).toBe(
+      true,
+    );
+  });
+});
+
 describe("intervention du carnet (§ 5.3)", () => {
   const FICHE = "6f1c2c9e-5a5b-4e3e-9d3c-2b1f0a9e8d7c";
   const VIDANGE = "0b8a4c1e-2f3d-4a5b-8c6d-7e8f9a0b1c2d";
@@ -1392,6 +1475,49 @@ describe("arrosageSaisie (13/12/2026)", () => {
     ).toEqual({
       ok: false,
       erreurs: { periodes: "Octobre est dans deux périodes d'arrosage." },
+    });
+  });
+});
+
+describe("soinsSaisie — pets' care noted (14/12/2026)", () => {
+  const soin = { echeanceId: crypto.randomUUID(), limite: "2026-10-13" };
+  const lus = (soins: unknown, le = "2026-10-10") =>
+    lire(soinsSaisie, { soins, le });
+
+  it("accepts one animal or several, on a date", () => {
+    const soins = [soin, { ...soin, echeanceId: crypto.randomUUID() }];
+
+    expect(lus(soins)).toEqual({
+      ok: true,
+      valeur: { soins, le: "2026-10-10" },
+    });
+  });
+
+  it.each([
+    ["no animal", [], "Coche au moins un animal."],
+    [
+      "the same one twice",
+      [soin, { ...soin, echeanceId: soin.echeanceId.toUpperCase() }],
+      "Un animal est coché deux fois.",
+    ],
+    [
+      "more than twenty",
+      Array.from({ length: 21 }, () => ({
+        ...soin,
+        echeanceId: crypto.randomUUID(),
+      })),
+      "20 animaux au plus.",
+    ],
+  ])("⚠️ refuses %s", (_, soins, message) => {
+    expect(lus(soins)).toEqual({ ok: false, erreurs: { soins: message } });
+  });
+
+  it("refuses an unknown échéance or an unreadable date", () => {
+    expect(lus([{ ...soin, echeanceId: "x" }]).ok).toBe(false);
+    expect(lus([{ ...soin, limite: "13/10/2026" }]).ok).toBe(false);
+    expect(lus([soin], "")).toEqual({
+      ok: false,
+      erreurs: { le: "Date invalide." },
     });
   });
 });

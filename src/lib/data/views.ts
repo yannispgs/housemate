@@ -1,12 +1,13 @@
 /**
- * Des lignes de la base aux vues des écrans : l'Inventaire (fiches), l'Accueil
- * et À venir (échéances). Logique pure : l'état de chaque échéance vient du
- * domaine (`occurrence.ts`), l'importance effective aussi (`importance.ts`).
+ * From the database's rows to the screens' views: the inventory (fiches), the
+ * home page and « À venir » (échéances). Pure logic: each échéance's state
+ * comes from the domain (`occurrence.ts`), and so does its effective
+ * importance (`importance.ts`).
  *
- * L'accueil suit la SPEC § 10.1 : rang 1, les tâches critiques à faire ;
- * rang 3, les autres tâches à faire (dues, en tolérance, en retard) ; rang 4,
- * celles en préavis. Le rang 2 (événement en cours) viendra avec les séjours.
- * Une échéance dormante n'est qu'à « À venir ».
+ * The home page follows SPEC § 10.1: rank 1, the critical tasks to do; rank 3,
+ * the other tasks to do (due, within tolerance, late); rank 4, those under
+ * notice. Rank 2 (an event under way) will come with the stays. A dormant
+ * échéance is only in « À venir ».
  */
 
 import type { Carnet } from "@/lib/data/carnet";
@@ -36,14 +37,17 @@ import {
   toISO,
 } from "@/lib/domain/plain-date";
 import {
+  type Duration,
   nextOccurrence,
   type ScheduledRecurrence,
 } from "@/lib/domain/recurrence";
 import type { Reminder } from "@/lib/domain/reminders";
+import { type CleSoin, SOIN_LABELS } from "@/lib/domain/soins";
 import type {
   CategoryIcon,
   DeadlineView,
   Importance,
+  SoinsView,
   StatusTone,
   Tenure,
 } from "@/lib/ui/deadline";
@@ -88,7 +92,7 @@ export interface FicheRow {
   readonly attributs: readonly Attribut[];
 }
 
-/** Sans catégorie, une fiche se range sous « Sans catégorie ». */
+/** Without a category, a fiche is filed under « Sans catégorie ». */
 export const SANS_CATEGORIE = "Sans catégorie";
 
 export function recordViews(fiches: readonly FicheRow[]): RecordView[] {
@@ -109,9 +113,9 @@ export function recordViews(fiches: readonly FicheRow[]): RecordView[] {
 /* ------------------------------------------------------------------------ */
 
 export interface CompletionRow {
-  /** L'occurrence traitée, par sa date due. */
+  /** The occurrence dealt with, by its due date. */
   readonly occurrence: PlainDate;
-  /** La date réelle du geste. */
+  /** The real date it was done. */
   readonly faiteLe: PlainDate;
 }
 
@@ -119,39 +123,43 @@ export interface EcheanceRow {
   readonly id: string;
   readonly titre: string;
   readonly categorie: string | null;
-  /** `null` : récurrence illisible ou d'un motif pas encore pris en charge. */
+  /** `null`: recurrence unreadable, or of a pattern not supported yet. */
   readonly recurrence: ScheduledRecurrence | null;
   readonly toleranceJours: number;
-  /** `null` : pas de préavis réglé, 7 jours par défaut (§ 10.1). */
+  /** `null`: no notice set, 7 days by default (§ 10.1). */
   readonly preavisJours: number | null;
   readonly tenue: Tenure;
   readonly importance: Importance;
-  /** La fiche liée, pour « Voir la fiche ». */
+  /** The linked fiche, for « Voir la fiche ». */
   readonly ficheId: string | null;
   readonly ficheTitre: string | null;
-  /** Déjà traduit pour la personne qui regarde : « Foyer », « Moi »… */
+  /** Already worded for the person looking: « Foyer », « Moi »… */
   readonly destinataire: string;
-  /** À moi, à l'un de mes groupes, ou à tout le foyer (§ 6). */
+  /** For me, one of my groups, or the whole household (§ 6). */
   readonly pourMoi: boolean;
-  /** Jour de création : aucune occurrence n'est cherchée avant. */
+  /** Day of creation: no occurrence is looked for before it. */
   readonly creeLe: PlainDate;
   readonly completions: readonly CompletionRow[];
-  /** Les rappels ajoutés à la main ; ceux de l'importance se calculent. */
+  /** The reminders added by hand; those of the importance are computed. */
   readonly rappels: readonly Reminder[];
   /**
-   * Mon exception pour les notifications push (§ 6) : `true` la fait
-   * notifier quel que soit le tableau, `false` la tait, `null` suit le
-   * tableau.
+   * My exception for push notifications (§ 6): `true` makes it notify
+   * whatever the table says, `false` silences it, `null` follows the table.
    */
   readonly notifier: boolean | null;
   /**
-   * Un contrôle technique dérivé (§ 5.2) : « Fait » demande la date du
-   * passage et les défauts (décision du 14/12/2026). Absent : non.
+   * A derived technical inspection (§ 5.2): « Fait » asks for its date and
+   * the defects (decision of 14/12/2026). Absent: not one.
    */
   readonly controle?: boolean;
+  /**
+   * A pet's regular care (decision of 14/12/2026): « Fait » asks for its real
+   * date. Absent: not one.
+   */
+  readonly soin?: CleSoin;
 }
 
-/** Les niveaux de la base et de l'écran, vers ceux du domaine, et retour. */
+/** The levels of the database and the screen, to the domain's, and back. */
 export const TO_DOMAIN: Readonly<Record<Importance, DomainImportance>> = {
   critique: "critical",
   important: "important",
@@ -166,7 +174,7 @@ const FROM_DOMAIN: Readonly<Record<DomainImportance, Importance>> = {
   memo: "memoire",
 };
 
-/** Préavis par défaut d'une tâche dont personne n'a réglé le préavis. */
+/** Default notice of a task whose notice nobody has set. */
 export const PREAVIS_PAR_DEFAUT = 7;
 
 export interface Situee {
@@ -176,13 +184,13 @@ export interface Situee {
   readonly raised: boolean;
 }
 
-/** Avant toute date : la seule occurrence d'un motif à date unique. */
+/** Before any date: the only occurrence of a single-date pattern. */
 const ORIGINE = plainDate(1, 1, 1);
 
 /**
- * Le jour d'où chercher l'occurrence : la création, ou plus tôt si l'échéance
- * n'a qu'une date et qu'elle la précède. Un document saisi déjà expiré, une
- * date ponctuelle saisie en retard : l'occurrence est passée, elle compte.
+ * The day to look for the occurrence from: the creation, or earlier if the
+ * échéance has a single date which precedes it. A document entered already
+ * expired, a one-off date entered late: the occurrence is past, it counts.
  */
 export function debutRecherche(
   recurrence: ScheduledRecurrence,
@@ -288,26 +296,33 @@ function tone(state: OccurrenceState, importance: Importance): StatusTone {
 }
 
 /**
- * La sorte d'une échéance (§ 5.4), calculée d'après sa forme, jamais saisie :
- * une fin de garantie est dérivée d'une date d'achat (§ 5.2) ; un consommable
- * est un entretien (§ 5.3) ; le reste, un rappel.
+ * The kind of an échéance (§ 5.4), computed from its shape, never entered: an
+ * end of warranty is derived from a purchase date (§ 5.2); a consumable is
+ * maintenance (§ 5.3); a pet's care names its source; the rest, a reminder.
  */
-export type SorteEcheance = "garantie" | "entretien" | "rappel";
+export type SorteEcheance = "garantie" | "entretien" | "soin" | "rappel";
 
 export function sorteEcheance(row: EcheanceRow): SorteEcheance {
+  if (row.soin) {
+    return "soin";
+  }
+
   return row.recurrence?.kind === "derived" ? "garantie" : "rappel";
 }
 
 /**
- * L'icône d'une carte : d'abord la sorte (une fin de garantie garde son
- * icône, même rangée sous « Cuisine »), puis la catégorie ; générique à
- * défaut.
+ * A card's icon: first the kind (an end of warranty keeps its icon, even filed
+ * under « Cuisine »), then the category; generic failing that.
  */
 export function iconFor(
   categorie: string | null,
   sorte: SorteEcheance = "rappel",
 ): CategoryIcon {
   const c = (categorie ?? "").toLowerCase();
+
+  if (sorte === "soin") {
+    return "pet";
+  }
 
   if (sorte === "garantie" || /garantie/.test(c)) {
     return "warranty";
@@ -334,7 +349,12 @@ export function shortDate(day: PlainDate): string {
   return SHORT.format(new Date(Date.UTC(day.year, day.month - 1, day.day)));
 }
 
-function detail(s: Situee, today: PlainDate): string {
+/** The date, the notice under way, then what it is about: its fiche(s). */
+function detail(
+  s: Situee,
+  today: PlainDate,
+  sujets: readonly string[],
+): string {
   const { row, occurrence } = s;
   const parts = [longDate(occurrence.due)];
 
@@ -344,20 +364,63 @@ function detail(s: Situee, today: PlainDate): string {
     parts.push(`préavis ouvert depuis ${open} jours sur ${notice}`);
   }
 
-  if (row.ficheTitre !== null) {
-    parts.push(row.ficheTitre);
+  if (sujets.length > 0) {
+    parts.push(sujets.join(", "));
   }
 
   return parts.join(" · ");
 }
 
+/** What a care's card needs; `null` when the échéance is not a pet's care. */
+interface Soignee {
+  readonly s: Situee;
+  readonly cle: CleSoin;
+  readonly every: Duration;
+  readonly ficheId: string;
+  readonly nom: string;
+}
+
+function soignee(s: Situee): Soignee | null {
+  const { soin, recurrence, ficheId, ficheTitre, titre } = s.row;
+
+  return soin && ficheId !== null && recurrence?.kind === "sinceCompletion"
+    ? {
+        s,
+        cle: soin,
+        every: recurrence.after,
+        ficheId,
+        // A fiche hidden from me has no title here: the échéance names it.
+        nom: ficheTitre ?? titre,
+      }
+    : null;
+}
+
+function soinsView(
+  every: Duration,
+  animaux: readonly Soignee[],
+): { readonly soins: SoinsView } {
+  return {
+    soins: {
+      every,
+      animaux: animaux.map(({ s, ficheId, nom }) => ({
+        echeanceId: s.row.id,
+        ficheId,
+        nom,
+        dernier: iso(derniereFois(s.row)),
+        limite: toISO(s.occurrence.due),
+      })),
+    },
+  };
+}
+
 function deadlineView(s: Situee, today: PlainDate): DeadlineView {
   const { row, occurrence } = s;
+  const soin = soignee(s);
 
   return {
     id: row.id,
     title: row.titre,
-    detail: detail(s, today),
+    detail: detail(s, today, row.ficheTitre === null ? [] : [row.ficheTitre]),
     state: STATE_LABELS[occurrence.state],
     when: whenText(occurrence.due, today),
     category: row.categorie ?? SANS_CATEGORIE,
@@ -371,7 +434,7 @@ function deadlineView(s: Situee, today: PlainDate): DeadlineView {
     icon: iconFor(row.categorie, sorteEcheance(row)),
     window: null,
     frostRange: null,
-    // Reporter n'existe que pour les préparatifs d'un séjour (§ 3.6).
+    // Postponing exists only for a stay's preparations (§ 3.6).
     canPostpone: false,
     history: [...row.completions]
       .sort((a, b) => compare(b.faiteLe, a.faiteLe))
@@ -385,10 +448,11 @@ function deadlineView(s: Situee, today: PlainDate): DeadlineView {
         limite: toISO(occurrence.due),
       },
     }),
+    ...(soin && soinsView(soin.every, [soin])),
   };
 }
 
-/** AAAA-MM-JJ, ou `null`. */
+/** YYYY-MM-DD, or `null`. */
 const iso = (jour: PlainDate | null) => (jour === null ? null : toISO(jour));
 
 export const ACTIONNABLE: ReadonlySet<OccurrenceState> = new Set([
@@ -404,7 +468,7 @@ export const IMPORTANCE_RANK: Readonly<Record<Importance, number>> = {
   memoire: 3,
 };
 
-/** Le rang d'accueil (§ 10.1) ; `null` : pas à l'accueil. */
+/** The rank on the home page (§ 10.1); `null`: not on it. */
 function homeRank(s: Situee): 1 | 3 | 4 | null {
   if (ACTIONNABLE.has(s.occurrence.state)) {
     return s.importance === "critique" ? 1 : 3;
@@ -414,9 +478,9 @@ function homeRank(s: Situee): 1 | 3 | 4 | null {
 }
 
 /**
- * L'occurrence que « Fait » coche aujourd'hui ; `null` s'il n'y en a pas.
- * `enAvance` : même dormante — un contrôle technique se passe souvent avant
- * son préavis, et se note après coup (décision du 12/12/2026).
+ * The occurrence « Fait » ticks today; `null` if there is none. `enAvance`:
+ * even dormant — a technical inspection is often passed before its notice, and
+ * noted after the fact (decision of 12/12/2026).
  */
 export function occurrenceACocher(
   row: EcheanceRow,
@@ -431,22 +495,66 @@ export function occurrenceACocher(
 }
 
 /**
- * L'occurrence que « Fait » coche directement, aujourd'hui ; `null` s'il n'y
- * en a pas. Jamais un contrôle technique, qui demande sa date : un écran
- * resté sur l'ancienne version le cocherait aujourd'hui (14/12/2026).
+ * The occurrence « Fait » ticks directly, today; `null` if there is none.
+ * Never a technical inspection nor a pet's care, which ask for their date: a
+ * screen left on the old version would tick them today (14/12/2026).
  */
 export function occurrenceAFaire(
   row: EcheanceRow,
   today: PlainDate,
 ): PlainDate | null {
-  return row.controle ? null : occurrenceACocher(row, today);
+  return row.controle || row.soin ? null : occurrenceACocher(row, today);
+}
+
+/** A care to tick: its échéance, and the due date the screen showed. */
+export interface SoinEnvoye {
+  readonly echeanceId: string;
+  /** YYYY-MM-DD. */
+  readonly limite: string;
 }
 
 /**
- * Ce que « Fait » sur un contrôle technique coche (décision du 14/12/2026) :
- * l'occurrence que l'écran montrait (`limite`), passée le `le`. Si elle a
- * changé — notée entre-temps sur un autre écran —, rien : mieux vaut ne rien
- * enregistrer que cocher la suivante, qui décalerait toute la série.
+ * What noting care done on `le` ticks (decision of 14/12/2026): each at the
+ * occurrence the screen showed, even early or after the fact. If one of them
+ * changed meanwhile, nothing: better to record nothing than to tick the next
+ * one, which would shift the whole series.
+ */
+export function soinsACocher(
+  rows: readonly EcheanceRow[],
+  envoyes: readonly SoinEnvoye[],
+  le: PlainDate,
+  today: PlainDate,
+):
+  | {
+      readonly soins: readonly {
+        readonly id: string;
+        readonly occurrence: PlainDate;
+      }[];
+    }
+  | { readonly erreur: string } {
+  if (compare(le, today) > 0) {
+    return { erreur: "La date ne peut pas être dans le futur." };
+  }
+
+  const soins = envoyes.flatMap(({ echeanceId, limite }) => {
+    const row = rows.find(r => r.id === echeanceId);
+    const occurrence = row?.soin && occurrenceACocher(row, today, true);
+
+    return occurrence && toISO(occurrence) === limite
+      ? [{ id: echeanceId, occurrence }]
+      : [];
+  });
+
+  return soins.length < envoyes.length
+    ? { erreur: "Un soin a changé entre-temps : recharge la page." }
+    : { soins };
+}
+
+/**
+ * What « Fait » on a technical inspection ticks (decision of 14/12/2026): the
+ * occurrence the screen showed (`limite`), passed on `le`. If it changed —
+ * noted meanwhile on another screen —, nothing: better to record nothing than
+ * to tick the next one, which would shift the whole series.
  */
 export function controleACocher(
   row: EcheanceRow | undefined,
@@ -469,7 +577,7 @@ export function controleACocher(
   return { occurrence };
 }
 
-/** La date réelle de la dernière fois qu'elle a été faite ; `null` : jamais. */
+/** The real date it was last done; `null`: never. */
 export function derniereFois(row: EcheanceRow): PlainDate | null {
   return (
     row.completions
@@ -480,12 +588,12 @@ export function derniereFois(row: EcheanceRow): PlainDate | null {
 }
 
 /**
- * Les échéances qu'une intervention coche, chacune à l'occurrence que le
- * formulaire montrait (§ 5.3). `null` si l'une ne peut plus l'être : elle
- * n'est pas de l'entretien de la fiche (`entretien`), ou son occurrence a
- * changé — cochée ailleurs entre-temps. Mieux vaut ne rien enregistrer que
- * cocher la suivante, qui décalerait toute la série. Seul un contrôle
- * technique (`controles`) garde sa note, ses défauts relevés.
+ * The échéances an intervention ticks, each at the occurrence the form showed
+ * (§ 5.3). `null` if one of them no longer can be: it is not part of the
+ * fiche's maintenance (`entretien`), or its occurrence changed — ticked
+ * elsewhere meanwhile. Better to record nothing than to tick the next one,
+ * which would shift the whole series. Only a technical inspection
+ * (`controles`) keeps its note, the defects found.
  */
 export function echeancesACocher(
   rows: readonly EcheanceRow[],
@@ -510,7 +618,7 @@ export function echeancesACocher(
 }
 
 /* ------------------------------------------------------------------------ */
-/* Consommables du plan d'entretien (§ 5.3)                                 */
+/* Consumables of the maintenance plan (§ 5.3)                              */
 /* ------------------------------------------------------------------------ */
 
 export interface ConsommableSitue {
@@ -519,22 +627,22 @@ export interface ConsommableSitue {
   readonly state: OccurrenceState;
   readonly importance: Importance;
   readonly raised: boolean;
-  /** La date vient du compteur : c'est une estimation. */
+  /** The date comes from the counter: it is an estimate. */
   readonly estimee: boolean;
-  /** Le compteur estimé, arrondi à la centaine ; `null` sans relevé. */
+  /** The estimated counter, to the nearest hundred; `null` without a reading. */
   readonly estimation: number | null;
   /**
-   * Les kilomètres avant la limite, à la centaine (négatifs au-delà) ;
-   * `null` sans limite au compteur ou sans relevé.
+   * The kilometres left before the limit, to the nearest hundred (negative
+   * beyond); `null` without a counter limit or a reading.
    */
   readonly kmRestants: number | null;
 }
 
 /**
- * Un consommable comme une échéance « depuis la dernière fois » : il s'ouvre
- * au seuil de son objet (7,5 % de sa durée de vie par défaut), reste dû tant
- * qu'aucun remplacement n'est noté, et monte selon sa tenue — ferme jusqu'à
- * critique, souple jamais (§ 5.3). `null` sans échéance calculable.
+ * A consumable as an échéance « since the last time »: it opens at its
+ * object's threshold (7.5 % of its lifetime by default), stays due as long as
+ * no replacement is noted, and rises with its tenure — a firm one up to
+ * critical, a flexible one never (§ 5.3). `null` without a computable date.
  */
 export function situerConsommable(
   row: ConsommableRow,
@@ -554,7 +662,7 @@ export function situerConsommable(
   } else if (jours === 0) {
     state = "due";
   } else if (etat.reste <= 1) {
-    // Le préavis s'ouvre dans l'unité du terme : kilomètres ou durée.
+    // The notice opens in the unit of the term: kilometres or duration.
     state = "preavis";
   }
 
@@ -584,8 +692,8 @@ function kmAvantLimite(row: ConsommableRow, today: PlainDate): number | null {
 }
 
 /**
- * « dans 15 jours / 800 km » : au compteur, le premier des deux termes
- * suffit, la date (estimée) comme les kilomètres.
+ * « dans 15 jours / 800 km »: on the counter, the first of the two terms is
+ * enough, the (estimated) date as well as the kilometres.
  */
 function quandConsommable(c: ConsommableSitue, today: PlainDate): string {
   const quand = whenText(c.due, today);
@@ -621,7 +729,7 @@ function consommableView(c: ConsommableSitue, today: PlainDate): DeadlineView {
     when: quandConsommable(c, today),
     category: c.row.categorie ?? SANS_CATEGORIE,
     recipient: "Foyer",
-    // « Fait » demande d'abord la date et le compteur (§ 5.3).
+    // « Fait » first asks for the date and the counter (§ 5.3).
     verb: "Fait",
     note: NOTES[c.importance],
     importance: c.importance,
@@ -652,7 +760,7 @@ function consommableView(c: ConsommableSitue, today: PlainDate): DeadlineView {
   };
 }
 
-/** Le rang d'accueil d'un consommable (§ 10.1) ; `null` : pas à l'accueil. */
+/** A consumable's rank on the home page (§ 10.1); `null`: not on it. */
 function rangConsommable(c: ConsommableSitue): 1 | 3 | 4 | null {
   if (c.state === "due" || c.state === "retard") {
     return c.importance === "critique" ? 1 : 3;
@@ -662,7 +770,7 @@ function rangConsommable(c: ConsommableSitue): 1 | 3 | 4 | null {
 }
 
 /* ------------------------------------------------------------------------ */
-/* Accueil et À venir                                                       */
+/* Home page and « À venir »                                                */
 /* ------------------------------------------------------------------------ */
 
 interface Rangee {
@@ -672,30 +780,143 @@ interface Rangee {
   readonly vue: () => DeadlineView;
 }
 
+interface Affichee {
+  readonly s: Situee;
+  readonly rang: 1 | 3 | 4;
+}
+
+/** Past the same due date, how pressing each state is. */
+const GRAVITE: Readonly<Record<OccurrenceState, number>> = {
+  retard: 0,
+  due: 1,
+  tolerance: 2,
+  preavis: 3,
+  dormante: 4,
+};
+
+/** The most pressing first, among échéances due the same day. */
+function parPression(a: Affichee, b: Affichee): number {
+  return (
+    a.rang - b.rang ||
+    IMPORTANCE_RANK[a.s.importance] - IMPORTANCE_RANK[b.s.importance] ||
+    GRAVITE[a.s.occurrence.state] - GRAVITE[b.s.occurrence.state] ||
+    Number(b.s.row.tenue === "ferme") - Number(a.s.row.tenue === "ferme")
+  );
+}
+
 /**
- * L'accueil : rangs 1, 3 et 4, puis le plus pressant devant. Les
- * consommables y prennent place comme des échéances fermes.
+ * The same care due the same day for several animals (decision of
+ * 14/12/2026): one card, which looks like the most pressing of them. Its id
+ * is NOT an échéance's: the échéances to tick are in `soins`.
+ */
+function groupeView(
+  id: string,
+  tete: Situee,
+  animaux: readonly Soignee[],
+  { cle, every }: Pick<Soignee, "cle" | "every">,
+  today: PlainDate,
+): DeadlineView {
+  return {
+    ...deadlineView(tete, today),
+    id,
+    title: SOIN_LABELS[cle],
+    detail: detail(
+      tete,
+      today,
+      animaux.map(a => a.nom),
+    ),
+    history: animaux
+      .flatMap(({ s, nom }) =>
+        s.row.completions.map(({ faiteLe }) => ({ faiteLe, nom })),
+      )
+      .sort((a, b) => compare(b.faiteLe, a.faiteLe))
+      .slice(0, 3)
+      .map(c => ({ date: shortDate(c.faiteLe), text: c.nom })),
+    // Each animal has its own fiche, linked by name on the card.
+    ficheId: null,
+    ...soinsView(every, animaux),
+  };
+}
+
+/**
+ * The échéances of the home page. The same care, due the same day, at the
+ * same interval and for the same person, makes a single line.
+ */
+function rangeesEcheances(
+  rows: readonly EcheanceRow[],
+  today: PlainDate,
+): Rangee[] {
+  const groupes = new Map<string, Affichee[]>();
+  const parId = new Map<string, number>();
+
+  for (const row of rows) {
+    const s = situer(row, today);
+    const rang = s && homeRank(s);
+
+    if (!s || !rang) {
+      continue;
+    }
+
+    const soin = soignee(s);
+    const cle = soin ? `${idGroupe(soin)}${precision(soin)}` : row.id;
+    const groupe = groupes.get(cle);
+
+    if (groupe) {
+      groupe.push({ s, rang });
+
+      continue;
+    }
+
+    groupes.set(cle, [{ s, rang }]);
+
+    if (soin) {
+      const id = idGroupe(soin);
+      parId.set(id, (parId.get(id) ?? 0) + 1);
+    }
+  }
+
+  return [...groupes.values()].map(groupe => {
+    groupe.sort(parPression);
+    const animaux = groupe
+      .flatMap(({ s }) => soignee(s) ?? [])
+      .sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+    const [{ s, rang }] = groupe as [Affichee];
+    const [premier] = animaux;
+
+    return {
+      rang,
+      importance: s.importance,
+      due: s.occurrence.due,
+      vue: () => {
+        if (premier === undefined || animaux.length === 1) {
+          return deadlineView(s, today);
+        }
+
+        const id = idGroupe(premier);
+        // Another card for this care that day: the id says what differs.
+        const unique = parId.get(id) === 1 ? id : `${id}${precision(premier)}`;
+
+        return groupeView(unique, s, animaux, premier, today);
+      },
+    };
+  });
+}
+
+const idGroupe = ({ cle, s }: Soignee) =>
+  `soin-${cle}-${toISO(s.occurrence.due)}`;
+
+const precision = ({ every, s }: Soignee) =>
+  `-${every.count}-${every.unit}-${s.row.destinataire}`;
+
+/**
+ * The home page: ranks 1, 3 and 4, then the most pressing first. Consumables
+ * take their place in it like firm échéances.
  */
 export function homeDeadlines(
   rows: readonly EcheanceRow[],
   today: PlainDate,
   consommables: readonly ConsommableRow[] = [],
 ): DeadlineView[] {
-  const echeances = rows.flatMap((row): Rangee[] => {
-    const s = situer(row, today);
-    const rang = s && homeRank(s);
-
-    return s && rang
-      ? [
-          {
-            rang,
-            importance: s.importance,
-            due: s.occurrence.due,
-            vue: () => deadlineView(s, today),
-          },
-        ]
-      : [];
-  });
   const remplacements = consommables.flatMap((row): Rangee[] => {
     const c = situerConsommable(row, today);
     const rang = c && rangConsommable(c);
@@ -712,18 +933,18 @@ export function homeDeadlines(
       : [];
   });
 
-  return [...echeances, ...remplacements]
+  return [...rangeesEcheances(rows, today), ...remplacements]
     .sort(
       (a, b) =>
         a.rang - b.rang ||
-        // En préavis, la critique passe en tête de son rang.
+        // Under notice, the critical one comes first in its rank.
         IMPORTANCE_RANK[a.importance] - IMPORTANCE_RANK[b.importance] ||
         compare(a.due, b.due),
     )
     .map(r => r.vue());
 }
 
-/** À venir : toute échéance qui a une occurrence, et tout consommable, à sa date. */
+/** « À venir »: every échéance with an occurrence, every dated consumable. */
 export function upcomingItems(
   rows: readonly EcheanceRow[],
   today: PlainDate,
@@ -762,8 +983,8 @@ export function upcomingItems(
 }
 
 /**
- * Ce que dit un accueil vide : la prochaine échéance, et quand elle
- * apparaîtra (« quand son préavis s'ouvrira »). `null` s'il n'y a rien.
+ * What an empty home page says: the next échéance, and when it will appear
+ * (« quand son préavis s'ouvrira »). `null` if there is nothing.
  */
 export function nextUpText(
   rows: readonly EcheanceRow[],
@@ -792,8 +1013,8 @@ export interface Recap {
 }
 
 /**
- * La semaine du récap, du lundi au dimanche : celle de demain, comme le
- * sous-titre de l'écran (`recapWeek`). Le dimanche, c'est donc la suivante.
+ * The digest's week, Monday to Sunday: tomorrow's, like the screen's subtitle
+ * (`recapWeek`). On Sunday, it is therefore the following one.
  */
 export function semaineDuRecap(today: PlainDate): {
   lundi: PlainDate;
@@ -819,9 +1040,9 @@ function noteDeLaSemaine(fermes: number): string {
 }
 
 /**
- * Le récap (handoff de design, § C). « Ce qui vient » : les occurrences de la
- * semaine du récap, et celles déjà à faire qui traînent. « Fait » : les sept
- * derniers jours. Les échéances « pour mémoire » n'y figurent jamais (§ 6).
+ * The digest (design handoff, § C). « Ce qui vient »: the occurrences of the
+ * digest's week, and those already to do that linger. « Fait »: the last seven
+ * days. « Pour mémoire » échéances never appear in it (§ 6).
  */
 export function recap(rows: readonly EcheanceRow[], today: PlainDate): Recap {
   const { lundi, dimanche } = semaineDuRecap(today);
@@ -896,13 +1117,13 @@ export function recap(rows: readonly EcheanceRow[], today: PlainDate): Recap {
 }
 
 /**
- * Ce que l'en-tête du bureau dit du foyer : « Foyer · Dulong » pour un foyer
- * nommé « Foyer Dulong » ou « Dulong ». Vide sans nom.
+ * What the desktop header says of the household: « Foyer · Dulong » for one
+ * named « Foyer Dulong » or « Dulong ». Empty without a name.
  */
 export function libelleFoyer(nom: string | null): string {
   const brut = (nom ?? "").trim();
   const sansFoyer = brut.replace(/^foyer(?=\s|$)/i, "").trim();
-  // « de », « des », « du », « d' » ne tombent qu'après « Foyer ».
+  // « de », « des », « du », « d' » are only dropped after « Foyer ».
   const reste =
     sansFoyer === brut ? brut : sansFoyer.replace(/^(?:d(?:es?|u)\s+|d')/i, "");
 
@@ -914,20 +1135,20 @@ export function libelleFoyer(nom: string | null): string {
 }
 
 /* ------------------------------------------------------------------------ */
-/* La fiche : ses échéances et ses consommables                             */
+/* The fiche: its échéances and its consumables                             */
 /* ------------------------------------------------------------------------ */
 
-/** Une échéance liée à une fiche ; un tap ouvre sa carte dans une modale. */
+/** An échéance linked to a fiche; a tap opens its card in a modal. */
 export interface EcheanceDeFiche {
   readonly id: string;
   readonly titre: string;
-  /** « dans 19 jours », « depuis 2 jours » ; `null` sans occurrence. */
+  /** « dans 19 jours », « depuis 2 jours »; `null` without an occurrence. */
   readonly quand: string | null;
-  /** Sa carte d'échéance ; `null` sans occurrence (rien à montrer de plus). */
+  /** Its card; `null` without an occurrence (nothing more to show). */
   readonly vue: DeadlineView | null;
 }
 
-/** Les échéances liées à une fiche, de la plus proche à la plus lointaine. */
+/** A fiche's échéances, from the nearest to the furthest. */
 export function echeancesDeFiche(
   rows: readonly EcheanceRow[],
   ficheId: string,
@@ -949,23 +1170,23 @@ export function echeancesDeFiche(
     }));
 }
 
-/** Un consommable du carnet d'entretien : son dernier et son prochain remplacement. */
+/** A consumable of the log: its last and its next replacement. */
 export interface LigneConsommable {
   readonly id: string;
   readonly intitule: string;
-  /** « 3 mars 2022 · 45 000 km » ; `null` : jamais remplacé. */
+  /** « 3 mars 2022 · 45 000 km »; `null`: never replaced. */
   readonly dernier: string | null;
-  /** « vers le 12 janvier 2027 · 165 000 km » ; `null` : incalculable. */
+  /** « vers le 12 janvier 2027 · 165 000 km »; `null`: not computable. */
   readonly prochain: string | null;
-  /** « dans 19 jours » ; `null` sans prochain remplacement. */
+  /** « dans 19 jours »; `null` without a next replacement. */
   readonly quand: string | null;
-  /** Il manque le compteur d'un remplacement, ou un relevé (§ 5.3). */
+  /** A replacement's counter, or a reading, is missing (§ 5.3). */
   readonly donneeManquante: boolean;
-  /** Sa carte d'échéance ; `null` sans prochain remplacement. */
+  /** Its card; `null` without a next replacement. */
   readonly vue: DeadlineView | null;
 }
 
-/** Les plus proches devant ; sans date, à la fin. */
+/** The nearest first; without a date, last. */
 function parDate(a: PlainDate | undefined, b: PlainDate | undefined): number {
   if (a === undefined || b === undefined) {
     return Number(a === undefined) - Number(b === undefined);
@@ -992,7 +1213,7 @@ function ligneConsommable(row: ConsommableRow, today: PlainDate): Ligne {
     donneeManquante,
   };
 
-  // Jamais remplacé : pas de point de départ, donc pas d'échéance.
+  // Never replaced: no starting point, hence no échéance.
   if (dernier === undefined) {
     return {
       ...ligne,
@@ -1032,7 +1253,7 @@ function ligneConsommable(row: ConsommableRow, today: PlainDate): Ligne {
   };
 }
 
-/** Les consommables d'une fiche, le prochain à remplacer devant. */
+/** A fiche's consumables, the next one to replace first. */
 export function consommablesDeFiche(
   rows: readonly ConsommableRow[],
   ficheId: string,

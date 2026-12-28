@@ -1,7 +1,9 @@
 /** How a fiche attribute is displayed: « 13 octobre 2026 », « 2 ans ». */
 import type { Attribut } from "@/lib/data/saisie";
+import { LIBELLE_NAISSANCE_ANIMAL } from "@/lib/data/soins";
 import { libellePlage, rythme, VOLUME_LABELS } from "@/lib/domain/arrosage";
 import type { PlainDate } from "@/lib/domain/plain-date";
+import { rythmeSoin, SOIN_LABELS } from "@/lib/domain/soins";
 
 const LONG = new Intl.DateTimeFormat("fr-FR", {
   day: "numeric",
@@ -35,6 +37,64 @@ export function age(
   return aujourdhui.year - naissance.annee - (passe ? 0 : 1);
 }
 
+/** « 1 octobre 2026 », from YYYY-MM-DD. */
+export const dateLongue = (iso: string) =>
+  LONG.format(new Date(`${iso}T00:00:00Z`));
+
+/** Under two years, a pet's age is told in months. */
+const AGE_EN_MOIS = 24;
+
+/**
+ * A pet's age from its birth, YYYY-MM-DD or YYYY-MM: « 8 mois », « 6 ans ».
+ * `null` for an upcoming birth: no negative age.
+ */
+export function ageAnimal(
+  naissance: string,
+  aujourdhui: PlainDate,
+): string | null {
+  const [annee, mois, jour = 1] = naissance.split("-").map(Number) as [
+    number,
+    number,
+    number?,
+  ];
+  const revolus =
+    (aujourdhui.year - annee) * 12 +
+    (aujourdhui.month - mois) -
+    (aujourdhui.day < jour ? 1 : 0);
+
+  if (revolus < 0) {
+    return null;
+  }
+
+  if (revolus === 0) {
+    return "moins d'un mois";
+  }
+
+  return revolus < AGE_EN_MOIS
+    ? `${revolus} mois`
+    : `${Math.floor(revolus / 12)} ans`;
+}
+
+/** A pet's birth followed by its age; any other date, alone. */
+function avecAge(
+  attribut: Extract<Attribut, { type: "date" | "mois" }>,
+  texte: string,
+  aujourdhui: PlainDate | undefined,
+): string {
+  const atteint =
+    attribut.libelle === LIBELLE_NAISSANCE_ANIMAL && aujourdhui !== undefined
+      ? ageAnimal(attribut.valeur, aujourdhui)
+      : null;
+
+  return atteint === null ? texte : `${texte} · ${atteint}`;
+}
+
+const MOIS_ANNEE = new Intl.DateTimeFormat("fr-FR", {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
 const EUROS = new Intl.NumberFormat("fr-FR", {
   style: "currency",
   currency: "EUR",
@@ -57,7 +117,7 @@ export function valeurAffichee(
     case "temperature":
       return celsius(attribut.valeur);
     case "date":
-      return LONG.format(new Date(`${attribut.valeur}T00:00:00Z`));
+      return avecAge(attribut, dateLongue(attribut.valeur), aujourdhui);
     case "jour": {
       const { jour, mois, annee } = attribut.valeur;
       // A leap year: 29 February is written even without a year.
@@ -89,6 +149,16 @@ export function valeurAffichee(
           p =>
             `${libellePlage(p)} : ${rythme(p.every)}, ${VOLUME_LABELS[p.volume].toLowerCase()}`,
         )
+        .join(" ; ");
+    case "mois":
+      return avecAge(
+        attribut,
+        MOIS_ANNEE.format(new Date(`${attribut.valeur}-01T00:00:00Z`)),
+        aujourdhui,
+      );
+    case "soins":
+      return attribut.valeur
+        .map(s => `${SOIN_LABELS[s.cle]} : ${rythmeSoin(s.every)}`)
         .join(" ; ");
     case "duree": {
       const [un, plusieurs] = UNITES[attribut.valeur.unit];

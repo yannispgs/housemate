@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import type { EcheanceRow } from "@/lib/data/views";
+import { soinsProposables } from "@/lib/data/visite";
+import { fromISO } from "@/lib/domain/plain-date";
+
+const d = fromISO;
+const TODAY = d("2026-12-14");
+
+const vaccin = (champs: Partial<EcheanceRow> = {}): EcheanceRow => ({
+  id: "vaccin",
+  titre: "Vaccin",
+  categorie: null,
+  recurrence: {
+    kind: "sinceCompletion",
+    after: { count: 1, unit: "year" },
+    firstOn: d("2027-03-01"),
+  },
+  toleranceJours: 0,
+  preavisJours: 14,
+  tenue: "souple",
+  importance: "normal",
+  ficheId: "rex",
+  ficheTitre: "Rex",
+  destinataire: "Foyer",
+  pourMoi: true,
+  creeLe: d("2026-01-01"),
+  completions: [],
+  rappels: [],
+  notifier: null,
+  soin: "vaccin",
+  ...champs,
+});
+
+const proposer = (row: EcheanceRow, soins: readonly string[] = ["vaccin"]) =>
+  soinsProposables([row], { soins }, TODAY);
+
+describe("soinsProposables", () => {
+  it("propose un soin même loin de sa date, avec de quoi annoncer le prochain", () => {
+    expect(proposer(vaccin())).toEqual([
+      {
+        echeanceId: "vaccin",
+        nom: "Vaccin",
+        limite: "2027-03-01",
+        every: { count: 1, unit: "year" },
+        dernier: null,
+      },
+    ]);
+    expect(
+      proposer(
+        vaccin({
+          completions: [
+            { occurrence: d("2026-03-01"), faiteLe: d("2026-03-10") },
+          ],
+        }),
+      ),
+    ).toMatchObject([{ limite: "2027-03-10", dernier: "2026-03-10" }]);
+  });
+
+  it("⚠️ écarte ce qui n'est pas un soin ouvert de la fiche", () => {
+    expect(proposer(vaccin(), [])).toEqual([]);
+    expect(proposer(vaccin({ soin: undefined }))).toEqual([]);
+    expect(proposer(vaccin({ recurrence: null }))).toEqual([]);
+    expect(
+      proposer(vaccin({ recurrence: { kind: "once", on: d("2027-01-01") } })),
+    ).toEqual([]);
+  });
+});

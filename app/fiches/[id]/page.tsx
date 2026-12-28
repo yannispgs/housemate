@@ -4,12 +4,15 @@ import { connection } from "next/server";
 import { z } from "zod";
 import { AjouterPiece } from "@/components/ajout/AjouterPiece";
 import { CarnetEntretien } from "@/components/CarnetEntretien";
+import { CarnetSante } from "@/components/CarnetSante";
 import { AnniversaireFiche } from "@/components/fiche/AnniversaireFiche";
 import { ArrosageFiche } from "@/components/fiche/ArrosageFiche";
 import { EcheancesFiche } from "@/components/fiche/EcheancesFiche";
 import { FinDeFiche } from "@/components/fiche/FinDeFiche";
 import { InfosFiche } from "@/components/fiche/InfosFiche";
 import { PlantationFiche } from "@/components/fiche/PlantationFiche";
+import { PoidsFiche } from "@/components/fiche/PoidsFiche";
+import { SoinsFiche } from "@/components/fiche/SoinsFiche";
 import { TitreFiche } from "@/components/fiche/TitreFiche";
 import { TypeFiche } from "@/components/fiche/TypeFiche";
 import { GraphiqueKilometrage } from "@/components/GraphiqueKilometrage";
@@ -33,15 +36,18 @@ import {
   marquesConnues,
 } from "@/lib/data/saisie";
 import { enMonNom } from "@/lib/data/server";
+import { especeDe, LIBELLES_SUIVI, soinsDe } from "@/lib/data/soins";
 import {
   lireAnniversaire,
   lireCarnet,
   lireFiche,
+  lirePesees,
   lirePlanEntretien,
   lireReglagesAnniversaires,
   listerCategories,
   listerConsommables,
   listerEcheances,
+  listerEcheancesSoins,
   listerEmplacements,
   listerMarques,
 } from "@/lib/data/store";
@@ -55,9 +61,11 @@ import {
   occurrenceACocher,
   shortDate,
 } from "@/lib/data/views";
+import { soinsProposables } from "@/lib/data/visite";
 import { toISO } from "@/lib/domain/plain-date";
-import { annuler, cocher, controler } from "../../_actions/echeances";
+import { annuler, cocher, controler, soigner } from "../../_actions/echeances";
 import { intervenir, remplacer } from "../../_actions/entretien";
+import { noterVisite } from "../../_actions/sante";
 
 export const metadata: Metadata = { title: "Fiche" };
 
@@ -78,6 +86,7 @@ export default async function Page({
   }
 
   await connection();
+  const today = aujourdhuiAParis();
   const [
     fiche,
     emplacements,
@@ -89,6 +98,8 @@ export default async function Page({
     rows,
     consommables,
     categories,
+    pesees,
+    echeancesSoins,
   ] = await enMonNom(tx =>
     Promise.all([
       lireFiche(tx, id.data),
@@ -101,6 +112,8 @@ export default async function Page({
       listerEcheances(tx),
       listerConsommables(tx),
       listerCategories(tx),
+      lirePesees(tx, id.data),
+      listerEcheancesSoins(tx, id.data, today),
     ]),
   );
 
@@ -108,18 +121,21 @@ export default async function Page({
     notFound();
   }
 
-  const today = aujourdhuiAParis();
   const jour = { iso: toISO(today), court: shortDate(today) };
-  const actions = { cocher, annuler, remplacer, controler };
+  const actions = { cocher, annuler, remplacer, controler, soigner };
   const echeances = echeancesDeFiche(rows, fiche.id, today);
   const consommablesDuCarnet = consommables.filter(c => c.ficheId === fiche.id);
   const plante = fiche.nature === "plante";
+  const animal = fiche.nature === "animal";
   const sectionPlante = plantation(fiche.attributs);
   const periodesArrosage = arrosageDe(fiche.attributs);
-  // A plant's own are in their own, editable section (§ 12.4).
-  const informations = plante
-    ? fiche.attributs.filter(a => !LIBELLES_PLANTATION.includes(a.libelle))
-    : fiche.attributs;
+  // A plant's own are in their own, editable section (§ 12.4), like a pet's
+  // followed care.
+  const enSection = new Set([
+    ...(plante ? LIBELLES_PLANTATION : []),
+    ...(animal ? LIBELLES_SUIVI : []),
+  ]);
+  const informations = fiche.attributs.filter(a => !enSection.has(a.libelle));
   // The basic infos of its nature, editable (§ 4.1).
   const avecInfos = INFOS[fiche.nature].length > 0;
   // A living vehicle or equipment: maintenance can be added to it.
@@ -183,8 +199,8 @@ export default async function Page({
         />
       )}
 
-      {/* Archivée, ses rappels sont arrêtés : en régler un ne servirait à
-          rien, et le laisserait croire. */}
+      {/* Archived, its reminders are stopped: setting one would be useless,
+          and suggest otherwise. */}
       {fiche.nature === "personne" && fiche.archiveeLe === null && (
         <AnniversaireFiche
           ficheId={fiche.id}
@@ -245,9 +261,46 @@ export default async function Page({
         />
       )}
 
-      {/* Un véhicule ou un équipement a toujours son carnet, même vide :
-          c'est de là qu'on ajoute son premier entretien (12/12/2026). */}
-      {(carnet.entretien || entretenue) && (
+      {animal && (
+        <SoinsFiche
+          ficheId={fiche.id}
+          espece={especeDe(fiche.attributs)}
+          soins={soinsDe(fiche.attributs)}
+          echeances={echeancesSoins}
+          aujourdhui={jour.iso}
+          modifiable={fiche.archiveeLe === null}
+        />
+      )}
+
+      {/* No key on it: the page refreshes as soon as a visit is saved, and a
+          remount would lose the form while its file is still being sent. */}
+      {animal && (
+        <CarnetSante
+          entrees={carnet.entrees}
+          pieces={fiche.pieces}
+          annee={today.year}
+          modifiable={fiche.archiveeLe === null}
+          visite={{
+            ficheId: fiche.id,
+            soins: soinsProposables(rows, carnet, today),
+            noter: noterVisite,
+          }}
+        />
+      )}
+
+      {animal && (
+        <PoidsFiche
+          ficheId={fiche.id}
+          pesees={pesees}
+          aujourdhui={jour.iso}
+          modifiable={fiche.archiveeLe === null}
+        />
+      )}
+
+      {/* A vehicle or an equipment always has its log, even empty: its first
+          maintenance is added from there (12/12/2026). A pet has its health
+          log instead. */}
+      {!animal && (carnet.entretien || entretenue) && (
         <CarnetEntretien
           ajout={entretenue}
           consommables={consommablesDeFiche(consommables, fiche.id, today)}

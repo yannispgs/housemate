@@ -1,15 +1,15 @@
 /**
- * Le jeu de données fictif des previews : « à l'image du foyer » (décision du
- * 2026-10-10), jamais ses vraies données. Un couple et un jeune enfant, une
- * maison avec une véranda et un jardin, une voiture. ⚠️ Le dépôt est public :
- * aucun prénom réel, aucune commune, aucune date de vie réelle.
+ * The previews' fictional data: « in the household's image » (decision of
+ * 2026-10-10), never its real data. A couple and a young child, a house with a
+ * veranda and a garden, a car, two rabbits. ⚠️ The repository is public: no
+ * real first name, no town, no real date of anyone's life.
  *
- * Toutes les dates sont relatives au jour où la preview est remplie
- * (décision du 2026-10-12) : une preview ouverte aujourd'hui montre des
- * échéances dues, en préavis, en retard et faites, quel que soit le jour.
+ * Every date is relative to the day the preview is filled (decision of
+ * 2026-10-12): a preview opened today shows échéances due, in notice, late and
+ * done, whatever the day.
  *
- * Chaque saisie passe par la même validation que le formulaire d'ajout :
- * le jeu ne peut pas contenir ce que l'app refuserait.
+ * Each entry goes through the same validation as the add form: the data cannot
+ * hold what the app would refuse.
  */
 import { LIBELLE_PREMIERE_IMMATRICULATION } from "@/lib/data/infos";
 import { attributsPlante, type PotOuTerre } from "@/lib/data/plantes";
@@ -24,6 +24,12 @@ import {
   nouvelleEcheance,
   nouvelleGarantie,
 } from "@/lib/data/saisie";
+import {
+  LIBELLE_ESPECE,
+  LIBELLE_NAISSANCE_ANIMAL,
+  lireSoins,
+  type SoinSaisi,
+} from "@/lib/data/soins";
 import type { DureeDeVie, NouvellePieceJointe } from "@/lib/data/store";
 import type { TenueConsommable } from "@/lib/domain/entretien";
 import {
@@ -32,13 +38,14 @@ import {
   type PlainDate,
   toISO,
 } from "@/lib/domain/plain-date";
+import { type CleSoin, SOINS_PAR_ESPECE } from "@/lib/domain/soins";
 
 type Garantie = ReturnType<typeof nouvelleGarantie>;
 
 /**
- * La facture fictive, déposée une fois pour toutes dans le stockage des
- * previews (`housemate-previews`, 2026-10-16) : toutes les previews la
- * référencent, aucune ne la dépose.
+ * The fictional invoice, put once and for all in the previews' storage
+ * (`housemate-previews`, 2026-10-16): every preview references it, none
+ * uploads it.
  */
 export const FACTURE_FICTIVE: Omit<NouvellePieceJointe, "ficheId"> = {
   nom: "Facture (fictive)",
@@ -49,14 +56,14 @@ export const FACTURE_FICTIVE: Omit<NouvellePieceJointe, "ficheId"> = {
 
 export interface GarantieFictive {
   readonly garantie: Garantie;
-  /** Les pièces jointes de sa fiche (`ficheId` posé à l'insertion). */
+  /** Its fiche's attachments (`ficheId` set on insertion). */
   readonly pieces: readonly Omit<NouvellePieceJointe, "ficheId">[];
 }
 
 export interface ConsommableFictif {
   readonly intitule: string;
   readonly duree: DureeDeVie;
-  /** Sa tenue propre ; `null` : celle de l'objet. */
+  /** Its own tenue; `null`: the object's. */
   readonly tenue: TenueConsommable | null;
   readonly remplacements: readonly {
     readonly le: PlainDate;
@@ -66,26 +73,30 @@ export interface ConsommableFictif {
 
 export interface FicheFictive {
   readonly fiche: NouvelleFiche;
-  /** Les échéances rattachées à cette fiche (`ficheId` posé à l'insertion). */
+  /** The échéances of this fiche (`ficheId` set on insertion). */
   readonly echeances: readonly NouvelleEcheance[];
-  /** Les réglages d'entretien de l'objet ; `null` : ceux par défaut. */
+  /** The object's maintenance settings; `null`: the default ones. */
   readonly entretien: {
     readonly tenue: TenueConsommable;
     readonly seuil: number;
   } | null;
-  /** Le plan d'entretien (§ 5.3), vide le plus souvent. */
+  /** The maintenance plan (§ 5.3), most often empty. */
   readonly consommables: readonly ConsommableFictif[];
-  /** Les relevés du compteur de la fiche. */
+  /** The fiche's counter readings. */
   readonly releves: readonly {
     readonly le: PlainDate;
     readonly valeur: number;
   }[];
+  /** A pet's followed care, whose échéances are derived on insertion. */
+  readonly soins: readonly SoinSaisi[];
 }
 
 export interface JeuFictif {
+  /** The day everything is dated from. */
+  readonly jour: PlainDate;
   readonly fiches: readonly FicheFictive[];
   readonly garanties: readonly GarantieFictive[];
-  /** Les échéances sans fiche : un rendez-vous, une corvée. */
+  /** The échéances without a fiche: an appointment, a chore. */
   readonly echeances: readonly NouvelleEcheance[];
 }
 
@@ -122,10 +133,47 @@ export function jeuFictif(today: PlainDate): JeuFictif {
     entretien: null,
     consommables: [],
     releves: [],
+    soins: [],
   });
-  // En pot ou en terre, l'emplacement (§ 12.4) et les seuils de gel (§ 12.2) :
-  // de quoi essayer le filtre et la veille gel. Ceux de chaleur, sur une
-  // seule : la frise montre aussi un côté non renseigné.
+  /** A rabbit and its care, each with the days since the last time. */
+  const lapin = (
+    titre: string,
+    naissance: Attribut,
+    depuis: Readonly<Partial<Record<CleSoin, number>>>,
+  ): FicheFictive => {
+    const champs = SOINS_PAR_ESPECE.Lapin.flatMap(({ cle, every }) => {
+      const jours = depuis[cle];
+
+      return jours === undefined
+        ? []
+        : [
+            [`${cle}Suivi`, "on"],
+            [`${cle}Nombre`, String(every.count)],
+            [`${cle}Unite`, every.unit],
+            [`${cle}Dernier`, jour(-jours)],
+          ];
+    });
+    const soins = lireSoins("Lapin", Object.fromEntries(champs), today);
+
+    /* c8 ignore next 3 -- the entries above are valid, the test checks it. */
+    if (!soins.ok) {
+      throw new Error(Object.values(soins.erreurs).join(" "));
+    }
+
+    return {
+      ...fiche(
+        "animal",
+        titre,
+        "Animaux",
+        [],
+        [texte(LIBELLE_ESPECE, "Lapin"), naissance],
+      ),
+      soins: soins.valeur,
+    };
+  };
+  // Potted or in the ground, the location (§ 12.4) and the frost thresholds
+  // (§ 12.2): enough to try the filter and the frost watch. Heat ones, on a
+  // single plant: the frieze also shows a side left empty.
   const plante = (
     pot: PotOuTerre,
     emplacement: string,
@@ -153,6 +201,7 @@ export function jeuFictif(today: PlainDate): JeuFictif {
   });
 
   return {
+    jour: today,
     fiches: [
       {
         ...fiche(
@@ -160,7 +209,7 @@ export function jeuFictif(today: PlainDate): JeuFictif {
           "La voiture",
           "Véhicule",
           [
-            // Ferme, en préavis : son importance monte à l'approche (§ 3.8a).
+            // Firm, in notice: its importance rises as it approaches (§ 3.8a).
             echeance({
               titre: "Contrôle technique",
               categorie: "Véhicule",
@@ -196,31 +245,31 @@ export function jeuFictif(today: PlainDate): JeuFictif {
             { libelle: "Puissance", type: "nombre", valeur: 100, unite: "ch" },
           ],
         ),
-        // Environ 40 km par jour (§ 5.3, rythme).
+        // About 40 km a day (§ 5.3, pace).
         releves: [
           { le: addDays(today, -730), valeur: 61_000 },
           { le: addDays(today, -365), valeur: 75_600 },
           { le: addDays(today, -150), valeur: 84_200 },
           { le: addDays(today, -20), valeur: 89_400 },
         ],
-        // Une voiture se tient à temps : ses consommables montent (§ 5.3).
+        // A car is kept on time: its consumables rise (§ 5.3).
         entretien: { tenue: "ferme", seuil: 0.075 },
         consommables: [
-          // Limite à 91 000 km, 90 200 estimés : en préavis, à l'accueil.
+          // Limit at 91,000 km, 90,200 estimated: in notice, on the home screen.
           {
             intitule: "Vidange",
             tenue: null,
             duree: { compteur: 15_000, temps: { count: 1, unit: "year" } },
             remplacements: [{ le: addDays(today, -200), compteur: 76_000 }],
           },
-          // Loin : seulement dans À venir, à une date estimée.
+          // Far off: only in « À venir », at an estimated date.
           {
             intitule: "Courroie de distribution",
             tenue: null,
             duree: { compteur: 120_000, temps: { count: 10, unit: "year" } },
             remplacements: [{ le: addMonths(today, -70), compteur: 0 }],
           },
-          // Souple malgré la voiture ferme : en retard, mais sans monter.
+          // Soft despite the firm car: late, but without rising.
           {
             intitule: "Essuie-glaces",
             tenue: "souple",
@@ -234,7 +283,7 @@ export function jeuFictif(today: PlainDate): JeuFictif {
         "Le citronnier en pot",
         "Jardin",
         [
-          // Depuis la dernière fois (motif 4) : en préavis.
+          // Since the last time (pattern 4): in notice.
           echeance({
             titre: "Engrais du citronnier",
             categorie: "Jardin",
@@ -276,7 +325,7 @@ export function jeuFictif(today: PlainDate): JeuFictif {
         "Le rosier grimpant",
         "Jardin",
         [
-          // Fait il y a trois jours : figure au récap.
+          // Done three days ago: in the summary.
           echeance({
             titre: "Fleurs fanées du rosier",
             categorie: "Jardin",
@@ -312,7 +361,7 @@ export function jeuFictif(today: PlainDate): JeuFictif {
         ],
       ),
       fiche("equipement", "Le détecteur de fumée", "Maison", [
-        // Critique et à faire : rang 1 de l'accueil, en tête de tout.
+        // Critical and to do: rank 1 of the home screen, above everything.
         echeance({
           titre: "Changer la pile du détecteur de fumée",
           categorie: "Maison",
@@ -326,7 +375,7 @@ export function jeuFictif(today: PlainDate): JeuFictif {
         }),
       ]),
       fiche("equipement", "L'aspirateur", "Nettoyage", [
-        // Dû depuis quelques jours : à faire, rang 3 de l'accueil.
+        // Due for a few days: to do, rank 3 of the home screen.
         echeance({
           titre: "Changer le filtre de l'aspirateur",
           categorie: "Maison",
@@ -371,7 +420,7 @@ export function jeuFictif(today: PlainDate): JeuFictif {
         "Le passeport",
         "Administratif",
         [
-          // Loin : seulement dans À venir.
+          // Far off: only in « À venir ».
           echeance({
             titre: "Renouveler le passeport",
             categorie: "Administratif",
@@ -385,10 +434,26 @@ export function jeuFictif(today: PlainDate): JeuFictif {
         ],
         [date("Date d'expiration", toISO(addMonths(today, 24)))],
       ),
+      // The vaccine and the claws fall on the same day for both; one birth has
+      // its day, the other only its month.
+      lapin(
+        "Noisette",
+        date(LIBELLE_NAISSANCE_ANIMAL, toISO(addMonths(today, -50))),
+        { vaccin: 350, griffes: 40, vermifuge: 60 },
+      ),
+      lapin(
+        "Réglisse",
+        {
+          libelle: LIBELLE_NAISSANCE_ANIMAL,
+          type: "mois",
+          valeur: toISO(addMonths(today, -14)).slice(0, 7),
+        },
+        { vaccin: 350, griffes: 40 },
+      ),
       fiche("lieu", "La véranda", "Maison"),
     ],
     garanties: [
-      // Fin de garantie dans trois semaines : en préavis, pour mémoire.
+      // End of warranty in three weeks: in notice, as a memo.
       garantie(
         {
           titre: "Le lave-linge",
@@ -420,7 +485,7 @@ export function jeuFictif(today: PlainDate): JeuFictif {
         nombre: 2,
         unite: "week",
       }),
-      // Critique, en préavis : en tête du rang 4.
+      // Critical, in notice: at the top of rank 4.
       echeance({
         titre: "Rendez-vous de vaccination de l'enfant",
         categorie: "Santé",
@@ -431,9 +496,9 @@ export function jeuFictif(today: PlainDate): JeuFictif {
         toleranceJours: 0,
         preavisJours: 30,
       }),
-      // Ferme et dépassée : en retard, rang 3. Une échéance ponctuelle à date
-      // passée ne le pourrait pas : aucune occurrence n'est cherchée avant le
-      // jour de création, qui est aujourd'hui.
+      // Firm and overdue: late, rank 3. A one-off échéance with a past date
+      // could not be: no occurrence is looked for before the day of creation,
+      // which is today.
       echeance({
         titre: "Purger les radiateurs",
         categorie: "Maison",
@@ -452,7 +517,7 @@ export function jeuFictif(today: PlainDate): JeuFictif {
         nombre: 1,
         unite: "month",
       }),
-      // Loin : n'apparaît qu'À venir, et dans « le prochain rendez-vous ».
+      // Far off: only in « À venir », and in « le prochain rendez-vous ».
       echeance({
         titre: "Renouveler le nom de domaine",
         categorie: "Administratif",

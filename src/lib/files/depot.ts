@@ -1,19 +1,18 @@
 /**
- * Joindre un fichier à une fiche (la facture d'un objet), en deux temps :
+ * Attach a file to a fiche (an object's invoice), and if need be to one of its
+ * visits (a prescription), in two steps:
  *
- * 1. `autoriserEnvoi` : le fichier annoncé est-il acceptable, la fiche
- *    visible de la personne connectée, le quota respecté ? Si oui, un lien
- *    d'envoi signé vers la zone d'attente du stockage, valable 5 minutes, pour
- *    ce type et cette taille seulement.
- * 2. `confirmerEnvoi` : une fois le fichier envoyé par le navigateur, le
- *    serveur relit ce que le stockage a VRAIMENT reçu (taille, type, premiers
- *    octets) sans croire le navigateur, le recopie dans la zone des fiches, et
- *    l'enregistre.
+ * 1. `autoriserEnvoi`: is the announced file acceptable, the fiche visible to
+ *    the signed-in person, the visit one of its own, the quota respected? If
+ *    so, a signed upload link to the storage's waiting area, valid 5 minutes,
+ *    for this type and this size only.
+ * 2. `confirmerEnvoi`: once the browser has sent the file, the server reads
+ *    again what the storage REALLY received (size, type, first bytes) without
+ *    trusting the browser, copies it to the fiches' area, and records it.
  *
- * Logique pure : la base, le stockage et l'identifiant aléatoire sont
- * injectés. Un échec laisse au pire un objet orphelin dans le stockage
- * (effacé au bout d'un jour en zone d'attente), jamais une ligne qui pointe
- * vers rien.
+ * Pure logic: the database, the storage and the random identifier are
+ * injected. A failure leaves at worst an orphan object in the storage (erased
+ * after a day in the waiting area), never a row that points to nothing.
  */
 import { z } from "zod";
 import {
@@ -30,7 +29,12 @@ import {
 
 export interface DepotDeps {
   ficheVisible(ficheId: string): Promise<boolean>;
-  /** Le volume des pièces jointes déjà enregistrées par le foyer. */
+  /** Is this intervention one of this fiche's? */
+  interventionDeFiche(
+    ficheId: string,
+    interventionId: string,
+  ): Promise<boolean>;
+  /** The volume of the attachments already recorded by the household. */
   volumeFoyer(): Promise<number>;
   enregistrer(piece: {
     ficheId: string;
@@ -38,6 +42,7 @@ export interface DepotDeps {
     typeMime: string;
     taille: number;
     cle: string;
+    interventionId: string | null;
   }): Promise<string>;
   readonly stockage: Stockage;
   identifiant(): string;
@@ -58,11 +63,19 @@ export type ResultatConfirmation =
   | Refus;
 
 const ficheId = z.uuid();
+/** Absent: the file is attached to the fiche alone. */
+const interventionId = z.uuid().nullish();
 
 const INTROUVABLE: Refus = {
   ok: false,
   statut: 404,
   erreur: "Fiche introuvable.",
+};
+
+const VISITE_INTROUVABLE: Refus = {
+  ok: false,
+  statut: 404,
+  erreur: "Visite introuvable sur cette fiche.",
 };
 
 const PLEIN: Refus = {
@@ -71,7 +84,7 @@ const PLEIN: Refus = {
   erreur: "L'espace des pièces jointes du foyer est plein (2 Go).",
 };
 
-/** Le nom affiché : celui donné, sinon celui du fichier, raccourci. */
+/** The name displayed: the one given, otherwise the file's, shortened. */
 export function nomAffiche(donne: string | null, fichier: string): string {
   const nom = (donne ?? "").trim() || fichier.trim() || "Pièce jointe";
 
@@ -80,9 +93,35 @@ export function nomAffiche(donne: string | null, fichier: string): string {
 }
 
 /**
- * Le foyer peut-il recevoir `taille` octets de plus ? Les envois en attente
- * comptent aussi : demander des liens sans jamais confirmer ne contourne pas
- * le quota.
+ * What forbids attaching to this fiche, and to this visit if there is one;
+ * `null` if nothing does. The database refuses another fiche's visit too, but
+ * with an exception.
+ */
+async function refusDeCible(
+  fiche: string,
+  intervention: string | null,
+  deps: DepotDeps,
+): Promise<Refus | null> {
+  // Someone else's private fiche, or another household's, is invisible: same
+  // answer as a fiche that does not exist.
+  if (!(await deps.ficheVisible(fiche))) {
+    return INTROUVABLE;
+  }
+
+  if (
+    intervention !== null &&
+    !(await deps.interventionDeFiche(fiche, intervention))
+  ) {
+    return VISITE_INTROUVABLE;
+  }
+
+  return null;
+}
+
+/**
+ * Can the household receive `taille` more bytes? The uploads waiting count
+ * too: asking for links without ever confirming does not get around the
+ * quota.
  */
 async function place(taille: number, deps: DepotDeps): Promise<boolean> {
   const [enregistre, enAttente] = await Promise.all([
@@ -96,14 +135,16 @@ async function place(taille: number, deps: DepotDeps): Promise<boolean> {
 export async function autoriserEnvoi(
   demande: {
     readonly ficheId: unknown;
+    readonly interventionId?: unknown;
     readonly type: unknown;
     readonly taille: unknown;
   },
   deps: DepotDeps,
 ): Promise<ResultatAutorisation> {
   const id = ficheId.safeParse(demande.ficheId);
+  const visite = interventionId.safeParse(demande.interventionId);
 
-  if (!id.success) {
+  if (!id.success || !visite.success) {
     return { ok: false, statut: 400, erreur: "Fiche ou fichier manquant." };
   }
 
@@ -116,10 +157,10 @@ export async function autoriserEnvoi(
     return { ok: false, statut: 400, erreur: verification.erreur };
   }
 
-  // Une fiche privée d'un autre, ou d'un autre foyer, est invisible : même
-  // réponse qu'une fiche qui n'existe pas.
-  if (!(await deps.ficheVisible(id.data))) {
-    return INTROUVABLE;
+  const refus = await refusDeCible(id.data, visite.data ?? null, deps);
+
+  if (refus !== null) {
+    return refus;
   }
 
   const taille = demande.taille as number;
@@ -140,6 +181,7 @@ export async function autoriserEnvoi(
 export async function confirmerEnvoi(
   demande: {
     readonly ficheId: unknown;
+    readonly interventionId?: unknown;
     readonly cle: unknown;
     readonly nom: string | null;
     readonly nomFichier: string;
@@ -147,17 +189,20 @@ export async function confirmerEnvoi(
   deps: DepotDeps,
 ): Promise<ResultatConfirmation> {
   const id = ficheId.safeParse(demande.ficheId);
+  const visite = interventionId.safeParse(demande.interventionId);
   const attente =
     id.success && typeof demande.cle === "string"
       ? lireCleEnAttente(demande.cle, id.data)
       : null;
 
-  if (!id.success || attente === null) {
+  if (!id.success || !visite.success || attente === null) {
     return { ok: false, statut: 400, erreur: "Envoi inconnu." };
   }
 
-  if (!(await deps.ficheVisible(id.data))) {
-    return INTROUVABLE;
+  const refus = await refusDeCible(id.data, visite.data ?? null, deps);
+
+  if (refus !== null) {
+    return refus;
   }
 
   const source = demande.cle as string;
@@ -171,8 +216,8 @@ export async function confirmerEnvoi(
     };
   }
 
-  // Le lien d'envoi fige déjà le type et la taille ; on relit malgré tout ce
-  // qui a été reçu, puis le contenu lui-même.
+  // The upload link already fixes the type and the size; what was received is
+  // still read again, then the content itself.
   const conforme =
     recu.type === attente.type &&
     recu.taille > 0 &&
@@ -192,7 +237,7 @@ export async function confirmerEnvoi(
     };
   }
 
-  // L'envoi en attente est déjà compté dans le volume du stockage.
+  // The waiting upload is already counted in the storage's volume.
   if (!(await place(0, deps))) {
     await deps.stockage.supprimer(source);
 
@@ -206,8 +251,9 @@ export async function confirmerEnvoi(
     typeMime: attente.type,
     taille: recu.taille,
     cle: attente.definitive,
+    interventionId: visite.data ?? null,
   });
-  // Sans gravité si cela échoue : la zone d'attente se vide d'elle-même.
+  // Harmless if this fails: the waiting area empties itself.
   await deps.stockage.supprimer(source).catch(() => undefined);
 
   return { ok: true, id: piece };
