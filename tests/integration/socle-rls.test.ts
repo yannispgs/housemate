@@ -3,14 +3,14 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { DIRECT_URL } from "./env";
 
 /**
- * Les règles d'accès du socle (migration 0003), éprouvées avec les rôles de
- * l'app et non avec le propriétaire : lui contourne la RLS.
+ * The base access rules (migration 0003), tried with the app's roles and not
+ * as the owner, who bypasses RLS.
  */
 const owner = postgres(DIRECT_URL, { max: 1, onnotice: () => {} });
 
 type Tx = postgres.TransactionSql;
 
-/** La seule ligne d'un résultat qui doit en contenir exactement une. */
+/** The only row of a result that must have exactly one. */
 function one(rows: readonly postgres.Row[]): postgres.Row {
   const [row] = rows;
 
@@ -81,10 +81,10 @@ beforeEach(async () => {
 });
 
 /**
- * Ouvre la session de `userId` comme devra le faire l'app : identité posée
- * pour la seule transaction (jamais pour la session, qui fuirait derrière le
- * pooler), lue une première fois en propriétaire, PUIS rôle `authenticated`.
- * Cet ordre est obligatoire : voir `app.utilisateur_courant()`, migration 0003.
+ * Opens the session of `userId` as the app must: the identity set for the
+ * transaction only (never for the session, which would leak behind the
+ * pooler), read a first time as the owner, THEN the `authenticated` role.
+ * This order is mandatory: see `app.utilisateur_courant()`, migration 0003.
  */
 async function openSession(tx: Tx, userId: string): Promise<void> {
   await tx`
@@ -93,7 +93,7 @@ async function openSession(tx: Tx, userId: string): Promise<void> {
   await tx`set local role authenticated`;
 }
 
-/** Exécute `run` comme le ferait l'app pour `userId`. */
+/** Runs `run` as the app would for `userId`. */
 async function as<T>(userId: string, run: (tx: Tx) => Promise<T>): Promise<T> {
   return (await owner.begin(async tx => {
     await openSession(tx, userId);
@@ -162,6 +162,7 @@ describe("le rôle anonymous", () => {
     "push_envoyes",
     "anniversaires",
     "reglages_anniversaires",
+    "alertes_csp",
   ])("n'a aucun accès à app.%s", async table => {
     await expect(
       asAnonymous(tx => tx`select 1 from ${tx("app")}.${tx(table)}`),
@@ -234,9 +235,9 @@ describe("l'isolement entre foyers", () => {
   });
 
   it("reconnaît la personne dès la première requête d'une connexion neuve", async () => {
-    // Sur une connexion neuve, pg_session_jwt perd l'identité si son premier
-    // appel a lieu dans une fonction SECURITY DEFINER. `openSession` l'évite ;
-    // seule une connexion neuve peut le vérifier.
+    // On a new connection, pg_session_jwt loses the identity if its first
+    // call is made inside a SECURITY DEFINER function. `openSession` avoids
+    // it; only a new connection can check that.
     const fresh = postgres(DIRECT_URL, { max: 1, onnotice: () => {} });
 
     try {
@@ -533,7 +534,7 @@ describe("l'archivage", () => {
 
     expect(supprimees.map(r => r.count)).toEqual([0, 0]);
     expect(n).toBe(2);
-    // Rien n'est dit d'une fiche qu'on ne voit pas.
+    // Nothing is said of a fiche one cannot see.
     expect(one(vides)).toEqual({ leur: null, privee: null });
   });
 
@@ -544,8 +545,8 @@ describe("l'archivage", () => {
       where contype = 'f' and confrelid = 'app.fiches'::regclass
       order by 1`;
 
-    // Une table nouvelle rattachée aux fiches s'ajoute ici, en connaissance
-    // de cause : elle rend la fiche non vide.
+    // A new table attached to the fiches is added here, knowingly: it makes
+    // the fiche non-empty.
     expect(cles.map(c => c.tab)).toEqual([
       "app.anniversaires",
       "app.consommables",

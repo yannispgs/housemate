@@ -6,6 +6,7 @@ const VIOLATION = {
   directive: "img-src",
   blocked: "https://cdn.evil.example",
   page: "https://www.house-mate.app/fiches/[id]",
+  source: null,
 };
 /** 19:41 in Paris. */
 const QUAND = new Date("2026-12-28T18:41:00Z");
@@ -30,6 +31,7 @@ describe("messageBlocage", () => {
     ["form-action", "échanger des données"],
     ["frame-ancestors", "Un autre site a voulu afficher HouseMate"],
     ["frame-src", "La page a voulu charger"],
+    ["base-uri", "détourner ses scripts"],
   ])("explains %s in plain words", (directive, words) => {
     const { text } = messageBlocage({ ...VIOLATION, directive }, QUAND);
 
@@ -40,6 +42,16 @@ describe("messageBlocage", () => {
     const { text } = messageBlocage({ ...VIOLATION, blocked: "inline" }, QUAND);
 
     expect(text).toContain("inline (code écrit dans la page)");
+    expect(text).not.toContain("Venant de");
+  });
+
+  it("says which other site the code came from, with nothing to click", () => {
+    const { text } = messageBlocage(
+      { ...VIOLATION, blocked: "eval", source: "https://tiers.example" },
+      QUAND,
+    );
+
+    expect(text).toContain("  Venant de : hxxps://tiers[.]example\n");
   });
 });
 
@@ -123,10 +135,13 @@ describe("signalerBlocages", () => {
     );
 
     expect(sql).not.toHaveBeenCalled();
-    expect(console.error).toHaveBeenCalledWith("[csp] pas d'alerte", failure);
+    expect(console.error).toHaveBeenCalledWith(
+      "[csp] alerte en échec",
+      failure,
+    );
   });
 
-  it("marks a failed attempt, without holding back the others", async () => {
+  it("confirms what was sent only, a failure holding back no other", async () => {
     const sql = database({ id: 7 }, { id: 8 });
     const failure = new Error("relais muet");
     const envoyer = vi
@@ -140,12 +155,15 @@ describe("signalerBlocages", () => {
     );
 
     expect(envoyer).toHaveBeenCalledTimes(2);
-    expect(console.error).toHaveBeenCalledWith("[csp] envoi échoué", failure);
-    // Two reservations, and one failure: the first attempt's.
+    expect(console.error).toHaveBeenCalledWith(
+      "[csp] alerte en échec",
+      failure,
+    );
+    // Two reservations, and one confirmation: the second attempt's.
     expect(sql.mock.calls.map(([, ...values]) => values)).toEqual([
       ["img-src", VIOLATION.blocked],
       ["font-src", VIOLATION.blocked],
-      [7],
+      [8],
     ]);
   });
 
@@ -157,6 +175,9 @@ describe("signalerBlocages", () => {
       deps({ sql: () => vi.fn().mockRejectedValue(failure) }),
     );
 
-    expect(console.error).toHaveBeenCalledWith("[csp] pas d'alerte", failure);
+    expect(console.error).toHaveBeenCalledWith(
+      "[csp] alerte en échec",
+      failure,
+    );
   });
 });

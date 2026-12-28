@@ -1,7 +1,10 @@
 import postgres from "postgres";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { Sql } from "@/lib/auth/store";
-import { marquerEchec, reserverAlerte } from "@/lib/security/csp-alert-store";
+import {
+  confirmerAlerte,
+  reserverAlerte,
+} from "@/lib/security/csp-alert-store";
 import { DIRECT_URL } from "./env";
 
 /**
@@ -31,6 +34,17 @@ const kind = (n: number | string) => ({
   blocked: `https://n${n}.example`,
 });
 
+/** Reserves an alert that then leaves. */
+async function alertSent(violation: ReturnType<typeof kind>) {
+  const id = await reserverAlerte(sql, violation);
+
+  if (id !== null) {
+    await confirmerAlerte(sql, id);
+  }
+
+  return id;
+}
+
 async function elapse(interval: string): Promise<void> {
   await owner`
     update app.alertes_csp
@@ -46,7 +60,7 @@ async function rowCount(): Promise<number> {
 
 describe("one e-mail per kind of violation", () => {
   it("stays silent for 30 days, then may alert again", async () => {
-    expect(await reserverAlerte(sql, kind(1))).toEqual(expect.any(Number));
+    expect(await alertSent(kind(1))).toEqual(expect.any(Number));
     expect(await reserverAlerte(sql, kind(1))).toBeNull();
 
     await elapse("29 days 23 hours");
@@ -96,25 +110,21 @@ describe("three e-mails a day at most", () => {
   });
 });
 
-describe("a failed attempt", () => {
+describe("an attempt nobody confirmed: failed, or cut short", () => {
   it("gives its kind back after an hour, not at once", async () => {
-    const id = await reserverAlerte(sql, kind(1));
-    await marquerEchec(sql, id as number);
-
+    await reserverAlerte(sql, kind(1));
+    await elapse("59 minutes");
     expect(await reserverAlerte(sql, kind(1))).toBeNull();
 
-    await elapse("61 minutes");
-    expect(await reserverAlerte(sql, kind(1))).not.toBeNull();
-    // The new attempt has not failed: silence again.
+    await elapse("2 minutes");
+    expect(await alertSent(kind(1))).not.toBeNull();
+    // This one left: silence again.
     await elapse("61 minutes");
     expect(await reserverAlerte(sql, kind(1))).toBeNull();
   });
 
   it("⚠️ still counts in the three of the day", async () => {
-    const ids = await Promise.all(
-      [1, 2, 3].map(n => reserverAlerte(sql, kind(n))),
-    );
-    await Promise.all(ids.map(id => marquerEchec(sql, id as number)));
+    await Promise.all([1, 2, 3].map(n => reserverAlerte(sql, kind(n))));
     await elapse("2 hours");
 
     expect(await reserverAlerte(sql, kind(1))).toBeNull();
@@ -171,12 +181,12 @@ describe("rights", () => {
       select r.rolname as role, f.proname as fonction
       from pg_roles r, pg_proc f
       where r.rolname in ('portier', 'authenticated', 'anonymous')
-        and f.proname in ('reserver_alerte_csp', 'echec_alerte_csp')
+        and f.proname in ('reserver_alerte_csp', 'confirmer_alerte_csp')
         and has_function_privilege(r.oid, f.oid, 'execute')
       order by f.proname`;
 
     expect(rows.map(row => `${row.role} ${row.fonction}`)).toEqual([
-      "portier echec_alerte_csp",
+      "portier confirmer_alerte_csp",
       "portier reserver_alerte_csp",
     ]);
   });

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cspViolations, reportFilter } from "./csp-report";
+import { cspViolations, reportFilter, tooBigWarning } from "./csp-report";
 
 const HOST = "www.house-mate.app";
 const PAGE = `https://${HOST}/inventaire`;
@@ -33,6 +33,7 @@ const EXPECTED = {
   directive: "img-src",
   blocked: "https://cdn.example",
   page: PAGE,
+  source: null,
 };
 
 describe("cspViolations", () => {
@@ -65,10 +66,31 @@ describe("cspViolations", () => {
     expect(cspViolations(body, HOST)).toEqual([EXPECTED]);
   });
 
-  it("caps a batch at ten violations", () => {
-    const batch = Array.from({ length: 50 }, () => report());
+  it("caps a batch at ten kinds of violation", () => {
+    const batch = Array.from({ length: 50 }, (_, n) =>
+      report({ blockedURL: `https://n${n}.example/` }),
+    );
 
     expect(cspViolations(JSON.stringify(batch), HOST)).toHaveLength(10);
+  });
+
+  it("keeps one of each kind, so that many of one hide no other", () => {
+    const images = Array.from({ length: 12 }, (_, n) =>
+      report({ blockedURL: `https://cdn.example/${n}.png` }),
+    );
+    const script = report({
+      effectiveDirective: "script-src-elem",
+      blockedURL: "https://evil.example/x.js",
+    });
+
+    expect(cspViolations(JSON.stringify([...images, script]), HOST)).toEqual([
+      EXPECTED,
+      {
+        ...EXPECTED,
+        directive: "script-src-elem",
+        blocked: "https://evil.example",
+      },
+    ]);
   });
 
   it("finds nothing in what is not a report", () => {
@@ -104,6 +126,7 @@ describe("cspViolations", () => {
     "moz-extension://abcdef/script.js",
     "safari-web-extension://abcdef/script.js",
     "chrome-extension",
+    "webkit-masked-url://hidden/",
   ])("ignores what a browser extension causes (%s)", address => {
     expect(cspViolations(legacy({ "blocked-uri": address }), HOST)).toEqual([]);
     expect(cspViolations(legacy({ "source-file": address }), HOST)).toEqual([]);
@@ -137,6 +160,30 @@ describe("cspViolations — what was blocked", () => {
   });
 });
 
+describe("cspViolations — where the code came from", () => {
+  const source = (address: unknown) =>
+    cspViolations(
+      legacy({ "blocked-uri": "inline", "source-file": address }),
+      HOST,
+    )[0]?.source;
+
+  it("gives the origin of another site's file, never its path", () => {
+    expect(source("https://moi:cle@tiers.example/a/b.js?token=t")).toBe(
+      "https://tiers.example",
+    );
+  });
+
+  it.each([
+    `https://${HOST}/_next/a.js`,
+    "",
+    "inline",
+    "data:x",
+    7,
+  ])("gives nothing for %j", address => {
+    expect(source(address)).toBeNull();
+  });
+});
+
 describe("cspViolations — the page", () => {
   const page = (path: string) =>
     cspViolations(
@@ -162,6 +209,7 @@ describe("reportFilter", () => {
     directive: "img-src",
     blocked: `https://n${n}.example`,
     page: PAGE,
+    source: null,
   });
 
   afterEach(() => {
@@ -174,6 +222,7 @@ describe("reportFilter", () => {
 
     expect(passes(violation(1))).toBe(true);
     expect(passes({ ...violation(1), page: "autre" })).toBe(false);
+    expect(passes({ ...violation(1), source: "autre" })).toBe(false);
     expect(passes({ ...violation(1), directive: "font-src" })).toBe(true);
 
     clock = 10 * 60_000 - 1;
@@ -192,5 +241,26 @@ describe("reportFilter", () => {
 
     expect(passed).toHaveLength(10);
     expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("tooBigWarning", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("leaves a trace, once per window however many reports come", () => {
+    const warn = vi.spyOn(console, "warn").mockReturnValue();
+    let clock = 0;
+    const tooBig = tooBigWarning(() => clock);
+
+    tooBig();
+    clock = 10 * 60_000 - 1;
+    tooBig();
+    expect(warn).toHaveBeenCalledTimes(1);
+
+    clock = 10 * 60_000;
+    tooBig();
+    expect(warn).toHaveBeenCalledTimes(2);
   });
 });

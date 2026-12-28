@@ -69,6 +69,13 @@ export interface CspViolation {
   readonly blocked: string;
   /** Origin and path, identifiers taken out. */
   readonly page: string;
+  /** The origin of the file that caused it, when it is another site's. */
+  readonly source: string | null;
+}
+
+/** What makes two violations the same: neither the page nor the source. */
+function kindOf({ directive, blocked }: CspViolation): string {
+  return `${directive} ${blocked}`;
 }
 
 /** A missing field, or one of another type, reads as empty. */
@@ -125,9 +132,25 @@ function parseJson(raw: string): unknown {
   }
 }
 
-/** `chrome-extension://…`, `moz-extension://…`, or the scheme alone. */
+/**
+ * `chrome-extension://…`, `moz-extension://…`, or the scheme alone; Safari
+ * hides its extensions' addresses behind `webkit-masked-url://hidden/`.
+ */
 function fromExtension(address: string): boolean {
-  return /^[^:]*extension(:|$)/.test(address);
+  return /^([^:]*extension|webkit-masked-url)(:|$)/.test(address);
+}
+
+/** The origin of a web address, or `null` for anything else. */
+function webOrigin(address: string): string | null {
+  if (!URL.canParse(address)) {
+    return null;
+  }
+
+  const { protocol, host } = new URL(address);
+
+  return WEB_SCHEMES.has(protocol)
+    ? `${protocol}//${host}`.slice(0, MAX_ORIGIN)
+    : null;
 }
 
 /**
@@ -135,23 +158,10 @@ function fromExtension(address: string): boolean {
  * will to pass one kind of violation off as many.
  */
 function blockedOrigin(address: string): string {
-  if (KEYWORDS.has(address)) {
-    return address;
-  }
+  // A keyword stands alone; a scheme comes before a colon.
+  const scheme = address.replace(/:.*/s, "");
 
-  if (!URL.canParse(address)) {
-    return "autre";
-  }
-
-  const { protocol, host } = new URL(address);
-
-  if (WEB_SCHEMES.has(protocol)) {
-    return `${protocol}//${host}`.slice(0, MAX_ORIGIN);
-  }
-
-  const scheme = protocol.slice(0, -1);
-
-  return KEYWORDS.has(scheme) ? scheme : "autre";
+  return webOrigin(address) ?? (KEYWORDS.has(scheme) ? scheme : "autre");
 }
 
 /** The app's own path segments are short words; the rest is an identifier. */
@@ -198,24 +208,40 @@ function violation(
     return null;
   }
 
-  return { directive, blocked: blockedOrigin(raw.blocked), page };
+  const source = webOrigin(raw.source);
+
+  return {
+    directive,
+    blocked: blockedOrigin(raw.blocked),
+    page,
+    source: source === webOrigin(page) ? null : source,
+  };
 }
 
 /**
  * The violations of a report body, in either of its two formats, on the pages
  * served by `host` (the request's own). Those a browser extension causes are
- * left out: the app can do nothing about them.
+ * left out: the app can do nothing about them. One of each kind is kept, so
+ * that a page full of blocked images does not hide a blocked script.
  */
 export function cspViolations(
   raw: string,
   host: string | null,
 ): CspViolation[] {
+  const kinds = new Set<string>();
+
   return [parseJson(raw)]
     .flat()
     .slice(0, MAX_ITEMS)
     .map(item => Report.safeParse(item).data)
     .map(found => (found ? violation(found, host) : null))
     .filter(found => found !== null)
+    .filter(found => {
+      const known = kinds.has(kindOf(found));
+      kinds.add(kindOf(found));
+
+      return !known;
+    })
     .slice(0, MAX_VIOLATIONS);
 }
 
@@ -235,13 +261,13 @@ export function reportFilter(
   const seen = new Set<string>();
   let since = now();
 
-  return ({ directive, blocked }) => {
+  return violation => {
     if (now() - since >= WINDOW_MS) {
       seen.clear();
       since = now();
     }
 
-    const kind = `${directive} ${blocked}`;
+    const kind = kindOf(violation);
 
     if (seen.has(kind) || seen.size >= MAX_KINDS) {
       return false;
@@ -254,5 +280,20 @@ export function reportFilter(
     }
 
     return true;
+  };
+}
+
+/**
+ * The trace a report over {@link MAX_REPORT_BYTES} leaves: one line per ten
+ * minutes, however many come.
+ */
+export function tooBigWarning(now: () => number = Date.now): () => void {
+  let last = Number.NEGATIVE_INFINITY;
+
+  return () => {
+    if (now() - last >= WINDOW_MS) {
+      last = now();
+      console.warn("[csp] rapport trop volumineux, ignoré");
+    }
   };
 }

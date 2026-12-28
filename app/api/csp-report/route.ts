@@ -6,9 +6,11 @@ import {
   cspViolations,
   MAX_REPORT_BYTES,
   reportFilter,
+  tooBigWarning,
 } from "@/lib/security/csp-report";
 
 const passes = reportFilter();
+const warnTooBig = tooBigWarning();
 
 /**
  * Where browsers post what the Content-Security-Policy blocked. They post
@@ -16,10 +18,15 @@ const passes = reportFilter();
  * is always an empty 204, sent before any log, database call or e-mail.
  */
 export async function POST(request: Request): Promise<Response> {
-  // Too big or cut short: nothing to read.
+  // A body cut short reads as an empty one.
   const raw = await readCappedText(request.body, MAX_REPORT_BYTES).catch(
-    () => null,
+    () => "",
   );
+
+  if (raw === null) {
+    warnTooBig();
+  }
+
   const violations = cspViolations(
     raw ?? "",
     request.headers.get("host"),

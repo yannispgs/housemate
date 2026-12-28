@@ -57,15 +57,22 @@ test("sends the security headers, and a policy the pages comply with", {
   expect(violations).toEqual([]);
 });
 
-test("the browser reports what the policy blocks", async ({
-  page,
-  browserName,
-}) => {
-  test.skip(
-    browserName !== "webkit",
-    "Chromium takes Reporting-Endpoints over HTTPS only",
-  );
-
+test("the browser reports what the policy blocks", async ({ page }) => {
+  // Chromium takes `report-to` over HTTPS only, and then ignores `report-uri`:
+  // over HTTP here, the page is served without the first.
+  await page.route("/", async route => {
+    const response = await route.fetch();
+    const headers = response.headers();
+    await route.fulfill({
+      response,
+      headers: {
+        ...headers,
+        "content-security-policy": (
+          headers["content-security-policy"] ?? ""
+        ).replace("; report-to csp-endpoint", ""),
+      },
+    });
+  });
   await page.goto("/");
   const report = page.waitForRequest("**/api/csp-report");
   await page.evaluate(() => {

@@ -7,7 +7,7 @@ export type CspKind = Pick<CspViolation, "directive" | "blocked">;
 /**
  * Asks for the right to send one e-mail about this kind of violation. The
  * database decides, atomically (migration 0025); `null` means no. The number
- * returned is the attempt's, for {@link marquerEchec}.
+ * returned is the attempt's, for {@link confirmerAlerte}.
  */
 export async function reserverAlerte(
   sql: Sql,
@@ -19,7 +19,10 @@ export async function reserverAlerte(
   return row?.id as number | null;
 }
 
-/** The e-mail did not leave: its kind may be tried again in an hour. */
-export async function marquerEchec(sql: Sql, id: number): Promise<void> {
-  await sql`select app.echec_alerte_csp(${id})`;
+/**
+ * The e-mail left: its kind stays silent for 30 days. Without this, it may be
+ * tried again in an hour.
+ */
+export async function confirmerAlerte(sql: Sql, id: number): Promise<void> {
+  await sql`select app.confirmer_alerte_csp(${id})`;
 }

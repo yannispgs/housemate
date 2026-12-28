@@ -3,13 +3,15 @@
 -- server instance (decisions of the owner, 28/12/2026):
 -- - one e-mail per kind of violation (directive + blocked origin), then
 --   silence for 30 days;
--- - three attempts per 24 hours, all kinds together, failed ones included;
+-- - an attempt counts as sent once confirmed only: failed, or cut short, its
+--   kind may be tried again after an hour;
+-- - three attempts per 24 hours, all kinds together, sent or not;
 -- - a row per attempt and rows purged after 30 days: 90 rows at most.
 --
 -- Additive: the version of the app already deployed keeps working.
 --
 -- Down script (loses only the memory of the alerts already sent):
---   drop function app.echec_alerte_csp(integer);
+--   drop function app.confirmer_alerte_csp(integer);
 --   drop function app.reserver_alerte_csp(text, text);
 --   drop table app.alertes_csp;
 create table app.alertes_csp (
@@ -18,8 +20,8 @@ create table app.alertes_csp (
   -- An origin or a keyword (`inline`…), never a path.
   origine text not null check (length(origine) between 1 and 100),
   tentee_le timestamptz not null,
-  -- The e-mail did not leave: this row does not silence its kind for 30 days.
-  echouee boolean not null default false
+  -- The e-mail left: its kind is silent for 30 days, and not for an hour.
+  envoyee boolean not null default false
 );
 
 -- No grant and no policy: only the two functions below touch it.
@@ -54,7 +56,7 @@ create function app.reserver_alerte_csp(
       select from app.alertes_csp a
       where a.directive = directive_bloquee
         and a.origine = origine_bloquee
-        and (not a.echouee or a.tentee_le > maintenant - interval '1 hour')
+        and (a.envoyee or a.tentee_le > maintenant - interval '1 hour')
     ) then
       return null;
     end if;
@@ -67,14 +69,14 @@ create function app.reserver_alerte_csp(
   end
   $$;
 
--- The e-mail of this attempt did not leave.
-create function app.echec_alerte_csp(numero integer) returns void
+-- The e-mail of this attempt left.
+create function app.confirmer_alerte_csp(numero integer) returns void
   language sql security definer set search_path = ''
   as $$
-    update app.alertes_csp set echouee = true where id = numero
+    update app.alertes_csp set envoyee = true where id = numero
   $$;
 
 revoke execute on function app.reserver_alerte_csp(text, text) from public;
-revoke execute on function app.echec_alerte_csp(integer) from public;
+revoke execute on function app.confirmer_alerte_csp(integer) from public;
 grant execute on function app.reserver_alerte_csp(text, text) to portier;
-grant execute on function app.echec_alerte_csp(integer) to portier;
+grant execute on function app.confirmer_alerte_csp(integer) to portier;

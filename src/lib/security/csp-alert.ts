@@ -6,11 +6,15 @@
 import { jourEtHeure, type MailContent } from "@/lib/auth/messages";
 import type { Sql } from "@/lib/auth/store";
 import type { Envoyer } from "@/lib/mail/envoyer";
-import { marquerEchec, reserverAlerte } from "./csp-alert-store";
+import { confirmerAlerte, reserverAlerte } from "./csp-alert-store";
 import type { CspViolation } from "./csp-report";
 
 /** What a blocked item may mean, by the first pattern its directive matches. */
 const MEANINGS: readonly (readonly [RegExp, string])[] = [
+  [
+    /^base-uri/,
+    "Quelque chose a voulu changer l'adresse d'où la page charge ses fichiers, ce qui peut servir à détourner ses scripts. L'app ne le fait jamais d'elle-même : c'est un cas à regarder de près.",
+  ],
   [
     /^(script|worker|object)-src/,
     "Un script non prévu a voulu s'exécuter. C'est le cas à regarder de plus près : un oubli lors d'une mise à jour de l'app, un logiciel installé sur l'appareil ou, plus rarement, une tentative de piratage.",
@@ -46,7 +50,7 @@ function defang(address: string): string {
 
 /** The alert about one violation, reported at `quand`. */
 export function messageBlocage(
-  { directive, blocked, page }: CspViolation,
+  { directive, blocked, page, source }: CspViolation,
   quand: Date,
 ): MailContent {
   const meaning = MEANINGS.find(([pattern]) => pattern.test(directive));
@@ -58,12 +62,13 @@ export function messageBlocage(
       "",
       `  Page : ${defang(page)}`,
       `  Bloqué : ${KEYWORDS[blocked] ?? defang(blocked)}`,
+      ...(source === null ? [] : [`  Venant de : ${defang(source)}`]),
       `  Règle : ${directive}`,
       `  Date : ${jourEtHeure(quand)}`,
       "",
       meaning?.[1] ?? OTHER_MEANING,
       "",
-      "Le contenu a été bloqué : il n'y a rien d'urgent à faire. N'ouvrez pas l'adresse ci-dessus. N'importe qui peut envoyer un faux signalement : à vérifier avant d'en tirer une conclusion.",
+      "Le contenu a été bloqué : il n'y a rien d'urgent à faire. N'ouvrez aucune des adresses ci-dessus. N'importe qui peut envoyer un faux signalement : à vérifier avant d'en tirer une conclusion.",
       "",
       "Le même blocage ne sera pas signalé à nouveau pendant 30 jours, et il part au plus 3 alertes par jour. Les autres sont en général dans les journaux du serveur.",
     ].join("\n"),
@@ -93,12 +98,10 @@ async function alerter(
     return;
   }
 
-  try {
-    await envoyer(destinataire, messageBlocage(violation, quand));
-  } catch (error) {
-    console.error("[csp] envoi échoué", error);
-    await marquerEchec(sql, id);
-  }
+  await envoyer(destinataire, messageBlocage(violation, quand));
+  // Only now: an attempt that failed, or was cut short, may be made again in
+  // an hour. Better the same alert twice than one lost.
+  await confirmerAlerte(sql, id);
 }
 
 /**
@@ -124,7 +127,7 @@ export async function signalerBlocages(
   await Promise.all(
     violations.map(violation =>
       alerter(violation, quand, destinataire, deps).catch((error: unknown) => {
-        console.error("[csp] pas d'alerte", error);
+        console.error("[csp] alerte en échec", error);
       }),
     ),
   );
