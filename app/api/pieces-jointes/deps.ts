@@ -1,6 +1,7 @@
 import type { Tx } from "@/lib/data/store";
 import {
   ajouterPieceJointe,
+  interventionDeFiche,
   libererEnvoi,
   lireFiche,
   reserverEnvoi,
@@ -9,10 +10,12 @@ import type { DepotDeps } from "@/lib/files/depot";
 import { QUOTA_FOYER } from "@/lib/files/r2";
 import { stockageDesPieces } from "@/lib/files/server";
 
-/** What an upload needs, on behalf of the signed-in person (RLS). */
+/** What the deposit needs, on behalf of the signed-in person (RLS). */
 export function depotDeps(tx: Tx): DepotDeps {
   return {
     ficheVisible: async id => (await lireFiche(tx, id)) !== null,
+    interventionDeFiche: (ficheId, interventionId) =>
+      interventionDeFiche(tx, ficheId, interventionId),
     reserver: (cle, taille) => reserverEnvoi(tx, cle, taille, QUOTA_FOYER),
     liberer: cle => libererEnvoi(tx, cle),
     enregistrer: piece => ajouterPieceJointe(tx, piece),
@@ -21,7 +24,7 @@ export function depotDeps(tx: Tx): DepotDeps {
   };
 }
 
-/** The JSON body of a request, or an empty object if it is unreadable. */
+/** A request's JSON body, or an empty object if it is unreadable. */
 export async function corps(
   request: Request,
 ): Promise<Record<string, unknown>> {

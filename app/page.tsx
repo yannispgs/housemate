@@ -21,7 +21,7 @@ import { aujourdhuiAParis } from "@/lib/data/today";
 import { homeDeadlines, nextUpText } from "@/lib/data/views";
 import { toISO } from "@/lib/domain/plain-date";
 import { frostCard } from "@/lib/ui/frost";
-import { annuler, cocher, controler } from "./_actions/echeances";
+import { annuler, cocher, controler, soigner } from "./_actions/echeances";
 import { remplacer } from "./_actions/entretien";
 import { chauffer, deplacer } from "./_actions/veille";
 
@@ -40,7 +40,7 @@ export default async function Page() {
     );
   }
 
-  // Lue à chaque visite, au nom de la personne connectée.
+  // Read on every visit, on behalf of the person signed in.
   await connection();
   const today = aujourdhuiAParis();
   const [rows, consommables, gel, emplacements] = await enMonNom(tx =>
@@ -65,6 +65,7 @@ export default async function Page() {
         annuler,
         remplacer,
         controler,
+        soigner,
         veille: { deplacer, chauffer },
       }}
     />

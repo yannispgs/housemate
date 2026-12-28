@@ -1,40 +1,51 @@
 /**
- * Le carnet d'entretien d'une fiche (SPEC § 5.3, décisions du 23/10/2026) :
- * ce qui a été fait, du plus récent au plus ancien. Une intervention
- * regroupe ce qui a été fait le même jour, au même compteur, avec son coût ;
- * un remplacement ou une échéance faite saisis seuls forment une entrée
- * d'une ligne.
+ * A fiche's log (SPEC § 5.3, decisions of 23/10/2026): what was done, from
+ * most recent to oldest. An intervention groups what was done the same day,
+ * at the same counter, with its cost; a replacement or a done échéance
+ * entered alone forms a one-line entry. A pet's health log is the same one:
+ * its visits are interventions (decision of 14/12/2026).
  */
 
 export interface EntreeCarnet {
-  /** Un consommable remplacé, une échéance liée faite, ou une ligne libre. */
-  readonly genre: "remplacement" | "echeance" | "libre";
+  /**
+   * A consumable replaced, a linked échéance done, or a free line. « vide »:
+   * a pet's visit that has no line left (its care was cancelled since), kept
+   * for its cost and its note.
+   */
+  readonly genre: "remplacement" | "echeance" | "libre" | "vide";
   readonly libelle: string;
-  /** AAAA-MM-JJ : la date réelle du geste. */
+  /** YYYY-MM-DD: the real date of the gesture. */
   readonly le: string;
-  /** Le compteur ce jour-là, s'il a été noté. */
+  /** The counter that day, if it was noted. */
   readonly compteur: number | null;
-  /** L'intervention qui la regroupe ; `null` : saisie seule. */
+  /** The intervention that groups it; `null`: entered alone. */
   readonly intervention: string | null;
-  /** Le coût de son intervention, en euros. */
+  /** Its intervention's cost, in euros. */
   readonly cout: number | null;
-  /** Les défauts relevés d'un contrôle technique ; `null` sinon. */
+  /** The defects noted at a technical inspection; `null` otherwise. */
   readonly note: string | null;
+  /** The note of its whole intervention: what the vet said. */
+  readonly remarque: string | null;
 }
 
 export interface Carnet {
   /**
-   * Vrai si la fiche a un entretien : un plan, des échéances d'entretien
-   * liées, ou déjà une intervention.
+   * True if the fiche has maintenance: a plan, linked maintenance
+   * échéances, or already an intervention.
    */
   readonly entretien: boolean;
-  /** Ses échéances d'entretien en cours : celles qu'une intervention coche. */
+  /** Its open maintenance échéances: those an intervention ticks. */
   readonly echeances: readonly string[];
   /**
-   * Parmi elles, ses contrôles techniques : eux seuls se notent à une date
-   * passée, avec leurs défauts (décision du 12/12/2026).
+   * Among them, its technical inspections: they alone are noted at a past
+   * date, with their defects (decision of 12/12/2026).
    */
   readonly controles: readonly string[];
+  /**
+   * A pet's open care (decision of 14/12/2026): those a visit ticks, apart
+   * from the maintenance échéances.
+   */
+  readonly soins: readonly string[];
   readonly entrees: readonly EntreeCarnet[];
 }
 
@@ -57,14 +68,14 @@ const EUROS_RONDS = new Intl.NumberFormat("fr-FR", {
   maximumFractionDigits: 0,
 });
 
-/** « 320 € », « 89,90 € » : les centimes seulement s'il y en a. */
+/** « 320 € », « 89,90 € »: the cents only if there are any. */
 export function euros(montant: number): string {
   return (Number.isInteger(montant) ? EUROS_RONDS : EUROS).format(montant);
 }
 
 /**
- * « 3 mars 2026 · 45 000 km · 320 € » : la date, puis le compteur et le coût
- * s'ils sont connus.
+ * « 3 mars 2026 · 45 000 km · 320 € »: the date, then the counter and the
+ * cost if they are known.
  */
 export function enteteEntree({
   le,
@@ -82,24 +93,26 @@ export function enteteEntree({
     .join(" · ");
 }
 
-/** Une entrée du carnet : une intervention, ou une ligne saisie seule. */
+/** A log entry: an intervention, or a line entered alone. */
 export interface InterventionCarnet {
   readonly cle: string;
   readonly le: string;
   readonly compteur: number | null;
   readonly cout: number | null;
+  /** The note of the whole intervention. */
+  readonly remarque: string | null;
   readonly lignes: readonly LigneIntervention[];
 }
 
 export interface LigneIntervention
   extends Pick<EntreeCarnet, "genre" | "libelle" | "note"> {
-  /** Unique dans son intervention, même si deux lignes s'intitulent pareil. */
+  /** Unique within its intervention, even if two lines share a title. */
   readonly cle: string;
 }
 
 /**
- * Le carnet par intervention (§ 5.3) : les lignes d'une même intervention
- * ensemble, à la place de la première ; une ligne saisie seule reste seule.
+ * The log by intervention (§ 5.3): the lines of one intervention together,
+ * in the place of the first; a line entered alone stays alone.
  */
 export function interventionsDuCarnet(
   entrees: readonly EntreeCarnet[],
@@ -119,15 +132,19 @@ export function interventionsDuCarnet(
       le: entree.le,
       compteur: entree.compteur,
       cout: entree.cout,
-      lignes: [
-        ...(groupe?.lignes ?? []),
-        {
-          genre: entree.genre,
-          libelle: entree.libelle,
-          note: entree.note,
-          cle: memes === 0 ? base : `${base} ${memes + 1}`,
-        },
-      ],
+      remarque: entree.remarque,
+      lignes:
+        entree.genre === "vide"
+          ? []
+          : [
+              ...(groupe?.lignes ?? []),
+              {
+                genre: entree.genre,
+                libelle: entree.libelle,
+                note: entree.note,
+                cle: memes === 0 ? base : `${base} ${memes + 1}`,
+              },
+            ],
     });
   });
 
@@ -135,14 +152,14 @@ export function interventionsDuCarnet(
 }
 
 /**
- * En tête du carnet (§ 5.3) : le total de l'année en cours et de l'année
- * précédente. Vide tant qu'aucune intervention n'a de coût.
+ * At the top of the log (§ 5.3): the total of the current year and of the
+ * previous one. Empty while no intervention has a cost.
  */
 export function depensesDuCarnet(
   interventions: readonly InterventionCarnet[],
   annee: number,
 ): { readonly annee: number; readonly total: number }[] {
-  // En centimes : 100,10 + 99,90 doit faire 200 tout rond.
+  // In cents: 100.10 + 99.90 must make exactly 200.
   const totaux = [annee, annee - 1].map(a => ({
     annee: a,
     centimes: interventions
@@ -150,7 +167,7 @@ export function depensesDuCarnet(
       .reduce((total, i) => total + Math.round((i.cout ?? 0) * 100), 0),
   }));
 
-  // Rien sur ces deux années : « 0 € en 2026, 0 € en 2025 » ne dit rien.
+  // Nothing over these two years: « 0 € en 2026, 0 € en 2025 » says nothing.
   if (totaux.every(t => t.centimes === 0)) {
     return [];
   }
@@ -158,7 +175,7 @@ export function depensesDuCarnet(
   return totaux.map(t => ({ annee: t.annee, total: t.centimes / 100 }));
 }
 
-/** L'ancre d'une date du carnet, pour y mener depuis le graphique. */
+/** The anchor of a date in the log, to lead there from the chart. */
 export function ancreCarnet(le: string): string {
   return `carnet-${le}`;
 }
@@ -170,11 +187,10 @@ export interface RepereCarnet {
 }
 
 /**
- * Les repères du graphique du kilométrage : les entrées notées avec un
- * compteur, regroupées par jour et par compteur (ce qui a été fait ensemble).
- * Toute entrée au compteur donne un point de la courbe ; seuls les
- * remplacements donnent un couloir — une échéance faite au garage n'est pas
- * un consommable.
+ * The marks of the mileage chart: the entries noted with a counter, grouped
+ * by day and by counter (what was done together). Every entry with a counter
+ * gives a point of the curve; only replacements give a lane — an échéance
+ * done at the garage is not a consumable.
  */
 export function reperesDuCarnet(
   entrees: readonly EntreeCarnet[],
@@ -196,7 +212,7 @@ export function reperesDuCarnet(
   return [...groupes.values()];
 }
 
-/** Les consommables des repères, chacun une fois, dans l'ordre alphabétique. */
+/** The consumables of the marks, each once, in alphabetical order. */
 export function consommablesDesReperes(
   reperes: readonly RepereCarnet[],
 ): string[] {
@@ -205,21 +221,21 @@ export function consommablesDesReperes(
   );
 }
 
-/** Un couloir du graphique du kilométrage : un consommable et ses changements. */
+/** A lane of the mileage chart: a consumable and its changes. */
 export interface Couloir {
   readonly consommable: string;
-  /** Les index, dans les repères, des interventions où il a été changé. */
+  /** The indexes, in the marks, of the interventions where it was changed. */
   readonly indices: readonly number[];
-  /** Le compteur du dernier changement. */
+  /** The counter at the last change. */
   readonly dernier: number;
-  /** Les kilomètres entre deux changements, en moyenne ; null s'il n'y en a qu'un. */
+  /** The kilometres between two changes, on average; null if there is only one. */
   readonly intervalleMoyen: number | null;
 }
 
 /**
- * Un couloir par consommable (décision du foyer, 19/11/2026) : sous la
- * courbe, chaque consommable a sa ligne, reconnue à sa place et non à une
- * couleur, ce qui tient quel que soit leur nombre.
+ * One lane per consumable (household decision, 19/11/2026): under the curve,
+ * each consumable has its line, recognised by its place and not by a colour,
+ * which holds whatever their number.
  */
 export function couloirsDuCarnet(reperes: readonly RepereCarnet[]): Couloir[] {
   return consommablesDesReperes(reperes).map(consommable => {

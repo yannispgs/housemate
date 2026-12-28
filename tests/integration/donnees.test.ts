@@ -1498,7 +1498,13 @@ describe("plan d'entretien (§ 5.3)", () => {
     // intervention that everyone will read.
     expect(
       await commeMembre(sql(), moi.compte, tx => lireCarnet(tx, ficheId)),
-    ).toEqual({ entretien: true, echeances: [], controles: [], entrees: [] });
+    ).toEqual({
+      entretien: true,
+      echeances: [],
+      controles: [],
+      soins: [],
+      entrees: [],
+    });
 
     // Done: its completion does not join the history either.
     await commeMembre(sql(), moi.compte, tx =>
@@ -1512,10 +1518,22 @@ describe("plan d'entretien (§ 5.3)", () => {
 
     expect(
       await commeMembre(sql(), moi.compte, tx => lireCarnet(tx, ficheId)),
-    ).toEqual({ entretien: true, echeances: [], controles: [], entrees: [] });
+    ).toEqual({
+      entretien: true,
+      echeances: [],
+      controles: [],
+      soins: [],
+      entrees: [],
+    });
     expect(
       await commeMembre(sql(), conjoint.compte, tx => lireCarnet(tx, ficheId)),
-    ).toEqual({ entretien: false, echeances: [], controles: [], entrees: [] });
+    ).toEqual({
+      entretien: false,
+      echeances: [],
+      controles: [],
+      soins: [],
+      entrees: [],
+    });
   });
 
   it("propose l'échéance privée d'une fiche privée à son auteur", async () => {
@@ -1536,6 +1554,7 @@ describe("plan d'entretien (§ 5.3)", () => {
       entretien: true,
       echeances: [privee],
       controles: [],
+      soins: [],
       entrees: [],
     });
   });
@@ -1581,6 +1600,7 @@ describe("plan d'entretien (§ 5.3)", () => {
       entretien: false,
       echeances: [],
       controles: [],
+      soins: [],
       entrees: [],
     });
     expect(
@@ -1589,6 +1609,7 @@ describe("plan d'entretien (§ 5.3)", () => {
       entretien: true,
       echeances: [ct],
       controles: [],
+      soins: [],
       entrees: [
         {
           genre: "remplacement",
@@ -1599,6 +1620,7 @@ describe("plan d'entretien (§ 5.3)", () => {
           intervention: null,
           cout: null,
           note: null,
+          remarque: null,
         },
         {
           genre: "echeance",
@@ -1609,6 +1631,7 @@ describe("plan d'entretien (§ 5.3)", () => {
           intervention: null,
           cout: null,
           note: null,
+          remarque: null,
         },
         {
           genre: "remplacement",
@@ -1619,12 +1642,19 @@ describe("plan d'entretien (§ 5.3)", () => {
           intervention: null,
           cout: null,
           note: null,
+          remarque: null,
         },
       ],
     });
     expect(
       await commeMembre(sql(), voisin.compte, tx => lireCarnet(tx, ficheId)),
-    ).toEqual({ entretien: false, echeances: [], controles: [], entrees: [] });
+    ).toEqual({
+      entretien: false,
+      echeances: [],
+      controles: [],
+      soins: [],
+      entrees: [],
+    });
   });
 
   it("⚠️ note une intervention d'un coup : remplacements, échéance, lignes libres, relevé", async () => {
@@ -1663,6 +1693,7 @@ describe("plan d'entretien (§ 5.3)", () => {
       compteur: 45_000,
       cout: 320.5,
       note: null,
+      remarque: null,
     };
 
     expect(intervention).toEqual(expect.any(String));
@@ -1689,7 +1720,13 @@ describe("plan d'entretien (§ 5.3)", () => {
     // Another household sees none of it.
     expect(
       await commeMembre(sql(), voisin.compte, tx => lireCarnet(tx, ficheId)),
-    ).toEqual({ entretien: false, echeances: [], controles: [], entrees: [] });
+    ).toEqual({
+      entretien: false,
+      echeances: [],
+      controles: [],
+      soins: [],
+      entrees: [],
+    });
   });
 
   it("⚠️ note un contrôle technique passé, avec ses défauts, au carnet", async () => {
@@ -1720,6 +1757,7 @@ describe("plan d'entretien (§ 5.3)", () => {
       entretien: true,
       echeances: [controle],
       controles: [expect.any(String)],
+      soins: [],
       entrees: [],
     });
 
@@ -1753,6 +1791,7 @@ describe("plan d'entretien (§ 5.3)", () => {
         compteur: 98_000,
         intervention: expect.any(String),
         cout: 78,
+        remarque: null,
         note: "Usure des pneus AV",
       },
     ]);
@@ -1865,7 +1904,7 @@ describe("plan d'entretien (§ 5.3)", () => {
         noterIntervention(tx, { ...intervention, consommables: [ailleurs] }),
       ),
     ).rejects.toThrow(/sa fiche/);
-    // Ni chez un autre foyer.
+    // Nor in another household.
     await expect(
       commeMembre(sql(), voisin.compte, tx =>
         noterIntervention(tx, intervention),
@@ -1951,7 +1990,7 @@ describe("remplissage d'une preview", () => {
       await commeMembre(sql(), moi.compte, tx =>
         remplirFoyer(tx, jeuFictif(TODAY)),
       ),
-    ).toEqual({ fiches: 14, echeances: 20, consommables: 3 });
+    ).toEqual({ fiches: 16, echeances: 25, consommables: 3 });
 
     expect(await commeMembre(sql(), conjoint.compte, foyerVide)).toBe(false);
     // ⚠️ The neighbouring household sees none of it.
@@ -2180,7 +2219,9 @@ describe("infos de base (§ 4.1)", () => {
     expect(await echeancesDeFiche(tele)).toEqual([]);
 
     await commeMembre(sql(), conjoint.compte, async tx => {
-      expect(await natureDeFiche(tx, tele)).toBe("equipement");
+      expect(await natureDeFiche(tx, tele)).toMatchObject({
+        nature: "equipement",
+      });
       expect(await modifierInfos(tx, tele, achat("2025-03-12", 2))).toBe(true);
     });
 
@@ -2293,7 +2334,7 @@ describe("infos de base (§ 4.1)", () => {
 
     expect(
       await commeMembre(sql(), moi.compte, tx => natureDeFiche(tx, tele)),
-    ).toBe("equipement");
+    ).toMatchObject({ nature: "equipement" });
   });
 
   it("reconnaît une fin de garantie créée avant qu'elle nomme sa source", async () => {
@@ -2371,7 +2412,13 @@ describe("infos de base (§ 4.1)", () => {
     // A renewal is not maintenance: no log.
     expect(
       await commeMembre(sql(), moi.compte, tx => lireCarnet(tx, passeport)),
-    ).toEqual({ entretien: false, echeances: [], controles: [], entrees: [] });
+    ).toEqual({
+      entretien: false,
+      echeances: [],
+      controles: [],
+      soins: [],
+      entrees: [],
+    });
   });
 
   it("n'ajoute pas de renouvellement à un document qui en a un saisi à la main", async () => {
@@ -2547,6 +2594,7 @@ describe("anniversaires, par membre (§ 4.1)", () => {
         entretien: false,
         echeances: [],
         controles: [],
+        soins: [],
         entrees: [],
       });
     });

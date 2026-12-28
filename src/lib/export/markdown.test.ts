@@ -41,6 +41,18 @@ describe("enMarkdown", () => {
                 valeur: 100,
                 unite: "ch",
               },
+              { libelle: "Naissance", type: "mois", valeur: "2020-06" },
+              {
+                libelle: "Soins suivis",
+                type: "soins",
+                valeur: [
+                  {
+                    cle: "vaccin",
+                    every: { count: 1, unit: "year" },
+                    premier: "2027-05-03",
+                  },
+                ],
+              },
               {
                 libelle: "Seuil de dégâts",
                 type: "temperature",
@@ -62,7 +74,15 @@ describe("enMarkdown", () => {
             archivee_le: null,
           },
         ],
-        pieces_jointes: [{ id: "p1", fiche_id: "f1", nom: "carte-grise.pdf" }],
+        pieces_jointes: [
+          { id: "p1", fiche_id: "f1", nom: "carte-grise.pdf" },
+          {
+            id: "p2",
+            fiche_id: "f1",
+            nom: "ordonnance.pdf",
+            intervention_id: "i2",
+          },
+        ],
         echeances: [
           {
             id: "e1",
@@ -151,6 +171,7 @@ describe("enMarkdown", () => {
             fait_le: "2026-01-10",
             compteur: 61000,
             cout: 320.5,
+            note: "Tout va bien.\nÀ revoir en juin.",
           },
           {
             id: "i1",
@@ -187,7 +208,7 @@ describe("enMarkdown", () => {
       [
         "# Export HouseMate du 2026-10-22",
         "",
-        "Format housemate-export 3. La référence est `export.json` ; ce fichier n'en est qu'une lecture.",
+        "Format housemate-export 4. La référence est `export.json` ; ce fichier n'en est qu'une lecture.",
         "",
         "## Voiture",
         "",
@@ -200,12 +221,15 @@ describe("enMarkdown", () => {
         "- Garantie : 2 year",
         '- Options : ["gps"]',
         "- Puissance : 100 ch",
+        "- Naissance : juin 2020",
+        "- Soins suivis : Vaccin : chaque année",
         "- Seuil de dégâts : −5\u00a0°C",
         "- Arrosage : 5→10 : 3 day, copieux",
         "",
         "### Pièces jointes",
         "",
         "- carte-grise.pdf → `pieces/p1.pdf.age`",
+        "- ordonnance.pdf → `pieces/p2.pdf.age` (intervention du 2026-01-10)",
         "",
         "### Échéances",
         "",
@@ -230,6 +254,8 @@ describe("enMarkdown", () => {
         "- 2026-01-10 · 61000 au compteur · 320.5 €",
         "  - remplacé : Vidange",
         "  - Plaquettes AR",
+        "  - note : Tout va bien.",
+        "    À revoir en juin.",
         "",
         "### Relevés",
         "",
@@ -238,6 +264,26 @@ describe("enMarkdown", () => {
         "",
       ].join("\n"),
     );
+  });
+
+  it("donne les pesées en kilos, pas dans l'unité du compteur", () => {
+    const md = enMarkdown(
+      tables({
+        fiches: [{ id: "f1", titre: "Noisette", nature: "animal" }],
+        releves: [
+          {
+            id: "v1",
+            fiche_id: "f1",
+            le: "2026-09-01",
+            valeur: 2350,
+            attribut: "poids",
+          },
+        ],
+      }),
+      "2026-10-22",
+    );
+
+    expect(md).toContain("- 2026-09-01 : 2,35\u00a0kg (poids)");
   });
 
   it("signale les archives, et garde les échéances sans fiche", () => {

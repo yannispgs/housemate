@@ -5,7 +5,10 @@
  * is attached to no fiche. The machine form (the JSON) remains the
  * reference: this one is only a reading of it.
  */
-import { celsius } from "@/lib/data/fiche-vue";
+import { celsius, valeurAffichee } from "@/lib/data/fiche-vue";
+import type { Attribut } from "@/lib/data/saisie";
+import { enKilos } from "@/lib/domain/poids";
+
 import type { Instantane, Json, Ligne } from "./instantane";
 import { cheminDePiece } from "./pieces";
 
@@ -43,6 +46,10 @@ function attributs(valeur: Json | undefined): string[] {
       });
 
       return `- ${texte(a.libelle)} : ${periodes.join(" ; ")}`;
+    }
+
+    if (a.type === "mois" || a.type === "soins") {
+      return `- ${texte(a.libelle)} : ${valeurAffichee(a as unknown as Attribut)}`;
     }
 
     if (a.type === "nombre") {
@@ -106,7 +113,7 @@ function consommable(c: Ligne, remplacements: readonly Ligne[]): string[] {
   ];
 }
 
-/** A log intervention: what was done that day, and its cost. */
+/** A log intervention: what was done that day, its cost and its note. */
 function intervention(i: Ligne, t: Instantane["tables"]): string[] {
   const entete = [
     texte(i.fait_le),
@@ -134,7 +141,30 @@ function intervention(i: Ligne, t: Instantane["tables"]): string[] {
     ...de(t.lignes_libres, "intervention_id", i.id).map(
       l => `  - ${texte(l.libelle)}`,
     ),
+    // Its line breaks stay inside its list item.
+    ...(typeof i.note === "string"
+      ? [`  - note : ${i.note.replaceAll("\n", "\n    ")}`]
+      : []),
   ];
+}
+
+/** A reading: the counter as is, a weighing (kept in grams) in kilograms. */
+function releve(r: Ligne): string {
+  const valeur =
+    r.attribut === "poids" && typeof r.valeur === "number"
+      ? enKilos(r.valeur)
+      : texte(r.valeur);
+
+  return `- ${texte(r.le)} : ${valeur} (${texte(r.attribut)})`;
+}
+
+/** An attachment, and the day of the visit it comes from. */
+function piece(p: Ligne, interventions: readonly Ligne[]): string {
+  const visite = interventions.find(i => i.id === p.intervention_id);
+
+  return `- ${texte(p.nom)} → \`${cheminDePiece(p)}\`${
+    visite === undefined ? "" : ` (intervention du ${texte(visite.fait_le)})`
+  }`;
 }
 
 function section(titre: string, lignes: readonly string[]): string[] {
@@ -154,8 +184,8 @@ function fiche(f: Ligne, t: Instantane["tables"]): string[] {
     ...section("### Attributs", attributs(f.attributs)),
     ...section(
       "### Pièces jointes",
-      de(t.pieces_jointes, "fiche_id", f.id).map(
-        p => `- ${texte(p.nom)} → \`${cheminDePiece(p)}\``,
+      de(t.pieces_jointes, "fiche_id", f.id).map(p =>
+        piece(p, t.interventions),
       ),
     ),
     ...section(
@@ -182,9 +212,7 @@ function fiche(f: Ligne, t: Instantane["tables"]): string[] {
       de(t.releves, "fiche_id", f.id)
         .slice()
         .sort((a, b) => texte(a.le).localeCompare(texte(b.le)))
-        .map(
-          r => `- ${texte(r.le)} : ${texte(r.valeur)} (${texte(r.attribut)})`,
-        ),
+        .map(releve),
     ),
   ];
 }

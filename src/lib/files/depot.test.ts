@@ -9,6 +9,7 @@ import { TAILLE_MAX } from "@/lib/files/r2";
 
 const FICHE = "6f1c2c9e-5a5b-4e3e-9d3c-2b1f0a9e8d7c";
 const ID = "0b8f8c51-3d2e-4f8a-9a63-0d1c2b3a4f5e";
+const VISITE = "1c9d7e52-8a4b-4c6d-8e0f-3a2b1c0d9e8f";
 const ATTENTE = `attente/fiches/${FICHE}/${ID}.pdf`;
 const DEFINITIVE = `fiches/${FICHE}/${ID}.pdf`;
 const PDF = new TextEncoder().encode("%PDF-1.7 la suite");
@@ -17,12 +18,14 @@ function deps(
   options: {
     visible?: boolean;
     place?: boolean;
+    visite?: boolean;
     recu?: { taille: number; type: string } | null;
     debut?: Uint8Array;
   } = {},
 ) {
   const d = {
     ficheVisible: vi.fn(() => Promise.resolve(options.visible ?? true)),
+    interventionDeFiche: vi.fn(() => Promise.resolve(options.visite ?? true)),
     reserver: vi.fn(() => Promise.resolve(options.place ?? true)),
     liberer: vi.fn(() => Promise.resolve()),
     enregistrer: vi.fn(() => Promise.resolve("piece-1")),
@@ -87,6 +90,7 @@ describe("autoriserEnvoi", () => {
     [{ taille: TAILLE_MAX + 1 }],
     [{ taille: "2048" }],
     [{ ficheId: "x" }],
+    [{ interventionId: "x" }],
   ])("refuse %o avant toute autre chose", async champs => {
     const d = deps();
 
@@ -131,6 +135,7 @@ describe("confirmerEnvoi", () => {
       typeMime: "application/pdf",
       taille: 2048,
       cle: DEFINITIVE,
+      interventionId: null,
     });
     expect(d.stockage.supprimer).toHaveBeenCalledWith(ATTENTE);
     expect(d.reserver).toHaveBeenCalledWith(ATTENTE, 2048);
@@ -142,6 +147,7 @@ describe("confirmerEnvoi", () => {
     [{ cle: DEFINITIVE }],
     [{ cle: `attente/fiches/${ID}/${ID}.pdf` }],
     [{ ficheId: "x" }],
+    [{ interventionId: 42 }],
   ])("⚠️ refuse une clé qu'il n'a pas produite pour cette fiche : %o", async champs => {
     const d = deps();
 
@@ -236,11 +242,54 @@ describe("confirmerEnvoi", () => {
   });
 });
 
+describe("le fichier d'une visite (14/12/2026)", () => {
+  const confirmation = {
+    ficheId: FICHE,
+    interventionId: VISITE,
+    cle: ATTENTE,
+    nom: "Ordonnance",
+    nomFichier: "scan.pdf",
+  };
+
+  it("se joint à sa visite", async () => {
+    const d = deps();
+
+    expect(
+      await autoriserEnvoi(demande({ interventionId: VISITE }), d),
+    ).toMatchObject({ ok: true });
+    expect(await confirmerEnvoi(confirmation, d)).toMatchObject({ ok: true });
+    expect(d.interventionDeFiche).toHaveBeenCalledWith(FICHE, VISITE);
+    expect(d.enregistrer).toHaveBeenCalledWith(
+      expect.objectContaining({ interventionId: VISITE }),
+    );
+  });
+
+  it("⚠️ est refusé, sans exception, si la visite est d'une autre fiche", async () => {
+    const d = deps({ visite: false });
+    const refus = {
+      ok: false,
+      statut: 404,
+      erreur: "Visite introuvable sur cette fiche.",
+    };
+
+    expect(
+      await autoriserEnvoi(demande({ interventionId: VISITE }), d),
+    ).toEqual(refus);
+    expect(await confirmerEnvoi(confirmation, d)).toEqual(refus);
+    expect(d.stockage.lienDEnvoi).not.toHaveBeenCalled();
+    expect(d.enregistrer).not.toHaveBeenCalled();
+  });
+});
+
 describe("nomAffiche", () => {
   it("préfère le nom donné, puis celui du fichier", () => {
     expect(nomAffiche(" Facture ", "scan.pdf")).toBe("Facture");
     expect(nomAffiche(null, "scan.pdf")).toBe("scan.pdf");
     expect(nomAffiche("", "  ")).toBe("Pièce jointe");
     expect(nomAffiche("x".repeat(200), "")).toHaveLength(120);
+    // An emoji at the limit stays whole.
+    expect(nomAffiche(`${"x".repeat(119)}🐈🐈`, "")).toBe(
+      `${"x".repeat(119)}🐈`,
+    );
   });
 });

@@ -1,17 +1,18 @@
 /**
- * Attach a file to a fiche (an object's invoice), in two steps:
+ * Attach a file to a fiche (an object's invoice), and if need be to one of its
+ * visits (a prescription), in two steps:
  *
  * 1. `autoriserEnvoi`: is the announced file acceptable, the fiche visible to
- *    the signed-in person, the quota respected? If so, its room is reserved,
- *    and a signed upload link to the storage's waiting area is given, valid
- *    5 minutes, for this type and this size only.
+ *    the signed-in person, the visit one of its own, the quota respected? If
+ *    so, its room is reserved, and a signed upload link to the storage's
+ *    waiting area is given, valid 5 minutes, for this type and this size only.
  * 2. `confirmerEnvoi`: once the browser has sent the file, the server reads
- *    back what the storage REALLY received (size, type, first bytes) without
- *    believing the browser, copies it to the fiches area, and saves it.
+ *    again what the storage REALLY received (size, type, first bytes) without
+ *    trusting the browser, copies it to the fiches' area, and records it.
  *
- * Pure logic: the database, the storage and the random id are injected. A
- * failure leaves at worst an orphan object in the storage (erased after a day
- * in the waiting area), never a row that points to nothing.
+ * Pure logic: the database, the storage and the random identifier are
+ * injected. A failure leaves at worst an orphan object in the storage (erased
+ * after a day in the waiting area), never a row that points to nothing.
  */
 import { z } from "zod";
 import {
@@ -26,6 +27,11 @@ import {
 
 export interface DepotDeps {
   ficheVisible(ficheId: string): Promise<boolean>;
+  /** Is this intervention one of this fiche's? */
+  interventionDeFiche(
+    ficheId: string,
+    interventionId: string,
+  ): Promise<boolean>;
   /**
    * Reserve this upload's room in the household's quota, `false` if there is
    * none. The same key again: the same reservation.
@@ -39,6 +45,7 @@ export interface DepotDeps {
     typeMime: string;
     taille: number;
     cle: string;
+    interventionId: string | null;
   }): Promise<string>;
   readonly stockage: Stockage;
   identifiant(): string;
@@ -59,11 +66,19 @@ export type ResultatConfirmation =
   | Refus;
 
 const ficheId = z.uuid();
+/** Absent: the file is attached to the fiche alone. */
+const interventionId = z.uuid().nullish();
 
 const INTROUVABLE: Refus = {
   ok: false,
   statut: 404,
   erreur: "Fiche introuvable.",
+};
+
+const VISITE_INTROUVABLE: Refus = {
+  ok: false,
+  statut: 404,
+  erreur: "Visite introuvable sur cette fiche.",
 };
 
 const PLEIN: Refus = {
@@ -72,24 +87,53 @@ const PLEIN: Refus = {
   erreur: "L'espace des pièces jointes du foyer est plein (2 Go).",
 };
 
-/** The displayed name: the one given, otherwise the file's, shortened. */
+/** The name displayed: the one given, otherwise the file's, shortened. */
 export function nomAffiche(donne: string | null, fichier: string): string {
   const nom = (donne ?? "").trim() || fichier.trim() || "Pièce jointe";
 
-  return nom.slice(0, 120);
+  // By character, so as not to cut an emoji in half.
+  return [...nom].slice(0, 120).join("");
+}
+
+/**
+ * What forbids attaching to this fiche, and to this visit if there is one;
+ * `null` if nothing does. The database refuses another fiche's visit too, but
+ * with an exception.
+ */
+async function refusDeCible(
+  fiche: string,
+  intervention: string | null,
+  deps: DepotDeps,
+): Promise<Refus | null> {
+  // Someone else's private fiche, or another household's, is invisible: same
+  // answer as a fiche that does not exist.
+  if (!(await deps.ficheVisible(fiche))) {
+    return INTROUVABLE;
+  }
+
+  if (
+    intervention !== null &&
+    !(await deps.interventionDeFiche(fiche, intervention))
+  ) {
+    return VISITE_INTROUVABLE;
+  }
+
+  return null;
 }
 
 export async function autoriserEnvoi(
   demande: {
     readonly ficheId: unknown;
+    readonly interventionId?: unknown;
     readonly type: unknown;
     readonly taille: unknown;
   },
   deps: DepotDeps,
 ): Promise<ResultatAutorisation> {
   const id = ficheId.safeParse(demande.ficheId);
+  const visite = interventionId.safeParse(demande.interventionId);
 
-  if (!id.success) {
+  if (!id.success || !visite.success) {
     return { ok: false, statut: 400, erreur: "Fiche ou fichier manquant." };
   }
 
@@ -102,10 +146,10 @@ export async function autoriserEnvoi(
     return { ok: false, statut: 400, erreur: verification.erreur };
   }
 
-  // Someone else's private fiche, or another household's, is invisible: same
-  // answer as a fiche that does not exist.
-  if (!(await deps.ficheVisible(id.data))) {
-    return INTROUVABLE;
+  const refus = await refusDeCible(id.data, visite.data ?? null, deps);
+
+  if (refus !== null) {
+    return refus;
   }
 
   const taille = demande.taille as number;
@@ -127,6 +171,7 @@ export async function autoriserEnvoi(
 export async function confirmerEnvoi(
   demande: {
     readonly ficheId: unknown;
+    readonly interventionId?: unknown;
     readonly cle: unknown;
     readonly nom: string | null;
     readonly nomFichier: string;
@@ -134,17 +179,20 @@ export async function confirmerEnvoi(
   deps: DepotDeps,
 ): Promise<ResultatConfirmation> {
   const id = ficheId.safeParse(demande.ficheId);
+  const visite = interventionId.safeParse(demande.interventionId);
   const attente =
     id.success && typeof demande.cle === "string"
       ? lireCleEnAttente(demande.cle, id.data)
       : null;
 
-  if (!id.success || attente === null) {
+  if (!id.success || !visite.success || attente === null) {
     return { ok: false, statut: 400, erreur: "Envoi inconnu." };
   }
 
-  if (!(await deps.ficheVisible(id.data))) {
-    return INTROUVABLE;
+  const refus = await refusDeCible(id.data, visite.data ?? null, deps);
+
+  if (refus !== null) {
+    return refus;
   }
 
   const source = demande.cle as string;
@@ -159,7 +207,7 @@ export async function confirmerEnvoi(
   }
 
   // The upload link already fixes the type and the size; what was received is
-  // read back all the same, then the content itself.
+  // still read again, then the content itself.
   const conforme =
     recu.type === attente.type &&
     recu.taille > 0 &&
@@ -195,9 +243,10 @@ export async function confirmerEnvoi(
     typeMime: attente.type,
     taille: recu.taille,
     cle: attente.definitive,
+    interventionId: visite.data ?? null,
   });
   await deps.liberer(source);
-  // Harmless if it fails: the waiting area empties by itself.
+  // Harmless if this fails: the waiting area empties itself.
   await deps.stockage.supprimer(source).catch(() => undefined);
 
   return { ok: true, id: piece };

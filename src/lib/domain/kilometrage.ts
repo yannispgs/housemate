@@ -1,8 +1,8 @@
 /**
- * Le kilométrage dans le temps (SPEC § 5.3, décisions du 23/10/2026) : la
- * courbe des relevés réels, les kilomètres de chaque année civile, et leur
- * mise à l'échelle pour un graphique. Logique pure ; le dessin est dans
- * `GraphiqueKilometrage`.
+ * The mileage over time (SPEC § 5.3, decisions of 23/10/2026): the curve of
+ * the actual readings, the kilometres of each calendar year, and their
+ * scaling for a chart. Pure logic; the drawing is in `GraphiqueKilometrage`.
+ * The periods and the scales also serve the weight curve (`poids.ts`).
  */
 import type { Releve } from "./entretien";
 import {
@@ -14,21 +14,27 @@ import {
   toISO,
 } from "./plain-date";
 
-/** Les années montrées ; « tout » part du premier relevé. */
+/** The years shown; « tout » starts at the first reading. */
 export type Periode = 1 | 2 | 5 | "tout";
 
 export const PERIODES: readonly Periode[] = [1, 2, 5, "tout"];
 
-/** Deux ans par défaut : la période du rythme de référence. */
+/** Two years by default: the period of the reference pace. */
 export const PERIODE_PAR_DEFAUT: Periode = 2;
 
-function tries(releves: readonly Releve[]): Releve[] {
-  return [...releves].sort((a, b) => compare(a.le, b.le));
+/** What is dated: a counter reading, a weighing. */
+export interface Datee {
+  readonly le: PlainDate;
+}
+
+/** Oldest first; the order given does not matter. */
+export function tries<T extends Datee>(donnees: readonly T[]): T[] {
+  return [...donnees].sort((a, b) => compare(a.le, b.le));
 }
 
 /**
- * Le compteur à cette date, interpolé entre les deux relevés qui
- * l'encadrent ; `null` s'il manque un relevé avant ou après.
+ * The counter on this date, interpolated between the two readings around it;
+ * `null` if a reading is missing before or after.
  */
 export function compteurAu(
   releves: readonly Releve[],
@@ -53,15 +59,14 @@ export function compteurAu(
 export interface KmAnnee {
   readonly annee: number;
   readonly km: number;
-  /** L'année en cours : jusqu'au dernier relevé seulement. */
+  /** The current year: up to the last reading only. */
   readonly enCours: boolean;
 }
 
 /**
- * Les kilomètres de chaque année civile : du compteur au 1er janvier à celui
- * du 1er janvier suivant, tous deux interpolés. Une année sans relevé de
- * part et d'autre n'a pas de valeur. L'année en cours va jusqu'au dernier
- * relevé.
+ * The kilometres of each calendar year: from the counter on 1 January to the
+ * one on the next 1 January, both interpolated. A year without a reading on
+ * either side has no value. The current year goes up to the last reading.
  */
 export function kmParAn(
   releves: readonly Releve[],
@@ -92,22 +97,22 @@ export function kmParAn(
   return annees;
 }
 
-/** Le premier jour montré : il y a N ans, ou le premier relevé. */
+/** The first day shown: N years ago, or the first reading. */
 export function debutDePeriode(
   periode: Periode,
-  releves: readonly Releve[],
+  donnees: readonly Datee[],
   aujourdhui: PlainDate,
 ): PlainDate {
   if (periode !== "tout") {
     return addYears(aujourdhui, -periode);
   }
 
-  return tries(releves)[0]?.le ?? aujourdhui;
+  return tries(donnees)[0]?.le ?? aujourdhui;
 }
 
 /**
- * Les années à montrer en barres : celles qui commencent dans la période (la
- * première année d'une période qui démarre en cours d'année n'y est pas).
+ * The years to show as bars: those starting within the period (the first
+ * year of a period that begins mid-year is not among them).
  */
 export function anneesDeLaPeriode(
   annees: readonly KmAnnee[],
@@ -119,8 +124,8 @@ export function anneesDeLaPeriode(
   return annees.filter(a => a.annee >= premiere);
 }
 
-/** Un pas « rond » (1, 2 ou 5 × 10ⁿ) d'au moins `brut`. */
-function pasRond(brut: number): number {
+/** A « round » step (1, 2 or 5 × 10ⁿ) of at least `brut`. */
+export function pasRond(brut: number): number {
   const puissance = 10 ** Math.floor(Math.log10(brut));
 
   return [1, 2, 5, 10].map(m => m * puissance).find(p => p >= brut) as number;
@@ -130,8 +135,8 @@ export interface Dimensions {
   readonly largeur: number;
   readonly hauteur: number;
   /**
-   * Marges : à gauche pour les kilomètres, en bas pour les années, en haut
-   * pour que la plus haute graduation ne soit pas rognée.
+   * Margins: on the left for the values, at the bottom for the dates, at the
+   * top so that the highest tick is not cropped.
    */
   readonly gauche: number;
   readonly bas: number;
@@ -141,6 +146,31 @@ export interface Dimensions {
 export interface Point {
   readonly x: number;
   readonly y: number;
+}
+
+/** From a date and a value to a point of the drawing. */
+export interface Echelles {
+  readonly x: (le: PlainDate) => number;
+  readonly y: (valeur: number) => number;
+}
+
+/** The scales of a chart from `debut` to today, `etendue` high from `bas`. */
+export function echelles(
+  debut: PlainDate,
+  aujourdhui: PlainDate,
+  bas: number,
+  etendue: number,
+  dims: Dimensions,
+): Echelles {
+  const jours = Math.max(daysBetween(debut, aujourdhui), 1);
+  const largeurUtile = dims.largeur - dims.gauche;
+  const hauteurUtile = dims.hauteur - dims.bas - dims.haut;
+
+  return {
+    x: le => dims.gauche + (daysBetween(debut, le) / jours) * largeurUtile,
+    y: valeur =>
+      dims.haut + hauteurUtile - ((valeur - bas) / etendue) * hauteurUtile,
+  };
 }
 
 export interface Courbe {
@@ -153,16 +183,16 @@ export interface Courbe {
   readonly graduationsY: readonly { readonly y: number; readonly km: number }[];
 }
 
-/** Un repère à placer : une intervention, à sa date et à son compteur. */
+/** A mark to place: an intervention, at its date and its counter. */
 export interface RepereKm {
   readonly le: PlainDate;
   readonly compteur: number;
 }
 
 /**
- * Toutes les données du compteur (décision du foyer, 06/11/2026) : les
- * relevés, et les remplacements notés avec un compteur. Un jour qui a les
- * deux garde son relevé.
+ * All the counter's data (household decision, 06/11/2026): the readings, and
+ * the replacements noted with a counter. A day that has both keeps its
+ * reading.
  */
 export function serieKilometrique(
   releves: readonly Releve[],
@@ -180,8 +210,8 @@ export function serieKilometrique(
 }
 
 /**
- * La courbe mise à l'échelle : les relevés et les repères de la période,
- * une graduation par 1er janvier et quatre ou cinq paliers de kilomètres.
+ * The scaled curve: the readings and the marks of the period, one tick per
+ * 1 January and four or five steps of kilometres.
  */
 export function courbe(
   releves: readonly Releve[],
@@ -212,13 +242,7 @@ export function courbe(
   const bas = Math.floor(Math.min(...valeurs) / pas) * pas;
   const haut = Math.ceil(Math.max(...valeurs) / pas) * pas || pas;
   const etendue = Math.max(haut - bas, pas);
-  const jours = Math.max(daysBetween(debut, aujourdhui), 1);
-  const largeurUtile = dims.largeur - dims.gauche;
-  const hauteurUtile = dims.hauteur - dims.bas - dims.haut;
-  const x = (le: PlainDate) =>
-    dims.gauche + (daysBetween(debut, le) / jours) * largeurUtile;
-  const y = (km: number) =>
-    dims.haut + hauteurUtile - ((km - bas) / etendue) * hauteurUtile;
+  const { x, y } = echelles(debut, aujourdhui, bas, etendue, dims);
 
   const graduationsX = [];
 

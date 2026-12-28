@@ -41,6 +41,15 @@ import {
   type NouvelleEcheance,
   type NouvelleFiche,
 } from "@/lib/data/saisie";
+import {
+  avecSoins,
+  type EcheanceSoin,
+  echeanceSoin,
+  echeancesDesSoins,
+  premierSoin,
+  type SoinSaisi,
+  soinsDe,
+} from "@/lib/data/soins";
 import type {
   CompletionRow,
   EcheanceRow,
@@ -55,8 +64,12 @@ import {
   type TenueConsommable,
 } from "@/lib/domain/entretien";
 import { fromISO, type PlainDate, toISO } from "@/lib/domain/plain-date";
+import type { Pesee } from "@/lib/domain/poids";
 import type { Duration } from "@/lib/domain/recurrence";
 import type { Reminder, ReminderUnit } from "@/lib/domain/reminders";
+
+import { CLES_SOIN, soinDeSource, sourceSoin } from "@/lib/domain/soins";
+
 import type { Importance, Tenure } from "@/lib/ui/deadline";
 import type { FrostRow, MarginRow } from "@/lib/ui/frost";
 
@@ -160,6 +173,14 @@ interface EcheanceSql {
   }[];
   notifier: boolean | null;
   controle: boolean;
+  source: string | null;
+}
+
+/** The pet care an échéance follows, if it is one. */
+function soinDe(source: string | null): Pick<EcheanceRow, "soin"> {
+  const soin = soinDeSource(source);
+
+  return soin === null ? {} : { soin };
 }
 
 export async function listerEcheances(tx: Tx): Promise<EcheanceRow[]> {
@@ -170,6 +191,7 @@ export async function listerEcheances(tx: Tx): Promise<EcheanceRow[]> {
       e.id::text, e.titre,
       coalesce(e.recurrence->>'source' = ${LIBELLE_PREMIERE_IMMATRICULATION},
         false) as controle,
+      e.recurrence->>'source' as source,
       -- Linked to a fiche, the échéance takes its category (§ 5.4).
       case when e.fiche_id is null then e.categorie else f.categorie end
         as categorie,
@@ -214,18 +236,18 @@ export async function listerEcheances(tx: Tx): Promise<EcheanceRow[]> {
           'push', r.push) order by r.nombre, r.unite)
         from app.rappels r where r.echeance_id = e.id
       ), '[]') as rappels,
-      -- The RLS only lets me read my own exceptions.
+      -- RLS only lets me read my own exceptions.
       (select x.notifier from app.exceptions_push x
         where x.echeance_id = e.id) as notifier
     from app.echeances e
     left join app.fiches f on f.id = e.fiche_id
-    -- The échéances of an archived fiche stop with it (§ 4.5), and resume
-    -- if it is restored — even for whoever does not see the fiche.
+    -- An archived fiche's échéances stop with it (§ 4.5), and resume if
+    -- it is restored — even for someone who cannot see the fiche.
     where e.archivee_le is null
       and (e.fiche_id is null or not app.fiche_archivee(e.fiche_id))
       -- Birthday reminders stop when the fiche is no longer a person
       -- (decision of 09/12/2026), and resume if it becomes one again.
-      -- A fiche I do not see does not decide: the reminder stays.
+      -- A fiche I cannot see does not decide: the reminder stays.
       and (f.id is null or f.nature = 'personne' or not exists (
         select from app.anniversaires a where a.echeance_id = e.id))`) as unknown as EcheanceSql[];
 
@@ -234,6 +256,7 @@ export async function listerEcheances(tx: Tx): Promise<EcheanceRow[]> {
     titre: row.titre,
     categorie: row.categorie,
     recurrence: parseRecurrence(row.recurrence),
+    ...soinDe(row.source),
     toleranceJours: row.tolerance_jours,
     preavisJours: row.preavis_jours,
     tenue: row.tenue,
@@ -303,7 +326,7 @@ export async function annulerCompletions(
 }
 
 /* ------------------------------------------------------------------------ */
-/* Ajouts                                                                   */
+/* Additions                                                                */
 /* ------------------------------------------------------------------------ */
 
 export async function creerFiche(
@@ -411,6 +434,8 @@ export interface NouvellePieceJointe {
   readonly typeMime: string;
   readonly taille: number;
   readonly cle: string;
+  /** The visit it comes from; absent: attached to the fiche alone. */
+  readonly interventionId?: string | null;
 }
 
 export async function ajouterPieceJointe(
@@ -418,12 +443,26 @@ export async function ajouterPieceJointe(
   piece: NouvellePieceJointe,
 ): Promise<string> {
   const [row] = await tx`
-    insert into app.pieces_jointes (fiche_id, nom, type_mime, taille, cle)
+    insert into app.pieces_jointes
+      (fiche_id, nom, type_mime, taille, cle, intervention_id)
     values (${piece.ficheId}, ${piece.nom}, ${piece.typeMime}, ${piece.taille},
-      ${piece.cle})
+      ${piece.cle}, ${piece.interventionId ?? null})
     returning id::text`;
 
   return row?.id as string;
+}
+
+/** Is it a visible intervention of this very fiche? */
+export async function interventionDeFiche(
+  tx: Tx,
+  ficheId: string,
+  interventionId: string,
+): Promise<boolean> {
+  const rows = await tx`
+    select from app.interventions
+    where id = ${interventionId} and fiche_id = ${ficheId}`;
+
+  return rows.length === 1;
 }
 
 /**
@@ -474,6 +513,8 @@ export interface FicheDetail {
     readonly typeMime: string;
     readonly taille: number;
     readonly ajouteeLe: string;
+    /** The visit it comes from, if it is one. */
+    readonly interventionId: string | null;
   }[];
 }
 
@@ -732,15 +773,15 @@ export async function appliquerMargePrevision(
   return row?.fait ?? false;
 }
 
-/** The nature of a visible fiche, or `null`. */
+/** The nature and the attributes of a visible fiche, or `null`. */
 export async function natureDeFiche(
   tx: Tx,
   id: string,
-): Promise<Nature | null> {
-  const [fiche] = await tx<{ nature: Nature }[]>`
-    select nature from app.fiches where id = ${id}`;
+): Promise<{ nature: Nature; attributs: Attribut[] } | null> {
+  const [fiche] = await tx<{ nature: Nature; attributs: Attribut[] }[]>`
+    select nature, attributs from app.fiches where id = ${id}`;
 
-  return fiche?.nature ?? null;
+  return fiche ?? null;
 }
 
 /**
@@ -852,6 +893,151 @@ export async function deriver(tx: Tx, ficheId: string): Promise<void> {
   await tx`
     update app.echeances set archivee_le = now()
     where id = any(${videes}::uuid[])`;
+}
+
+/* ------------------------------------------------------------------------ */
+/* A pet's regular care (decisions of 14/12/2026)                           */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * The échéances of a fiche that carry a care, archived ones included, and the
+ * active ones entered by hand, which a care may take over. Those hidden from
+ * someone who sees the fiche (private, or masked) are left out: taken over,
+ * they would leave that person with a care that has no échéance.
+ */
+export async function listerEcheancesSoins(
+  tx: Tx,
+  ficheId: string,
+  today: PlainDate,
+): Promise<EcheanceSoin[]> {
+  const rows = await tx<
+    {
+      id: string;
+      titre: string;
+      source: string | null;
+      archivee: boolean;
+      recurrence: unknown;
+      tenue: Tenure;
+      tolerance_jours: number;
+      cree_le: string;
+      completions: { occurrence: string; faite_le: string }[];
+    }[]
+  >`
+    select e.id::text, e.titre, e.recurrence->>'source' as source,
+      e.archivee_le is not null as archivee,
+      e.recurrence, e.tenue, e.tolerance_jours,
+      to_char(e.cree_le at time zone 'Europe/Paris', 'YYYY-MM-DD') as cree_le,
+      coalesce((
+        select json_agg(json_build_object(
+          'occurrence', to_char(c.occurrence, 'YYYY-MM-DD'),
+          'faite_le', to_char(c.faite_le, 'YYYY-MM-DD')))
+        from app.completions c
+        where c.echeance_id = e.id
+          and not c.annulee
+          and not exists (
+            select from app.completions v where v.corrige = c.id)
+      ), '[]') as completions
+    from app.echeances e
+    join app.fiches f on f.id = e.fiche_id
+    where e.fiche_id = ${ficheId}
+      and (e.recurrence->>'source' like 'Soin %' or (
+        e.recurrence->>'source' is null
+        and e.archivee_le is null
+        and (f.prive or not e.prive)
+        and (e.masque_pour is null
+          or e.masque_pour is not distinct from f.masque_pour)))
+    order by e.archivee_le desc nulls first, e.cree_le, e.id`;
+
+  return rows.map(row =>
+    echeanceSoin(
+      {
+        id: row.id,
+        titre: row.titre,
+        source: row.source,
+        archivee: row.archivee,
+        recurrence: parseRecurrence(row.recurrence),
+        tenue: row.tenue,
+        toleranceJours: row.tolerance_jours,
+        creeLe: fromISO(row.cree_le),
+        completions: row.completions.map(c => ({
+          occurrence: fromISO(c.occurrence),
+          faiteLe: fromISO(c.faite_le),
+        })),
+      },
+      today,
+    ),
+  );
+}
+
+/**
+ * The care followed on a visible, active pet: exactly what is ticked. An
+ * échéance entered by hand for one of them is taken over: naming its source is
+ * enough for `deriver` to bring it in line. A last time typed for a care never
+ * done is recorded as done, once. Returns `false` if there is no such pet.
+ */
+export async function modifierSoins(
+  tx: Tx,
+  id: string,
+  saisis: readonly SoinSaisi[],
+  today: PlainDate,
+): Promise<boolean> {
+  const [fiche] = await tx<{ attributs: Attribut[] }[]>`
+    select attributs from app.fiches
+    where id = ${id} and nature = 'animal' and archivee_le is null
+    for update`;
+
+  if (fiche === undefined) {
+    return false;
+  }
+
+  const suivis = soinsDe(fiche.attributs);
+  const porteuses = echeancesDesSoins(
+    await listerEcheancesSoins(tx, id, today),
+    saisis.map(s => s.cle),
+  );
+  const attributs = avecSoins(
+    fiche.attributs,
+    saisis.map(saisi => ({
+      cle: saisi.cle,
+      every: saisi.every,
+      premier: premierSoin(
+        saisi,
+        porteuses.get(saisi.cle),
+        suivis.find(s => s.cle === saisi.cle),
+        toISO(today),
+      ),
+    })),
+  );
+
+  await tx`
+    update app.fiches
+    set attributs = ${tx.json(attributs as unknown as postgres.JSONValue)}
+    where id = ${id}`;
+
+  for (const [cle, { id: echeanceId, soin }] of porteuses) {
+    if (soin === null) {
+      await tx`
+        update app.echeances
+        set recurrence = recurrence
+          || jsonb_build_object('source', ${sourceSoin(cle)}::text)
+        where id = ${echeanceId}`;
+    }
+  }
+
+  await deriver(tx, id);
+
+  for (const { cle, dernier } of saisis) {
+    if (dernier !== null && !porteuses.get(cle)?.derniere) {
+      const [echeance] = await tx<{ id: string }[]>`
+        select id::text from app.echeances
+        where fiche_id = ${id} and archivee_le is null
+          and recurrence->>'source' = ${sourceSoin(cle)}`;
+      const jour = fromISO(dernier);
+      await completer(tx, echeance?.id as string, jour, jour);
+    }
+  }
+
+  return true;
 }
 
 /* ------------------------------------------------------------------------ */
@@ -1049,7 +1235,7 @@ export async function lireFiche(
     where fiche_id = ${id} and archivee_le is null
     order by titre`;
   const pieces = await tx`
-    select id::text, nom, type_mime, taille,
+    select id::text, nom, type_mime, taille, intervention_id::text,
       to_char(ajoutee_le at time zone 'Europe/Paris', 'YYYY-MM-DD') as ajoutee_le
     from app.pieces_jointes where fiche_id = ${id}
     order by ajoutee_le desc`;
@@ -1069,6 +1255,7 @@ export async function lireFiche(
       typeMime: p.type_mime,
       taille: p.taille,
       ajouteeLe: p.ajoutee_le,
+      interventionId: p.intervention_id,
     })),
   };
 }
@@ -1093,7 +1280,8 @@ export async function lirePieceJointe(
 /**
  * A fiche's maintenance log: its consumable replacements and
  * the current completions of its linked échéances, archived ones included
- * (history outlives the échéance), from most recent to oldest.
+ * (history outlives the échéance), from most recent to oldest. For a pet, it
+ * is its health log: its care joins it, noted in a visit or alone.
  */
 export async function lireCarnet(tx: Tx, ficheId: string): Promise<Carnet> {
   // A derived échéance (expiry, end of warranty, including those
@@ -1108,21 +1296,33 @@ export async function lireCarnet(tx: Tx, ficheId: string): Promise<Carnet> {
       and e.titre like 'Fin de garantie — %')
     and not exists (
       select from app.anniversaires a where a.echeance_id = e.id)`;
+  // A pet's care names its own source: it is not maintenance, but its
+  // completions belong to the log.
+  const soin = tx`
+    coalesce(e.recurrence->>'source' = any(${CLES_SOIN.map(sourceSoin)}::text[]),
+      false)`;
   // An intervention is read by any member who sees the fiche: it does not
   // group an échéance hidden from one of them — private or masked, unless
   // the fiche is already so in the same way.
   // The log, though, also opens for an échéance only its author sees.
-  const echeances = await tx<
-    { id: string; ouverte: boolean; commune: boolean; controle: boolean }[]
+  const liees = await tx<
+    {
+      id: string;
+      ouverte: boolean;
+      commune: boolean;
+      controle: boolean;
+      soin: boolean;
+    }[]
   >`
     select e.id::text, e.archivee_le is null as ouverte,
-      coalesce(${controle}, false) as controle,
+      coalesce(${controle}, false) as controle, ${soin} as soin,
       (not e.prive or f.prive)
         and (e.masque_pour is null
           or e.masque_pour is not distinct from f.masque_pour) as commune
     from app.echeances e
     join app.fiches f on f.id = e.fiche_id
-    where e.fiche_id = ${ficheId} and ${entretienSeul}`;
+    where e.fiche_id = ${ficheId} and (${soin} or (${entretienSeul}))`;
+  const echeances = liees.filter(e => !e.soin);
   const [{ entretien }] = (await tx`
     select exists (select from app.consommables where fiche_id = ${ficheId})
       or exists (select from app.interventions where fiche_id = ${ficheId})
@@ -1134,35 +1334,55 @@ export async function lireCarnet(tx: Tx, ficheId: string): Promise<Carnet> {
     select 'remplacement' as genre, c.intitule as libelle,
       r.fait_le::text as le, r.compteur,
       r.intervention_id::text as intervention, i.cout::float8 as cout,
-      null as note
+      null as note, i.note as remarque
     from app.remplacements r
     join app.consommables c on c.id = r.consommable_id
     left join app.interventions i on i.id = r.intervention_id
     where c.fiche_id = ${ficheId}
     union all
     select 'echeance', e.titre, c.faite_le::text, i.compteur,
-      c.intervention_id::text, i.cout::float8, c.note
+      c.intervention_id::text, i.cout::float8, c.note, i.note
     from app.completions c
     join app.echeances e on e.id = c.echeance_id
     left join app.interventions i on i.id = c.intervention_id
-    where e.fiche_id = ${ficheId} and ${entretienSeul}
+    where e.fiche_id = ${ficheId} and (${soin} or (${entretienSeul}))
       and not c.annulee
       and not exists (select from app.completions v where v.corrige = c.id)
     union all
     select 'libre', l.libelle, i.fait_le::text, i.compteur, i.id::text,
-      i.cout::float8, null
+      i.cout::float8, null, i.note
     from app.lignes_libres l
     join app.interventions i on i.id = l.intervention_id
     where i.fiche_id = ${ficheId}
+    union all
+    -- A pet's visit whose only care was cancelled since: its cost and its
+    -- note remain.
+    select 'vide', '', i.fait_le::text, i.compteur, i.id::text,
+      i.cout::float8, null, i.note
+    from app.interventions i
+    join app.fiches f on f.id = i.fiche_id
+    where i.fiche_id = ${ficheId} and f.nature = 'animal'
+      and (i.cout is not null or i.note is not null)
+      and not exists (
+        select from app.lignes_libres l where l.intervention_id = i.id)
+      and not exists (
+        select from app.remplacements r where r.intervention_id = i.id)
+      and not exists (
+        select from app.completions c
+        where c.intervention_id = i.id and not c.annulee
+          and not exists (
+            select from app.completions v where v.corrige = c.id))
     order by le desc, compteur desc nulls last, intervention nulls last,
       genre desc, libelle`;
 
   const cochables = echeances.filter(e => e.ouverte && e.commune);
+  const soins = liees.filter(e => e.soin && e.ouverte && e.commune);
 
   return {
     entretien,
     echeances: cochables.map(e => e.id),
     controles: cochables.filter(e => e.controle).map(e => e.id),
+    soins: soins.map(e => e.id),
     entrees: entrees.map(entree => ({ ...entree })),
   };
 }
@@ -1188,6 +1408,8 @@ export interface NouvelleIntervention {
   }[];
   /** What is off-plan. */
   readonly libres: readonly string[];
+  /** For the whole intervention: what the vet said. Absent: nothing. */
+  readonly note?: string | null;
 }
 
 /** Whether the fiche is archived: its log is closed. */
@@ -1215,9 +1437,9 @@ export async function noterIntervention(
 ): Promise<string | null> {
   const le = toISO(intervention.le);
   const [row] = await tx`
-    insert into app.interventions (fiche_id, fait_le, compteur, cout)
+    insert into app.interventions (fiche_id, fait_le, compteur, cout, note)
     select ${intervention.ficheId}, ${le}, ${intervention.compteur}::integer,
-      ${intervention.cout}::numeric
+      ${intervention.cout}::numeric, ${intervention.note ?? null}::text
     where not app.fiche_archivee(${intervention.ficheId})
     returning id::text`;
 
@@ -1429,6 +1651,41 @@ export async function noterReleve(
   await tx`
     insert into app.releves (fiche_id, le, valeur)
     values (${ficheId}, ${toISO(le)}, ${valeur})`;
+}
+
+/**
+ * A pet's weighing, in grams: a reading of its own series, apart from the
+ * mileage. Returns `false`, and writes nothing, if the fiche is not a living,
+ * visible pet.
+ */
+export async function noterPesee(
+  tx: Tx,
+  ficheId: string,
+  le: PlainDate,
+  grammes: number,
+): Promise<boolean> {
+  const rows = await tx`
+    insert into app.releves (fiche_id, attribut, le, valeur)
+    select id, 'poids', ${toISO(le)}, ${grammes}
+    from app.fiches
+    where id = ${ficheId} and nature = 'animal' and archivee_le is null
+    returning id`;
+
+  return rows.length === 1;
+}
+
+/**
+ * A visible fiche's weighings, oldest first. Nothing is ever erased: of two
+ * weighings on the same day, the last one entered corrects the other.
+ */
+export async function lirePesees(tx: Tx, ficheId: string): Promise<Pesee[]> {
+  const rows = await tx<{ jour: string; valeur: number }[]>`
+    select distinct on (le) to_char(le, 'YYYY-MM-DD') as jour, valeur
+    from app.releves
+    where fiche_id = ${ficheId} and attribut = 'poids'
+    order by le, ajoute_le desc`;
+
+  return rows.map(r => ({ le: fromISO(r.jour), grammes: r.valeur }));
 }
 
 export interface PlanEntretien {

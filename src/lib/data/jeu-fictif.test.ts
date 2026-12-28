@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { jeuFictif } from "@/lib/data/jeu-fictif";
 import { parseRecurrence } from "@/lib/data/recurrence-json";
+import { especeDe } from "@/lib/data/soins";
 import { fromISO } from "@/lib/domain/plain-date";
 
 describe("jeuFictif — le foyer fictif des previews", () => {
-  // N'importe quel jour doit donner un jeu valide : fin de mois, 29 février,
-  // veille du jour de l'an.
+  // Any day must give valid data: end of month, 29 February, New Year's Eve.
   it.each([
     "2026-10-15",
     "2027-01-31",
@@ -19,9 +19,9 @@ describe("jeuFictif — le foyer fictif des previews", () => {
       ...jeu.echeances,
     ];
 
-    expect(jeu.fiches.length + jeu.garanties.length).toBe(14);
+    expect(jeu.fiches.length + jeu.garanties.length).toBe(16);
     expect(echeances).toHaveLength(20);
-    // Chaque récurrence se relit, comme en base.
+    // Each recurrence reads back, as in the database.
     for (const e of echeances) {
       expect(parseRecurrence(e.recurrence)).not.toBeNull();
     }
@@ -39,6 +39,21 @@ describe("jeuFictif — le foyer fictif des previews", () => {
     ).toMatchObject({ derniereFois: "2026-10-05" });
   });
 
+  it("compte deux lapins, leurs soins communs dus le même jour", () => {
+    const jeu = jeuFictif(fromISO("2026-10-15"));
+    const lapins = jeu.fiches.filter(f => f.fiche.nature === "animal");
+
+    expect(lapins.map(l => especeDe(l.fiche.attributs))).toEqual([
+      "Lapin",
+      "Lapin",
+    ]);
+    expect(lapins.map(l => l.soins.map(s => s.cle))).toEqual([
+      ["vaccin", "griffes", "vermifuge"],
+      ["vaccin", "griffes"],
+    ]);
+    expect(lapins[0]?.soins.slice(0, 2)).toEqual(lapins[1]?.soins);
+  });
+
   it("⚠️ ne contient aucune vraie donnée : que des titres neutres", () => {
     const textes = (v: unknown): string[] => {
       if (typeof v === "string") {
@@ -50,7 +65,7 @@ describe("jeuFictif — le foyer fictif des previews", () => {
         : [];
     };
 
-    // Ni adresse e-mail, ni code postal dans un texte du jeu.
+    // No e-mail address, no postcode in any text of the data.
     for (const texte of textes(jeuFictif(fromISO("2026-10-15")))) {
       expect(texte).not.toMatch(/@|\b\d{5}\b/);
     }

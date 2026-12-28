@@ -21,6 +21,7 @@ describe("enteteEntree", () => {
       intervention: null,
       cout: null,
       note: null,
+      remarque: null,
     } as const;
 
     expect(enteteEntree(vidange)).toBe("3 mars 2026 · 45 000 km");
@@ -52,6 +53,7 @@ const entree = (
   intervention: null,
   cout: null,
   note: null,
+  remarque: null,
   ...champs,
 });
 
@@ -67,7 +69,7 @@ describe("interventionsDuCarnet", () => {
     expect(
       interventionsDuCarnet([
         entree({ ...garage, libelle: "Vidange" }),
-        // Saisie seule le même jour : elle ne rejoint pas l'intervention.
+        // Entered alone the same day: it does not join the intervention.
         entree({ le: "2026-03-03", libelle: "Essuie-glaces" }),
         entree({
           ...garage,
@@ -84,6 +86,7 @@ describe("interventionsDuCarnet", () => {
         le: "2026-03-03",
         compteur: 45_000,
         cout: 320,
+        remarque: null,
         lignes: [
           {
             genre: "remplacement",
@@ -110,6 +113,7 @@ describe("interventionsDuCarnet", () => {
         le: "2026-03-03",
         compteur: null,
         cout: null,
+        remarque: null,
         lignes: [
           {
             genre: "remplacement",
@@ -124,6 +128,7 @@ describe("interventionsDuCarnet", () => {
         le: "2025-05-01",
         compteur: null,
         cout: null,
+        remarque: null,
         lignes: [
           {
             genre: "remplacement",
@@ -150,12 +155,51 @@ describe("interventionsDuCarnet", () => {
   });
 });
 
+describe("une visite (14/12/2026)", () => {
+  const visite = {
+    le: "2026-12-14",
+    intervention: "v1",
+    cout: 62,
+    remarque: "Poids stable.",
+  };
+
+  it("porte sa note une seule fois, quelles que soient ses lignes", () => {
+    const [groupe, ...reste] = interventionsDuCarnet([
+      entree({ ...visite, genre: "libre", libelle: "Contrôle" }),
+      entree({ ...visite, genre: "echeance", libelle: "Vaccin" }),
+    ]);
+
+    expect(reste).toEqual([]);
+    expect(groupe).toMatchObject({ cout: 62, remarque: "Poids stable." });
+    expect(groupe?.lignes.map(l => l.libelle)).toEqual(["Contrôle", "Vaccin"]);
+  });
+
+  it("reste au carnet sans aucune ligne, et compte dans les dépenses", () => {
+    const visites = interventionsDuCarnet([
+      entree({ ...visite, genre: "vide", libelle: "" }),
+    ]);
+
+    expect(visites).toEqual([
+      {
+        cle: "v1",
+        le: "2026-12-14",
+        compteur: null,
+        cout: 62,
+        remarque: "Poids stable.",
+        lignes: [],
+      },
+    ]);
+    expect(depensesDuCarnet(visites, 2026)[0]?.total).toBe(62);
+  });
+});
+
 describe("depensesDuCarnet", () => {
   const intervention = (le: string, cout: number | null) => ({
     cle: le,
     le,
     compteur: null,
     cout,
+    remarque: null,
     lignes: [],
   });
 
@@ -210,6 +254,7 @@ describe("reperesDuCarnet", () => {
         intervention: null,
         cout: null,
         note: null,
+        remarque: null,
       }) as const;
 
     expect(ancreCarnet("2026-03-03")).toBe("carnet-2026-03-03");
@@ -241,9 +286,9 @@ describe("reperesDuCarnet", () => {
           intervention: "i1",
           cout: null,
           note: null,
+          remarque: null,
         },
-        // Une ligne libre de la même intervention : pas un consommable non
-        // plus.
+        // A free line of the same intervention: not a consumable either.
         {
           genre: "libre",
           libelle: "Lavage",
@@ -252,6 +297,7 @@ describe("reperesDuCarnet", () => {
           intervention: "i1",
           cout: null,
           note: null,
+          remarque: null,
         },
       ]),
     ).toEqual([{ le: "2026-05-02", compteur: 47_000, libelles: [] }]);

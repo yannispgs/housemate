@@ -1,8 +1,8 @@
 /**
  * The exported snapshot (SPEC § 14.1): every row of the household's data,
- * serialised canonically — sorted keys, rows ordered by id — so that the same
- * content always gives the same text, hence the same fingerprint (§ 14.2: only
- * what has changed is exported).
+ * serialised canonically — sorted keys, rows ordered by identifier — so that
+ * the same content always gives the same text, hence the same fingerprint
+ * (§ 14.2: only what changed is exported).
  */
 import { createHash } from "node:crypto";
 
@@ -18,7 +18,7 @@ export type Ligne = Readonly<Record<string, Json>>;
 
 /**
  * The exported tables. Left out: the weather (the hub and Open-Meteo keep its
- * history), sessions and devices, push subscriptions and sending logs —
+ * history), sessions and devices, push subscriptions and the sending logs —
  * technical, or secret.
  */
 export const TABLES = [
@@ -47,21 +47,24 @@ export const TABLES = [
 export type Table = (typeof TABLES)[number];
 
 /**
- * The tables of the `app` schema left out on purpose, with their reason. A
- * new table must go into one of the two lists: a test checks it.
+ * The tables of the `app` schema left out on purpose, with their reason. A new
+ * table must enter one of the two lists: a test checks it.
  */
 export const HORS_EXPORT = [
   "abonnements_push", // browser secrets
   "appareils", // technical
   "envois_en_attente", // upload reservations, one day at most
-  "exports", // the export's own log
+  "exports", // the log of the export itself
   "liste_blanche", // sign-in addresses, set outside the app
   "push_envoyes", // sending log
   "resumes_envoyes", // sending log
 ] as const;
 
-/** The export's format: to increment at any change of shape. */
-export const FORMAT = { nom: "housemate-export", version: 3 } as const;
+/**
+ * The export's format: to increment at every change of form. 4: an
+ * intervention's `note`, an attachment's `intervention_id` (migration 0023).
+ */
+export const FORMAT = { nom: "housemate-export", version: 4 } as const;
 
 export interface Instantane {
   readonly format: typeof FORMAT;
@@ -69,8 +72,8 @@ export interface Instantane {
 }
 
 /**
- * The order of code units, not `localeCompare`: the linguistic order depends
- * on the ICU version, and a canonical form must depend on nothing.
+ * The order of code units, and not `localeCompare`: the linguistic order
+ * depends on the ICU version, and a canonical form must depend on nothing.
  */
 export function ordreBinaire(a: string, b: string): number {
   if (a === b) {
@@ -116,7 +119,7 @@ export function jsonCanonique(valeur: Json): string {
   return JSON.stringify(valeur);
 }
 
-/** The SHA-256 fingerprint (hexadecimal) of a text. */
+/** A text's SHA-256 fingerprint (hexadecimal). */
 export function empreinte(texte: string): string {
   return createHash("sha256").update(texte, "utf8").digest("hex");
 }
