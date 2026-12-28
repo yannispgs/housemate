@@ -65,7 +65,7 @@ export function messageBlocage(
       "",
       "Le contenu a été bloqué : il n'y a rien d'urgent à faire. N'ouvrez pas l'adresse ci-dessus. N'importe qui peut envoyer un faux signalement : à vérifier avant d'en tirer une conclusion.",
       "",
-      "Le même blocage ne sera pas signalé à nouveau pendant 30 jours, et il part au plus 3 alertes par jour. Tous les autres sont dans les journaux du serveur.",
+      "Le même blocage ne sera pas signalé à nouveau pendant 30 jours, et il part au plus 3 alertes par jour. Les autres sont en général dans les journaux du serveur.",
     ].join("\n"),
   };
 }
