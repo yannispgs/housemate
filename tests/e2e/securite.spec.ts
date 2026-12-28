@@ -57,10 +57,18 @@ test("sends the security headers, and a policy the pages comply with", {
   expect(violations).toEqual([]);
 });
 
-test("the browser reports what the policy blocks", async ({ page }) => {
+test("the browser reports what the policy blocks", async ({
+  page,
+  browserName,
+}) => {
   // Chromium takes `report-to` over HTTPS only, and then ignores `report-uri`:
-  // over HTTP here, the page is served without the first.
+  // over HTTP here, it gets the page without the first. The others keep the
+  // policy as served.
   await page.route("/", async route => {
+    if (browserName !== "chromium") {
+      return route.fallback();
+    }
+
     const response = await route.fetch();
     const headers = response.headers();
     await route.fulfill({

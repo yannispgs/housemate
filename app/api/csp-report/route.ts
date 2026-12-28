@@ -15,7 +15,7 @@ const warnTooBig = tooBigWarning();
 /**
  * Where browsers post what the Content-Security-Policy blocked. They post
  * anonymously, so the proxy leaves this path out: no session check. The answer
- * is always an empty 204, sent before any log, database call or e-mail.
+ * is always an empty 204, sent before any database call or e-mail.
  */
 export async function POST(request: Request): Promise<Response> {
   // A body cut short reads as an empty one.
