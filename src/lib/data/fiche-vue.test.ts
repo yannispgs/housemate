@@ -106,3 +106,57 @@ describe("une date de naissance", () => {
     expect(age(nee, fromISO("2026-04-01"))).toBe(26);
   });
 });
+
+describe("la naissance d'un animal (14/12/2026)", () => {
+  const today = fromISO("2026-12-26");
+  const vue = (type: "date" | "mois", valeur: string, libelle = "Naissance") =>
+    valeurAffichee({ libelle, type, valeur }, today);
+
+  it.each([
+    ["date", "2020-06-01", "1 juin 2020 · 6 ans"],
+    ["mois", "2020-06", "juin 2020 · 6 ans"],
+    ["date", "2026-04-26", "26 avril 2026 · 8 mois"],
+    ["date", "2026-04-27", "27 avril 2026 · 7 mois"],
+    ["mois", "2025-01", "janvier 2025 · 23 mois"],
+    ["mois", "2024-12", "décembre 2024 · 2 ans"],
+    ["date", "2026-12-01", "1 décembre 2026 · moins d'un mois"],
+    ["mois", "2026-12", "décembre 2026 · moins d'un mois"],
+    // Upcoming: no negative age.
+    ["date", "2026-12-27", "27 décembre 2026"],
+    ["mois", "2027-01", "janvier 2027"],
+  ] as const)("%s %s → %s", (type, valeur, texte) => {
+    expect(vue(type, valeur)).toBe(texte);
+  });
+
+  it("⚠️ ne donne pas d'âge à une autre date, ni sans le jour courant", () => {
+    expect(vue("date", "2020-06-01", "Date d'achat")).toBe("1 juin 2020");
+    expect(
+      valeurAffichee({
+        libelle: "Naissance",
+        type: "mois",
+        valeur: "2020-06",
+      }),
+    ).toBe("juin 2020");
+  });
+});
+
+it("écrit les soins suivis", () => {
+  expect(
+    valeurAffichee({
+      libelle: "Soins suivis",
+      type: "soins",
+      valeur: [
+        {
+          cle: "vaccin",
+          every: { count: 1, unit: "year" },
+          premier: "2027-05-03",
+        },
+        {
+          cle: "griffes",
+          every: { count: 6, unit: "week" },
+          premier: "2027-01-02",
+        },
+      ],
+    }),
+  ).toBe("Vaccin : chaque année ; Griffes : toutes les 6 semaines");
+});

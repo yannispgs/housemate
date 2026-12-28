@@ -3,9 +3,10 @@ import { confirmerEnvoi } from "@/lib/files/depot";
 import { corps, depotDeps } from "./deps";
 
 /**
- * Confirmer un envoi (JSON : `ficheId`, `cle`, `nom`, `nomFichier`) : le
- * serveur vérifie ce que le stockage a reçu, puis joint le fichier à la
- * fiche. Session exigée par le proxy ; droits vérifiés sous la RLS.
+ * Confirm an upload (JSON: `ficheId`, `cle`, `nom`, `nomFichier`, and
+ * `interventionId` for a visit's file): the server checks what the storage
+ * received, then attaches the file to the fiche. Session required by the
+ * proxy; rights checked under the RLS.
  */
 export async function POST(request: Request): Promise<Response> {
   const demande = await corps(request);
@@ -15,6 +16,7 @@ export async function POST(request: Request): Promise<Response> {
     confirmerEnvoi(
       {
         ficheId: demande.ficheId,
+        interventionId: demande.interventionId,
         cle: demande.cle,
         nom: texte(demande.nom),
         nomFichier: texte(demande.nomFichier),

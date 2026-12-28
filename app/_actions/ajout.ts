@@ -25,6 +25,7 @@ import {
   rappelsDejaPasses,
 } from "@/lib/data/saisie";
 import { enMonNom } from "@/lib/data/server";
+import { especeDe, lireSoins } from "@/lib/data/soins";
 import {
   creerEcheance,
   creerFiche,
@@ -33,6 +34,7 @@ import {
   listerCategories,
   listerEmplacements,
   listerMarques,
+  modifierSoins,
   suivreEntretien,
   type Tx,
 } from "@/lib/data/store";
@@ -44,8 +46,8 @@ const champs = (formulaire: FormData) =>
   );
 
 /**
- * La catégorie saisie, ramenée à une catégorie connue du foyer quand elle
- * n'en diffère que par la casse ou les espaces (§ 5.4).
+ * The category entered, brought back to one the household knows when it only
+ * differs from it by case or spaces (§ 5.4).
  */
 async function categorie(
   tx: Tx,
@@ -64,8 +66,8 @@ function rafraichir(): void {
 }
 
 /**
- * La garantie : la fiche de l'objet et sa fin de garantie. Rend la fiche
- * créée : le navigateur y joint ensuite la facture, puis l'ouvre.
+ * The warranty: the object's fiche and its end of warranty. Returns the fiche
+ * created: the browser then attaches the invoice to it, and opens it.
  */
 export async function ajouterGarantie(
   _precedent: EtatAjout,
@@ -113,11 +115,24 @@ export async function ajouterFiche(
     return { etape: "saisie", erreurs: saisie.erreurs };
   }
 
-  // Les infos de base de sa nature (§ 4.1, décisions du 27/10/2026).
+  // Its nature's basic infos (§ 4.1, decisions of 27/10/2026).
   const infos = lireInfos(saisie.valeur.nature, saisis);
 
   if (!infos.ok) {
     return { etape: "saisie", erreurs: infos.erreurs };
+  }
+
+  // A pet's followed care (decision of 14/12/2026), among its species' own.
+  const today = aujourdhuiAParis();
+  const animal = saisie.valeur.nature === "animal";
+  const soins = lireSoins(
+    animal ? especeDe(infos.valeur) : null,
+    animal ? saisis : {},
+    today,
+  );
+
+  if (!soins.ok) {
+    return { etape: "saisie", erreurs: soins.erreurs };
   }
 
   const {
@@ -138,7 +153,7 @@ export async function ajouterFiche(
           infos.valeur,
           marquesConnues(await listerMarques(tx)),
         ),
-        // La section « Plantation » : d'une plante seulement (§ 12.2, § 12.4).
+        // The « Plantation » section: a plant's only (§ 12.2, § 12.4).
         ...(fiche.nature === "plante"
           ? attributsPlante({
               pot: potOuTerre,
@@ -154,8 +169,12 @@ export async function ajouterFiche(
           : []),
       ],
     });
-    // Une date d'achat et une garantie, une expiration : leur échéance.
+    // A purchase date and a warranty, an expiry: their échéance.
     await deriver(tx, id);
+
+    if (soins.valeur.length > 0) {
+      await modifierSoins(tx, id, soins.valeur, today);
+    }
 
     return id;
   });
@@ -199,8 +218,8 @@ export async function ajouterEcheance(
 }
 
 /**
- * Un entretien à suivre, depuis Ajouter ou le carnet d'une fiche (décision
- * du 12/12/2026). Ouvre ensuite la fiche.
+ * A maintenance item to follow, from Ajouter or a fiche's log (decision of
+ * 12/12/2026). Then opens the fiche.
  */
 export async function ajouterEntretien(
   _precedent: EtatAjout,

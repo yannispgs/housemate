@@ -285,13 +285,13 @@ export async function renseigner(
   }
 
   const erreurs = await enMonNom(async tx => {
-    const nature = await natureDeFiche(tx, id.data);
+    const fiche = await natureDeFiche(tx, id.data);
 
-    if (nature === null) {
+    if (fiche === null) {
       return { formulaire: INTROUVABLE };
     }
 
-    const lu = lireInfos(nature, saisie);
+    const lu = lireInfos(fiche.nature, saisie, fiche.attributs);
 
     if (!lu.ok) {
       return lu.erreurs;

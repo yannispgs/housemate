@@ -19,6 +19,7 @@ import {
   SANS_CATEGORIE,
   semaineDuRecap,
   situer,
+  soinsACocher,
   sorteEcheance,
   upcomingItems,
   whenText,
@@ -240,7 +241,7 @@ describe("homeDeadlines — l'accueil (§ 10.1)", () => {
           completions: [
             { occurrence: d("2025-02-01"), faiteLe: d("2025-01-20") },
           ],
-          // Assez de préavis pour être à l'accueil.
+          // Enough notice to be on the home page.
           preavisJours: 800,
         }),
         echeance({ id: "autre", recurrence }),
@@ -273,11 +274,11 @@ describe("homeDeadlines — l'accueil (§ 10.1)", () => {
       completions: [{ occurrence: d("2025-02-01"), faiteLe: d("2025-01-20") }],
     };
 
-    // À sa date passée, même avant le préavis.
+    // On its past date, even before the notice.
     expect(controleACocher(ct, "2025-02-01", d("2025-01-20"), TODAY)).toEqual({
       occurrence: d("2025-02-01"),
     });
-    // Noté entre-temps ailleurs : l'écran périmé ne coche pas le suivant.
+    // Noted elsewhere meanwhile: the stale screen does not tick the next.
     expect(controleACocher(note, "2025-02-01", TODAY, TODAY)).toEqual({
       erreur: "Ce contrôle a changé entre-temps : recharge la page.",
     });
@@ -584,7 +585,7 @@ describe("echeancesACocher — une intervention", () => {
   });
 
   it("⚠️ refuse tout si une occurrence montrée n'est plus la bonne", () => {
-    // Cochée ailleurs entre-temps : la suivante ne se coche pas en silence.
+    // Ticked elsewhere meanwhile: the next one is not ticked silently.
     expect(
       echeancesACocher(
         rows,
@@ -609,7 +610,7 @@ describe("echeancesACocher — une intervention", () => {
   });
 
   it("⚠️ refuse une échéance hors de l'entretien de la fiche, ou inconnue", () => {
-    // Dérivée, d'anniversaire, privée ou d'une autre fiche : pas dans la liste.
+    // Derived, birthday, private or another fiche's: not in the list.
     expect(
       echeancesACocher(
         rows,
@@ -658,7 +659,7 @@ describe("semaineDuRecap", () => {
   it.each([
     ["2026-10-13", "2026-10-12", "2026-10-18"],
     ["2026-10-17", "2026-10-12", "2026-10-18"],
-    // Le dimanche soir, le récap parle de la semaine qui commence.
+    // On Sunday evening, the digest is about the week that starts.
     ["2026-10-18", "2026-10-19", "2026-10-25"],
   ])("le %s : du %s au %s", (jour, lundi, dimanche) => {
     expect(semaineDuRecap(d(jour))).toEqual({
@@ -792,7 +793,7 @@ describe("libelleFoyer", () => {
     ["  foyer de démonstration ", "Foyer · Démonstration"],
     ["Foyer d'Artagnan", "Foyer · Artagnan"],
     ["Foyer des Martin", "Foyer · Martin"],
-    // Sans « Foyer » devant, rien n'est retiré.
+    // Without « Foyer » in front, nothing is removed.
     ["Des Martin", "Foyer · Des Martin"],
     ["Foyer", ""],
     ["   ", ""],
@@ -803,7 +804,7 @@ describe("libelleFoyer", () => {
 });
 
 describe("consommables à l'accueil et dans À venir (§ 5.3)", () => {
-  // 50 km par jour ; 118 250 km au 13 octobre.
+  // 50 km a day; 118,250 km on 13 October.
   const RELEVES = [
     { le: d("2025-10-13"), valeur: 100_000 },
     { le: d("2026-10-13"), valeur: 118_250 },
@@ -826,14 +827,14 @@ describe("consommables à l'accueil et dans À venir (§ 5.3)", () => {
     homeDeadlines([], TODAY, [c]).find(v => v.id === `consommable-${c.id}`);
 
   it("entre à l'accueil en préavis, avec une date estimée", () => {
-    // Limite 119 000 : 750 km, 15 jours ; préavis 7,5 % = 23 jours.
+    // Limit 119,000: 750 km, 15 days; notice 7.5 % = 23 days.
     expect(vue(conso({}))).toMatchObject({
       title: "Vidange",
       state: "en préavis",
-      // Le premier des deux termes suffit : la date estimée, ou les km.
+      // The first of the two terms is enough: the estimated date, or the km.
       when: "dans 15 jours / 800 km",
       verb: "Fait",
-      // « Fait » demande la date et le compteur, estimé en indication.
+      // « Fait » asks for the date and the counter, estimated as a hint.
       remplacement: {
         consommableId: "c",
         auCompteur: true,
@@ -860,7 +861,7 @@ describe("consommables à l'accueil et dans À venir (§ 5.3)", () => {
   });
 
   it("en retard, il dit les kilomètres de trop", () => {
-    // Limite 115 000, 118 250 estimés : 3 250 km, 65 jours.
+    // Limit 115,000, 118,250 estimated: 3,250 km, 65 days.
     const [carte] = homeDeadlines([], TODAY, [
       conso({ remplacements: [{ le: d("2026-01-01"), compteur: 100_000 }] }),
     ]);
@@ -881,7 +882,7 @@ describe("consommables à l'accueil et dans À venir (§ 5.3)", () => {
         }),
       ),
     ).toMatchObject({
-      // Au temps seul, et sans relevé : ni kilométrage, ni estimation.
+      // By time alone, and without a reading: no mileage, no estimate.
       remplacement: { consommableId: "c", auCompteur: false, estimation: null },
       state: "due",
       importance: "normal",
@@ -912,7 +913,7 @@ describe("consommables à l'accueil et dans À venir (§ 5.3)", () => {
   });
 
   it("ferme : important à la moitié du préavis, en kilomètres", () => {
-    // Limite 118 500 km, 118 250 au compteur : 250 km restants sur 1 125.
+    // Limit 118,500 km, 118,250 on the counter: 250 km left out of 1,125.
     expect(
       vue(
         conso({ remplacements: [{ le: d("2026-03-01"), compteur: 103_500 }] }),
@@ -921,7 +922,7 @@ describe("consommables à l'accueil et dans À venir (§ 5.3)", () => {
   });
 
   it("le seuil de l'objet ouvre le préavis plus tôt", () => {
-    // 2 750 km restants : hors du préavis à 7,5 % (1 125), dedans à 20 %.
+    // 2,750 km left: outside the 7.5 % notice (1,125), inside at 20 %.
     const loin = conso({
       remplacements: [{ le: d("2026-03-01"), compteur: 106_000 }],
     });
@@ -1022,6 +1023,232 @@ describe("sorte d'une échéance et icône (§ 5.4)", () => {
   });
 });
 
+describe("pets' care (14/12/2026)", () => {
+  const soin = (id: string, nom: string, champs: Partial<EcheanceRow> = {}) =>
+    echeance({
+      id,
+      titre: `Vaccin — ${nom}`,
+      categorie: "Animaux",
+      soin: "vaccin",
+      ficheId: `fiche-${id}`,
+      ficheTitre: nom,
+      recurrence: vaccin("2026-10-13"),
+      ...champs,
+    });
+  const vaccin = (firstOn: string, count = 1) => ({
+    kind: "sinceCompletion" as const,
+    after: { count, unit: "year" as const },
+    firstOn: d(firstOn),
+  });
+
+  it("asks for the date on its ordinary card when one animal is due", () => {
+    const [vue, ...autres] = homeDeadlines(
+      [
+        soin("a", "Rex", {
+          recurrence: vaccin("2024-01-01"),
+          completions: [
+            { occurrence: d("2024-01-01"), faiteLe: d("2025-10-15") },
+          ],
+        }),
+      ],
+      TODAY,
+    );
+
+    expect(autres).toEqual([]);
+    expect(vue).toMatchObject({
+      id: "a",
+      title: "Vaccin — Rex",
+      icon: "pet",
+      ficheId: "fiche-a",
+      soins: {
+        every: { count: 1, unit: "year" },
+        animaux: [
+          {
+            echeanceId: "a",
+            ficheId: "fiche-a",
+            nom: "Rex",
+            dernier: "2025-10-15",
+            limite: "2026-10-15",
+          },
+        ],
+      },
+    });
+  });
+
+  it("⚠️ makes one card of the same care due the same day", () => {
+    const vues = homeDeadlines(
+      [
+        soin("a", "Rex", {
+          completions: [
+            { occurrence: d("2024-10-13"), faiteLe: d("2024-10-10") },
+            { occurrence: d("2025-10-13"), faiteLe: d("2025-10-13") },
+          ],
+        }),
+        soin("b", "Noisette"),
+        echeance({ id: "autre" }),
+      ],
+      TODAY,
+    );
+
+    expect(vues.map(v => v.id).sort()).toEqual([
+      "autre",
+      "soin-vaccin-2026-10-13",
+    ]);
+    expect(vues.find(v => v.soins)).toMatchObject({
+      title: "Vaccin",
+      detail: "13 octobre 2026 · Noisette, Rex",
+      icon: "pet",
+      ficheId: null,
+      history: [
+        { date: "13 oct.", text: "Rex" },
+        { date: "10 oct.", text: "Rex" },
+      ],
+      soins: {
+        animaux: [
+          { echeanceId: "b", nom: "Noisette", dernier: null },
+          { echeanceId: "a", nom: "Rex", dernier: "2025-10-13" },
+        ],
+      },
+    });
+  });
+
+  it("keeps apart another care, another day, another interval, another recipient", () => {
+    const vues = homeDeadlines(
+      [
+        soin("a", "Rex"),
+        soin("vermifuge", "Rex", { soin: "vermifuge" }),
+        soin("demain", "Noisette", { recurrence: vaccin("2026-10-14") }),
+        soin("bisannuel", "Noisette", { recurrence: vaccin("2026-10-13", 2) }),
+        soin("moi", "Noisette", { destinataire: "Moi" }),
+      ],
+      TODAY,
+    );
+
+    expect(vues.map(v => v.id).sort()).toEqual([
+      "a",
+      "bisannuel",
+      "demain",
+      "moi",
+      "vermifuge",
+    ]);
+  });
+
+  it("⚠️ gives two cards of the same care and day distinct ids", () => {
+    const vues = homeDeadlines(
+      [
+        soin("a", "Rex"),
+        soin("b", "Noisette"),
+        soin("c", "Rex", { destinataire: "Moi" }),
+        soin("d", "Noisette", { destinataire: "Moi" }),
+      ],
+      TODAY,
+    );
+
+    expect(vues.map(v => v.id).sort()).toEqual([
+      "soin-vaccin-2026-10-13-1-year-Foyer",
+      "soin-vaccin-2026-10-13-1-year-Moi",
+    ]);
+  });
+
+  it("looks like the most pressing of the group", () => {
+    const passe = { recurrence: vaccin("2026-10-11"), toleranceJours: 0 };
+    const vue = (...rows: EcheanceRow[]) => homeDeadlines(rows, TODAY)[0];
+
+    expect(
+      vue(
+        soin("a", "Rex", { ...passe, toleranceJours: 5 }),
+        soin("b", "Noisette", { ...passe, importance: "critique" }),
+      ),
+    ).toMatchObject({ importance: "critique", tone: "critical" });
+    expect(
+      vue(
+        soin("a", "Rex", { ...passe, toleranceJours: 5 }),
+        soin("b", "Noisette", {
+          ...passe,
+          tenue: "ferme",
+          importance: "critique",
+        }),
+        soin("c", "Caramel", { ...passe, importance: "critique" }),
+      ),
+    ).toMatchObject({ state: "en retard", tenure: "ferme" });
+    expect(
+      vue(
+        soin("a", "Rex", { importance: "critique" }),
+        soin("b", "Noisette", { importance: "critique", tenue: "ferme" }),
+      ),
+    ).toMatchObject({ state: "due", tenure: "ferme" });
+  });
+
+  it("names the animal by its échéance when its fiche is hidden from me", () => {
+    const [vue] = homeDeadlines(
+      [soin("a", "Rex", { ficheTitre: null })],
+      TODAY,
+    );
+
+    expect(vue?.soins?.animaux[0]?.nom).toBe("Vaccin — Rex");
+  });
+
+  it("⚠️ never groups a care it cannot tick with its date", () => {
+    const vues = homeDeadlines(
+      [
+        soin("a", "Rex", { ficheId: null }),
+        soin("b", "Noisette", { recurrence: { kind: "once", on: TODAY } }),
+      ],
+      TODAY,
+    );
+
+    expect(vues.map(v => [v.id, v.soins])).toEqual([
+      ["a", undefined],
+      ["b", undefined],
+    ]);
+  });
+
+  it("keeps one line per animal in « À venir » and on its fiche", () => {
+    const rows = [soin("a", "Rex"), soin("b", "Noisette")];
+
+    expect(upcomingItems(rows, TODAY).map(i => i.title)).toEqual([
+      "Vaccin — Rex",
+      "Vaccin — Noisette",
+    ]);
+    expect(echeancesDeFiche(rows, "fiche-a", TODAY)).toMatchObject([
+      { id: "a", vue: { id: "a", soins: { animaux: [{ nom: "Rex" }] } } },
+    ]);
+  });
+
+  it("⚠️ ticks each at the occurrence shown, or nothing at all", () => {
+    const rows = [
+      soin("a", "Rex"),
+      soin("b", "Noisette"),
+      echeance({ id: "autre" }),
+    ];
+    const limite = "2026-10-13";
+    const change = {
+      erreur: "Un soin a changé entre-temps : recharge la page.",
+    };
+    const cocher = (ids: string[], vue = limite, le = "2026-10-01") =>
+      soinsACocher(
+        rows,
+        ids.map(echeanceId => ({ echeanceId, limite: vue })),
+        d(le),
+        TODAY,
+      );
+
+    expect(cocher(["a", "b"])).toEqual({
+      soins: [
+        { id: "a", occurrence: d(limite) },
+        { id: "b", occurrence: d(limite) },
+      ],
+    });
+    expect(cocher(["a", "autre"])).toEqual(change);
+    expect(cocher(["a", "inconnue"])).toEqual(change);
+    expect(cocher(["a"], "2025-10-13")).toEqual(change);
+    expect(cocher(["a"], limite, "2026-10-14")).toEqual({
+      erreur: "La date ne peut pas être dans le futur.",
+    });
+    expect(occurrenceAFaire(soin("a", "Rex"), TODAY)).toBeNull();
+  });
+});
+
 describe("la fiche : ses échéances et ses consommables", () => {
   it("range les échéances de la fiche, sans occurrence à la fin", () => {
     const lieeA = (id: string, titre: string, on: string | null) =>
@@ -1053,7 +1280,7 @@ describe("la fiche : ses échéances et ses consommables", () => {
     expect(lignes[2]?.vue).toBeNull();
   });
 
-  // 50 km par jour ; 118 250 km au 13 octobre.
+  // 50 km a day; 118,250 km on 13 October.
   const RELEVES = [
     { le: d("2025-10-13"), valeur: 100_000 },
     { le: d("2026-10-13"), valeur: 118_250 },

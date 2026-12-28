@@ -1,16 +1,15 @@
 "use client";
 
 /**
- * La section « Kilométrage » d'une fiche (SPEC § 5.3, décisions du 23/10 et
- * du 06/11/2026) : sur 1, 2 ou 5 ans ou tout l'historique, la courbe de
- * chaque donnée du compteur (relevés et remplacements notés au compteur),
- * dessous un couloir par consommable avec un trait par changement (décision
- * du 19/11/2026 : la place distingue les consommables, quel que soit leur
- * nombre, là où des losanges d'une seule couleur s'entassaient sur la
- * courbe), et les kilomètres de chaque année. Le calcul est dans
- * `@/lib/domain/kilometrage`.
+ * The « Kilométrage » section of a fiche (SPEC § 5.3, decisions of 23/10 and
+ * 06/11/2026): over 1, 2 or 5 years or the whole history, the curve of every
+ * datum of the counter (readings, and replacements noted at the counter),
+ * below it one lane per consumable with a stroke per change (decision of
+ * 19/11/2026: position tells the consumables apart, however many there are,
+ * where diamonds of a single colour piled up on the curve), and the
+ * kilometres of each year. The computation is in `@/lib/domain/kilometrage`.
  *
- * ⚠️ Provisoire : pas encore dessinée dans Claude Design (a-dessiner.md).
+ * ⚠️ Provisional: not yet drawn in Claude Design (a-dessiner.md).
  */
 import { useState } from "react";
 import {
@@ -25,27 +24,19 @@ import {
   debutDePeriode,
   kmParAn,
   PERIODE_PAR_DEFAUT,
-  PERIODES,
   type Periode,
   serieKilometrique,
 } from "@/lib/domain/kilometrage";
 import { fromISO } from "@/lib/domain/plain-date";
+import { ChoixPeriode } from "./ChoixPeriode";
 import { Panel, SectionLabel } from "./Screen";
 
 const COURBE = { largeur: 340, hauteur: 190, gauche: 48, bas: 20, haut: 10 };
-/** Hauteur du trait d'un changement, dans son couloir. */
+/** Height of a change's stroke, in its lane. */
 const TRAIT = 14;
 const BARRES = { largeur: 340, hauteur: 110, haut: 16, bas: 18 };
 
 const NOMBRE = new Intl.NumberFormat("fr-FR");
-
-function libellePeriode(periode: Periode): string {
-  if (periode === "tout") {
-    return "Tout";
-  }
-
-  return periode === 1 ? "1 an" : `${periode} ans`;
-}
 
 export function GraphiqueKilometrage({
   releves,
@@ -54,7 +45,7 @@ export function GraphiqueKilometrage({
 }: Readonly<{
   releves: readonly Releve[];
   reperes: readonly RepereCarnet[];
-  /** AAAA-MM-JJ, à Paris. */
+  /** YYYY-MM-DD, in Paris. */
   aujourdhui: string;
 }>) {
   const [periode, setPeriode] = useState<Periode>(PERIODE_PAR_DEFAUT);
@@ -81,12 +72,12 @@ export function GraphiqueKilometrage({
       couloir?.indices.includes(index) && r.compteur === couloir.dernier,
   );
   const compteur = serie.at(-1)?.valeur ?? 0;
-  // Six années au plus sous l'axe : au-delà, les libellés se chevauchent.
+  // Six years at most under the axis: beyond, the labels overlap.
   const pasAnnees = Math.ceil(c.graduationsX.length / 6);
   const graduationsX = c.graduationsX.filter(
     g => (jour.year - g.annee) % pasAnnees === 0,
   );
-  // Sous les barres, même règle ; « (en cours) » seulement s'il a la place.
+  // Same rule under the bars; « (en cours) » only if it has room.
   const pasBarres = Math.ceil(annees.length / 6);
   const largeurBarre = BARRES.largeur / Math.max(annees.length, 1);
 
@@ -94,30 +85,7 @@ export function GraphiqueKilometrage({
     <Panel className="gap-3 p-[18px]">
       <SectionLabel>Kilométrage</SectionLabel>
 
-      <fieldset
-        aria-label="Période"
-        className="m-0 flex min-w-0 gap-1 border-0 p-0"
-      >
-        {PERIODES.map(p => (
-          <button
-            key={p}
-            type="button"
-            aria-pressed={p === periode}
-            onClick={() => {
-              setPeriode(p);
-            }}
-            className="min-h-11 flex-1 cursor-pointer rounded-full border text-[13px]"
-            style={{
-              background: p === periode ? "var(--brand-strong)" : "transparent",
-              borderColor:
-                p === periode ? "var(--brand-strong)" : "var(--baseline)",
-              color: p === periode ? "white" : "var(--ink-secondary)",
-            }}
-          >
-            {libellePeriode(p)}
-          </button>
-        ))}
-      </fieldset>
+      <ChoixPeriode periode={periode} choisir={setPeriode} />
 
       {c.points.length === 0 && (
         <span className="text-[13.5px] text-ink-secondary">
@@ -172,8 +140,8 @@ export function GraphiqueKilometrage({
               </text>
             </g>
           ))}
-          {/* Une courbe par chaque donnée du compteur ; un point seul tant
-              qu'il n'y en a qu'une (décision du 06/11/2026). */}
+          {/* A curve through every datum of the counter; a lone point as
+              long as there is only one (decision of 06/11/2026). */}
           {c.points.length > 1 && (
             <polyline
               points={c.points.map(p => `${p.x},${p.y}`).join(" ")}
@@ -193,7 +161,7 @@ export function GraphiqueKilometrage({
                 fill="var(--brand-strong)"
               />
             ))}
-          {/* Les changements du couloir choisi, reportés sur la courbe. */}
+          {/* The changes of the chosen lane, carried over to the curve. */}
           {marques.map(r => (
             <circle
               key={r.index}
@@ -286,8 +254,8 @@ export function GraphiqueKilometrage({
             <a
               href={`#${ancreCarnet(dernier.le)}`}
               onClick={event => {
-                // Même ancre que l'URL : pas de hashchange, l'historique
-                // refermé ne se rouvrirait pas. On le déclenche nous-mêmes.
+                // Same anchor as the URL: no hashchange, a history closed
+                // again would not reopen. We trigger it ourselves.
                 if (
                   globalThis.location.hash === `#${ancreCarnet(dernier.le)}`
                 ) {
@@ -326,8 +294,8 @@ export function GraphiqueKilometrage({
               const h = (a.km / max) * utile;
               const x = index * pas + pas * 0.2;
               const y = BARRES.haut + utile - h;
-              // Un libellé plus large que sa barre, au bord, déborderait du
-              // dessin : on l'aligne sur le bord.
+              // A label wider than its bar, at the edge, would overflow the
+              // drawing: it is aligned on the edge.
               const etroit = pas < 50;
               let ancre: "start" | "middle" | "end" = "middle";
               let xLibelle = x + pas * 0.3;

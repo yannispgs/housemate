@@ -4,9 +4,10 @@ import { enTetesDEnvoi } from "@/lib/files/r2";
 import { corps, depotDeps } from "../deps";
 
 /**
- * Demander à envoyer un fichier (JSON : `ficheId`, `type`, `taille`). Rend un
- * lien d'envoi signé, valable 5 minutes, et les en-têtes à joindre. Session
- * exigée par le proxy ; droits vérifiés sous la RLS.
+ * Ask to send a file (JSON: `ficheId`, `type`, `taille`, and `interventionId`
+ * for a visit's file). Returns a signed upload link, valid 5 minutes, and the
+ * headers to send along. Session required by the proxy; rights checked under
+ * the RLS.
  */
 export async function POST(request: Request): Promise<Response> {
   const demande = await corps(request);
@@ -14,6 +15,7 @@ export async function POST(request: Request): Promise<Response> {
     autoriserEnvoi(
       {
         ficheId: demande.ficheId,
+        interventionId: demande.interventionId,
         type: demande.type,
         taille: demande.taille,
       },
