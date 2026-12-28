@@ -168,8 +168,18 @@ describe("un animal qui change de type (14/12/2026)", () => {
         enCours,
       ),
     ).toEqual([
+      "Ses sections Soins réguliers, Carnet de santé et Poids disparaissent.",
       "« Vaccin — Noisette » s'arrête.",
       "Ses infos (Espèce, Naissance, Soins suivis) restent visibles, en lecture seule.",
+      "Rien n'est effacé : tout revient si elle redevient « Animal ».",
+    ]);
+  });
+
+  it("⚠️ annonce les sections perdues, même sans rien de renseigné", () => {
+    expect(
+      consequencesDuReclassement("animal", "lieu", "Noisette", [], []),
+    ).toEqual([
+      "Ses sections Soins réguliers, Carnet de santé et Poids disparaissent.",
       "Rien n'est effacé : tout revient si elle redevient « Animal ».",
     ]);
   });

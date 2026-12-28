@@ -1206,6 +1206,9 @@ export function interventionValide(
  */
 export const visiteSaisie = z
   .object({
+    // Chosen by the form, to recognise a visit sent twice. Absent from an
+    // installed app not reloaded since 28/12/2026.
+    id: z.uuid({ error: "Visite inconnue." }).optional(),
     ficheId: z.uuid({ error: "Fiche inconnue." }),
     le: dateIso,
     motif: texteFacultatif,
@@ -1227,7 +1230,7 @@ export const visiteSaisie = z
     ),
   })
   .refine(v => v.motif !== null || v.soins.length > 0, {
-    error: "Donne un motif ou coche au moins un soin.",
+    error: "Donne un motif ou coche ce qui a été fait.",
     path: ["motif"],
   });
 
@@ -1235,6 +1238,8 @@ export type VisiteSaisie = z.infer<typeof visiteSaisie>;
 
 /** What the « Noter une visite » form sends, as is. */
 export interface ChampsVisite {
+  /** Drawn when the form opens, the same at each attempt. */
+  readonly id: string;
   readonly ficheId: string;
   readonly le: string;
   readonly motif: string;

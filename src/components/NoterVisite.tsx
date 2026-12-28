@@ -2,9 +2,10 @@
 
 /**
  * « Noter une visite » from a pet's health log (decision of 14/12/2026): the
- * date, the reason, the followed care done that day — each announces its next
- * date before sending (SPEC § 3.3) —, the cost, what the vet said, and a
- * prescription or an invoice.
+ * date, the reason, the followed care and the other échéances done that day —
+ * each announces its next date before sending, if it depends on the visit
+ * (SPEC § 3.3) —, the cost, what the vet said, and a prescription or an
+ * invoice.
  *
  * The visit is saved first, then its file is sent: if the upload fails, the
  * visit stays saved, and only the file is sent again.
@@ -14,18 +15,18 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { ChampsVisite } from "@/lib/data/saisie";
-import { aujourdhuiAParis } from "@/lib/data/today";
 import type { ResultatVisite, SoinPropose } from "@/lib/data/visite";
-import { fromISO, toISO } from "@/lib/domain/plain-date";
+import { fromISO } from "@/lib/domain/plain-date";
 import { prochainSoin } from "@/lib/domain/soins";
 import { BOUTON, BOUTON_SECONDAIRE, CHAMP, Champ, DATE } from "./forms/Champ";
 import { envoyerPieceJointe } from "./forms/fichier";
+import { useJourOuverture } from "./forms/jour";
 import { Modale } from "./Modale";
 import { dateLongue, ZONE_DE_TEXTE } from "./NoterIntervention";
 
 export interface OptionsVisite {
   readonly ficheId: string;
-  /** The followed care that can be ticked (`soinsProposables`). */
+  /** The care and the échéances that can be ticked (`soinsProposables`). */
   readonly soins: readonly SoinPropose[];
   readonly noter: (champs: ChampsVisite) => Promise<ResultatVisite>;
 }
@@ -53,9 +54,17 @@ function Soin({
           onChange={basculer}
           className="size-5 flex-none accent-[var(--brand-strong)]"
         />
-        <span className="text-[15px] text-ink">{soin.nom}</span>
+        <span className="text-[15px] text-ink">
+          {soin.nom}
+          {/* Entered by hand, it may be far ahead: say which one is ticked. */}
+          {!soin.soin && (
+            <span className="ml-1.5 text-[12.5px] text-ink-secondary">
+              échéance du {dateLongue(fromISO(soin.limite))}
+            </span>
+          )}
+        </span>
       </label>
-      {coche && le !== "" && (
+      {coche && soin.every !== null && le !== "" && (
         <output className="pb-2 pl-8 text-[13.5px] text-ink">
           Prochaine fois :{" "}
           {dateLongue(
@@ -83,9 +92,10 @@ function Formulaire({
   fermer: () => void;
 }>) {
   const router = useRouter();
-  // The day at opening, not that of the page's rendering: a PWA left open
-  // overnight would keep the day before.
-  const [aujourdhui] = useState(() => toISO(aujourdhuiAParis()));
+  // The same at each attempt: sent again because its answer was lost, a visit
+  // already saved is recognised instead of being noted twice.
+  const [nouvelId] = useState(() => crypto.randomUUID());
+  const aujourdhui = useJourOuverture();
   const [le, setLe] = useState(aujourdhui);
   const [motif, setMotif] = useState("");
   const [coches, setCoches] = useState<readonly string[]>([]);
@@ -110,6 +120,7 @@ function Formulaire({
     }
 
     const resultat = await options.noter({
+      id: nouvelId,
       ficheId: options.ficheId,
       le,
       motif,
@@ -185,7 +196,7 @@ function Formulaire({
             libelle="Motif"
             aide={
               options.soins.length > 0
-                ? "Facultatif si tu coches un soin."
+                ? "Facultatif si tu coches ce qui a été fait."
                 : undefined
             }
           >
@@ -201,7 +212,7 @@ function Formulaire({
           {options.soins.length > 0 && (
             <fieldset className="m-0 flex min-w-0 flex-col border-0 p-0">
               <legend className="mb-1 p-0 text-[12.5px] text-ink-secondary">
-                Soins faits ce jour-là
+                Fait ce jour-là
               </legend>
               {options.soins.map(soin => (
                 <Soin

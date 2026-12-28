@@ -49,6 +49,12 @@ export function consequencesDuReclassement(
     );
   }
 
+  if (ancienne === "animal") {
+    phrases.push(
+      "Ses sections Soins réguliers, Carnet de santé et Poids disparaissent.",
+    );
+  }
+
   // Each type derives its own, from a source of its own: changing it stops
   // them all. A renewal entered by hand goes on.
   for (const derivee of echeancesDerivees(ancienne, titre, attributs)) {

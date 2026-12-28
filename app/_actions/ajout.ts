@@ -116,14 +116,14 @@ export async function ajouterFiche(
   }
 
   // Its nature's basic infos (§ 4.1, decisions of 27/10/2026).
-  const infos = lireInfos(saisie.valeur.nature, saisis);
+  const today = aujourdhuiAParis();
+  const infos = lireInfos(saisie.valeur.nature, saisis, today);
 
   if (!infos.ok) {
     return { etape: "saisie", erreurs: infos.erreurs };
   }
 
   // A pet's followed care (decision of 14/12/2026), among its species' own.
-  const today = aujourdhuiAParis();
   const animal = saisie.valeur.nature === "animal";
   const soins = lireSoins(
     animal ? especeDe(infos.valeur) : null,

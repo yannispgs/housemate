@@ -209,6 +209,23 @@ describe("les soins suivis d'un animal", () => {
     ]);
   });
 
+  it("⚠️ ajustent leur préavis quand l'intervalle change, dans les deux sens", async () => {
+    const id = await animal();
+    const preavis = async () =>
+      (await en(moi, listerEcheances)).map(r => r.preavisJours);
+    await suivre(id, [VACCIN]);
+
+    expect(await preavis()).toEqual([30]);
+
+    await suivre(id, [{ ...VACCIN, every: { count: 3, unit: "week" } }]);
+
+    expect(await preavis()).toEqual([10]);
+
+    await suivre(id, [VACCIN]);
+
+    expect(await preavis()).toEqual([30]);
+  });
+
   it("suivent le nom de la fiche, et s'arrêtent avec son type", async () => {
     const id = await animal();
     await suivre(id, [VACCIN]);

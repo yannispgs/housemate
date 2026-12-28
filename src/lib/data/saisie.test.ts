@@ -1208,10 +1208,20 @@ describe("visite chez le vétérinaire (14/12/2026)", () => {
     });
   });
 
+  it("garde l'identifiant donné par le formulaire, s'il en donne un", () => {
+    const id = "3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e0f";
+
+    expect(lire(visiteSaisie, { ...base, id })).toMatchObject({
+      ok: true,
+      valeur: { id },
+    });
+    expect(lire(visiteSaisie, { ...base, id: "1" }).ok).toBe(false);
+  });
+
   it("⚠️ refuse une visite sans motif ni soin, ou un soin coché deux fois", () => {
     expect(lire(visiteSaisie, { ...base, motif: "  " })).toEqual({
       ok: false,
-      erreurs: { motif: "Donne un motif ou coche au moins un soin." },
+      erreurs: { motif: "Donne un motif ou coche ce qui a été fait." },
     });
     expect(lire(visiteSaisie, { ...base, soins: [VACCIN, VACCIN] })).toEqual({
       ok: false,

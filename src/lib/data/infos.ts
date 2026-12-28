@@ -39,8 +39,8 @@ import {
   toISO,
 } from "@/lib/domain/plain-date";
 import {
-  type CleSoin,
   ESPECES,
+  preavisSoin,
   SOIN_LABELS,
   sourceSoin,
 } from "@/lib/domain/soins";
@@ -294,8 +294,18 @@ function jourValide(cle: string) {
   };
 }
 
-/** A pet's birth: the month and the year together, the day optional. */
-function naissanceValide(cle: string) {
+/** A birth as kept: `2020-06`, or `2020-06-01` once its day is known. */
+function dateNaissance(annee: number, mois: number, jour?: number): string {
+  const debut = `${annee}-${deuxChiffres(mois)}`;
+
+  return jour === undefined ? debut : `${debut}-${deuxChiffres(jour)}`;
+}
+
+/**
+ * A pet's birth: the month and the year together, the day optional, and not
+ * after today.
+ */
+function naissanceValide(cle: string, today: PlainDate) {
   return (lu: Record<string, unknown>, ctx: z.RefinementCtx) => {
     const jour = lu[`${cle}Jour`] as number | undefined;
     const mois = lu[`${cle}Mois`] as number | undefined;
@@ -324,6 +334,19 @@ function naissanceValide(cle: string) {
         path: [`${cle}Jour`],
         message: "Ce jour n'existe pas.",
       });
+
+      return;
+    }
+
+    const naissance = dateNaissance(annee, mois, jour);
+
+    // Without the day, the month alone is compared.
+    if (naissance > toISO(today).slice(0, naissance.length)) {
+      ctx.addIssue({
+        code: "custom",
+        path: [`${cle}Mois`],
+        message: "La date ne peut pas être dans le futur.",
+      });
     }
   };
 }
@@ -335,7 +358,11 @@ function choixActuel(actuels: readonly Attribut[], libelle: string) {
   return a?.type === "texte" ? a.valeur : undefined;
 }
 
-function schema(nature: Nature, actuels: readonly Attribut[]) {
+function schema(
+  nature: Nature,
+  actuels: readonly Attribut[],
+  today: PlainDate,
+) {
   const forme: Record<string, z.ZodType> = {};
   const verifications: ReturnType<typeof jourValide>[] = [];
 
@@ -369,7 +396,7 @@ function schema(nature: Nature, actuels: readonly Attribut[]) {
         "Une année entre 1900 et 2100.",
       );
       verifications.push(
-        c.type === "jour" ? jourValide(cle) : naissanceValide(cle),
+        c.type === "jour" ? jourValide(cle) : naissanceValide(cle, today),
       );
     } else if (c.type === "duree") {
       forme[`${cle}Nombre`] = nombre;
@@ -413,11 +440,12 @@ function attribut(
     }
 
     const annee = lu[`${cle}Annee`] as number;
-    const debut = `${annee}-${deuxChiffres(mois)}`;
 
-    return jour === undefined
-      ? { libelle, type: "mois", valeur: debut }
-      : { libelle, type: "date", valeur: `${debut}-${deuxChiffres(jour)}` };
+    return {
+      libelle,
+      type: jour === undefined ? "mois" : "date",
+      valeur: dateNaissance(annee, mois, jour),
+    };
   }
 
   if (type === "duree") {
@@ -491,10 +519,11 @@ function comblerAncien(
 export function lireInfos(
   nature: Nature,
   champs: Readonly<Record<string, unknown>>,
+  today: PlainDate,
   actuels: readonly Attribut[] = [],
 ): Resultat<Attribut[]> {
   const lu = lire(
-    schema(nature, actuels),
+    schema(nature, actuels, today),
     comblerAncien(nature, champs, actuels),
   );
 
@@ -807,14 +836,6 @@ function echeancesArrosage(
     }));
 }
 
-/** A care's notice, in days: an appointment to make, a product to buy. */
-const PREAVIS_SOIN_JOURS: Readonly<Record<CleSoin, number>> = {
-  vaccin: 30,
-  griffes: 3,
-  vermifuge: 7,
-  antiparasitaire: 3,
-};
-
 /** A pet's followed care (decision of 14/12/2026): one échéance each. */
 function echeancesSoins(
   titre: string,
@@ -830,7 +851,7 @@ function echeancesSoins(
       source: sourceSoin(cle),
     },
     toleranceJours: 0,
-    preavisJours: PREAVIS_SOIN_JOURS[cle],
+    preavisJours: preavisSoin(cle, every),
     // A late vaccine starts its protocol over; the rest can wait a little.
     tenue: cle === "vaccin" ? "ferme" : "souple",
     importance: cle === "vaccin" ? "important" : "normal",

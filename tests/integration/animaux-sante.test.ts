@@ -288,6 +288,171 @@ describe("noter une visite", () => {
   });
 });
 
+describe("les échéances saisies à la main", () => {
+  const main = (
+    ficheId: string,
+    titre: string,
+    recurrence: Parameters<typeof creerEcheance>[1]["recurrence"],
+  ) =>
+    comme(moi, tx =>
+      creerEcheance(tx, {
+        titre,
+        categorie: null,
+        recurrence,
+        toleranceJours: 0,
+        preavisJours: 14,
+        tenue: "souple",
+        importance: "normal",
+        ficheId,
+        derniereFois: null,
+        rappels: [],
+        notifier: null,
+      }),
+    );
+
+  it("⚠️ se cochent dans la visite, à la date vue, même en avance", async () => {
+    const rex = await fiche("Rex");
+    const detartrage = await main(rex, "Détartrage", {
+      kind: "once",
+      on: "2027-03-01",
+    });
+    const autre = await main(rex, "Bilan surprise", {
+      kind: "once",
+      on: "2027-03-01",
+    });
+    await owner`update app.echeances set prive = true where id = ${autre}`;
+    const proposees = () =>
+      comme(moi, async tx =>
+        soinsProposables(
+          await listerEcheances(tx),
+          await lireCarnet(tx, rex),
+          TODAY,
+        ),
+      );
+
+    // The private one stays out: the household reads the visit.
+    expect(await proposees()).toMatchObject([
+      { echeanceId: detartrage, nom: "Détartrage", limite: "2027-03-01" },
+    ]);
+
+    const visite = await visiteReussie({
+      ficheId: rex,
+      soins: [{ echeanceId: detartrage, limite: "2027-03-01" }],
+      cout: "80",
+    });
+
+    expect(await proposees()).toEqual([]);
+    expect(
+      interventionsDuCarnet((await carnetDe(moi, rex)).entrees),
+    ).toMatchObject([
+      { cle: visite, cout: 80, lignes: [{ libelle: "Détartrage" }] },
+    ]);
+    // Private, it is refused even if it is sent.
+    expect(
+      await visiter(moi, {
+        ficheId: rex,
+        soins: [{ echeanceId: autre, limite: "2027-03-01" }],
+      }),
+    ).toMatchObject({ ok: false });
+  });
+});
+
+describe("une visite envoyée deux fois", () => {
+  const deja = {
+    ok: false,
+    erreur:
+      "Cette visite est déjà enregistrée, telle que tu l'avais saisie d'abord. Recharge la page pour la voir.",
+  };
+
+  it("⚠️ n'est notée qu'une fois, même si la première réponse s'est perdue", async () => {
+    const rex = await fiche("Rex");
+    const vaccin = await soin(rex, "vaccin", "2026-12-20");
+    const envoi = {
+      id: crypto.randomUUID(),
+      ficheId: rex,
+      motif: "Contrôle",
+      soins: [{ echeanceId: vaccin, limite: "2026-12-20" }],
+      cout: "62,50",
+      note: "Tout va bien.",
+    };
+
+    expect(await visiteReussie(envoi)).toBe(envoi.id);
+    expect(await visiteReussie(envoi)).toBe(envoi.id);
+
+    const visites = interventionsDuCarnet((await carnetDe(moi, rex)).entrees);
+
+    expect(visites).toHaveLength(1);
+    expect(visites[0]?.lignes).toHaveLength(2);
+  });
+
+  it("⚠️ n'est notée qu'une fois par deux envois simultanés", async () => {
+    const rex = await fiche("Rex");
+    const vaccin = await soin(rex, "vaccin", "2026-12-20");
+    const envoi = saisie({
+      id: crypto.randomUUID(),
+      ficheId: rex,
+      soins: [{ echeanceId: vaccin, limite: "2026-12-20" }],
+      cout: "40",
+    });
+    const second = postgres(DIRECT_URL, { max: 1, onnotice: () => {} });
+
+    try {
+      const resultats = await Promise.all(
+        [owner, second].map(sql =>
+          commeMembre(sql, moi, tx => enregistrerVisite(tx, envoi, TODAY)),
+        ),
+      );
+
+      expect(resultats).toEqual([
+        { ok: true, interventionId: envoi.id },
+        { ok: true, interventionId: envoi.id },
+      ]);
+    } finally {
+      await second.end();
+    }
+
+    expect(
+      interventionsDuCarnet((await carnetDe(moi, rex)).entrees),
+    ).toHaveLength(1);
+  });
+
+  it.each([
+    ["la date", { le: "2026-12-09" }],
+    ["le motif", { motif: "Urgence" }],
+    ["le coût", { cout: "50" }],
+    ["la note", { note: "À revoir." }],
+    ["les soins", { soins: [] }],
+  ])("⚠️ le dit, renvoyée avec un changement : %s", async (_quoi, change) => {
+    const rex = await fiche("Rex");
+    const vaccin = await soin(rex, "vaccin", "2026-12-20");
+    const envoi = {
+      id: crypto.randomUUID(),
+      ficheId: rex,
+      motif: "Contrôle",
+      soins: [{ echeanceId: vaccin, limite: "2026-12-20" }],
+      cout: "40",
+    };
+    await visiteReussie(envoi);
+
+    // Nothing typed since is lost unseen.
+    expect(await visiter(moi, { ...envoi, ...change })).toEqual(deja);
+  });
+
+  it("⚠️ ne prend pas l'identifiant d'une autre fiche", async () => {
+    const rex = await fiche("Rex");
+    const noisette = await fiche("Noisette");
+    const id = await visiteReussie({ ficheId: rex, motif: "Contrôle" });
+
+    expect(
+      await visiter(moi, { id, ficheId: noisette, motif: "Contrôle" }),
+    ).toEqual({
+      ok: false,
+      erreur: "L'enregistrement a échoué : recharge la page.",
+    });
+    expect((await carnetDe(moi, noisette)).entrees).toEqual([]);
+  });
+});
+
 describe("le fichier d'une visite", () => {
   it("se relit avec sa visite, et sans visite reste à la fiche", async () => {
     const rex = await fiche("Rex");

@@ -68,7 +68,12 @@ import type { Pesee } from "@/lib/domain/poids";
 import type { Duration } from "@/lib/domain/recurrence";
 import type { Reminder, ReminderUnit } from "@/lib/domain/reminders";
 
-import { CLES_SOIN, soinDeSource, sourceSoin } from "@/lib/domain/soins";
+import {
+  CLES_SOIN,
+  preavisSoinSuivi,
+  soinDeSource,
+  sourceSoin,
+} from "@/lib/domain/soins";
 
 import type { Importance, Tenure } from "@/lib/ui/deadline";
 import type { FrostRow, MarginRow } from "@/lib/ui/frost";
@@ -477,6 +482,51 @@ export async function interventionDeFiche(
   return rows.length === 1;
 }
 
+/** An intervention as it was recorded, to compare it with one sent again. */
+export interface InterventionNotee {
+  readonly ficheId: string;
+  /** YYYY-MM-DD. */
+  readonly le: string;
+  readonly cout: number | null;
+  readonly note: string | null;
+  /** Its free lines, sorted. */
+  readonly libres: readonly string[];
+  /** The échéances it ticked, sorted, even if cancelled since. */
+  readonly echeances: readonly string[];
+}
+
+/** A visible intervention, or `null`. */
+export async function lireIntervention(
+  tx: Tx,
+  id: string,
+): Promise<InterventionNotee | null> {
+  const [row] = await tx<InterventionNotee[]>`
+    select i.fiche_id::text as "ficheId", i.fait_le::text as le,
+      i.cout::float8 as cout, i.note,
+      array(select l.libelle from app.lignes_libres l
+        where l.intervention_id = i.id) as libres,
+      array(select distinct c.echeance_id::text from app.completions c
+        where c.intervention_id = i.id) as echeances
+    from app.interventions i
+    where i.id = ${id}`;
+
+  return row === undefined
+    ? null
+    : {
+        ...row,
+        libres: row.libres.toSorted(),
+        echeances: row.echeances.toSorted(),
+      };
+}
+
+/**
+ * Hold a visible fiche until the end of the transaction: two recordings on it
+ * then follow one another, the second seeing what the first did.
+ */
+export async function retenirFiche(tx: Tx, id: string): Promise<void> {
+  await tx`select from app.fiches where id = ${id} for update`;
+}
+
 /**
  * Reserve the room of an upload in the household's quota, in bytes, private
  * fiches and pending uploads included (migration 0024). `false`: no room.
@@ -829,7 +879,8 @@ export async function modifierInfos(
  * attributes and its title: moved if their source changed, created if it
  * has just been filled in (or brought back, if they already existed), archived
  * if it was emptied. Their own settings
- * (notice, importance) do not move.
+ * (notice, importance) do not move, except a care's notice, which follows its
+ * interval (`preavisSoinSuivi`).
  */
 export async function deriver(tx: Tx, ficheId: string): Promise<void> {
   const [fiche] = await tx<
@@ -847,10 +898,17 @@ export async function deriver(tx: Tx, ficheId: string): Promise<void> {
   // (decision of 09/12/2026), brings back the last one with its completions and its
   // settings, rather than a new one. Only this function archives them.
   const existantes = await tx<
-    { id: string; source: string; archivee: boolean }[]
+    {
+      id: string;
+      source: string;
+      archivee: boolean;
+      preavis: number | null;
+      intervalle: Duration | null;
+    }[]
   >`
     select id::text, coalesce(recurrence->>'source', ${LIBELLE_DATE_ACHAT}) as source,
-      archivee_le is not null as archivee
+      archivee_le is not null as archivee, preavis_jours as preavis,
+      recurrence->'after' as intervalle
     from app.echeances
     where fiche_id = ${ficheId}
       and (recurrence ? 'source' or (
@@ -873,6 +931,21 @@ export async function deriver(tx: Tx, ficheId: string): Promise<void> {
     fiche.attributs,
   ).filter(v => !manuels.some(m => m.source === v.source));
 
+  const suivis = soinsDe(fiche.attributs);
+  const preavisSuivi = (
+    source: string,
+    { preavis, intervalle }: (typeof existantes)[number],
+  ) => {
+    const soin = suivis.find(s => sourceSoin(s.cle) === source);
+
+    return soin === undefined
+      ? preavis
+      : preavisSoinSuivi(soin.cle, soin.every, {
+          every: intervalle,
+          jours: preavis,
+        });
+  };
+
   await Promise.all(
     voulues.map(({ source, ...echeance }) => {
       const existante = existantes.find(e => e.source === source);
@@ -888,6 +961,7 @@ export async function deriver(tx: Tx, ficheId: string): Promise<void> {
             update app.echeances set
               titre = ${echeance.titre},
               recurrence = ${tx.json(echeance.recurrence as postgres.JSONValue)},
+              preavis_jours = ${preavisSuivi(source, existante)},
               archivee_le = null
             where id = ${existante.id}`;
     }),
@@ -1401,6 +1475,8 @@ export async function lireCarnet(tx: Tx, ficheId: string): Promise<Carnet> {
 
 /** An intervention to record (§ 5.3, maintenance log). */
 export interface NouvelleIntervention {
+  /** Chosen by the form; absent: the database draws one. */
+  readonly id?: string;
   readonly ficheId: string;
   readonly le: PlainDate;
   /** The counter that day, if it was noted. */
@@ -1449,8 +1525,10 @@ export async function noterIntervention(
 ): Promise<string | null> {
   const le = toISO(intervention.le);
   const [row] = await tx`
-    insert into app.interventions (fiche_id, fait_le, compteur, cout, note)
-    select ${intervention.ficheId}, ${le}, ${intervention.compteur}::integer,
+    insert into app.interventions
+      (id, fiche_id, fait_le, compteur, cout, note)
+    select coalesce(${intervention.id ?? null}::uuid, gen_random_uuid()),
+      ${intervention.ficheId}, ${le}, ${intervention.compteur}::integer,
       ${intervention.cout}::numeric, ${intervention.note ?? null}::text
     where not app.fiche_archivee(${intervention.ficheId})
     returning id::text`;

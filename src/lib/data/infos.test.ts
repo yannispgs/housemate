@@ -6,7 +6,7 @@ import {
   horsInfos,
   INFOS,
   infosDe,
-  lireInfos,
+  lireInfos as lireInfosLe,
   prochainControle,
   valeursInfos,
 } from "@/lib/data/infos";
@@ -14,6 +14,14 @@ import type { Attribut } from "@/lib/data/saisie";
 import { NATURES } from "@/lib/data/views";
 import type { PeriodeArrosage } from "@/lib/domain/arrosage";
 import { fromISO } from "@/lib/domain/plain-date";
+
+const TODAY = fromISO("2026-12-28");
+
+const lireInfos = (
+  nature: Parameters<typeof lireInfosLe>[0],
+  champs: Parameters<typeof lireInfosLe>[1],
+  actuels?: readonly Attribut[],
+) => lireInfosLe(nature, champs, TODAY, actuels);
 
 const tele: Attribut[] = [
   { libelle: "Marque", type: "texte", valeur: "Samsung" },
@@ -618,6 +626,42 @@ describe("un animal (14/12/2026)", () => {
       ok: false,
       erreurs,
     });
+  });
+
+  it.each([
+    [{ naissanceMois: "6", naissanceAnnee: "2062" }],
+    [{ naissanceMois: "1", naissanceAnnee: "2027" }],
+    [{ naissanceJour: "29", naissanceMois: "12", naissanceAnnee: "2026" }],
+  ])("⚠️ refuse une naissance à venir : %o", champs => {
+    expect(lire(champs as Record<string, string>)).toEqual({
+      ok: false,
+      erreurs: { naissanceMois: "La date ne peut pas être dans le futur." },
+    });
+  });
+
+  it("accepte une naissance du jour, ou du mois en cours", () => {
+    const mois = { naissanceMois: "12", naissanceAnnee: "2026" };
+
+    expect(lire(mois).ok).toBe(true);
+    expect(lire({ ...mois, naissanceJour: "28" }).ok).toBe(true);
+  });
+
+  it("⚠️ borne le préavis d'un soin rapproché", () => {
+    expect(
+      echeancesDerivees("animal", "Noisette", [
+        {
+          libelle: "Soins suivis",
+          type: "soins",
+          valeur: [
+            {
+              cle: "vaccin",
+              every: { count: 3, unit: "week" },
+              premier: "2026-12-28",
+            },
+          ],
+        },
+      ]),
+    ).toMatchObject([{ preavisJours: 10 }]);
   });
 
   it("⚠️ dérive une échéance par soin suivi", () => {
