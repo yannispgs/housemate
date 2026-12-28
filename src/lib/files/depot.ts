@@ -4,8 +4,8 @@
  *
  * 1. `autoriserEnvoi`: is the announced file acceptable, the fiche visible to
  *    the signed-in person, the visit one of its own, the quota respected? If
- *    so, a signed upload link to the storage's waiting area, valid 5 minutes,
- *    for this type and this size only.
+ *    so, its room is reserved, and a signed upload link to the storage's
+ *    waiting area is given, valid 5 minutes, for this type and this size only.
  * 2. `confirmerEnvoi`: once the browser has sent the file, the server reads
  *    again what the storage REALLY received (size, type, first bytes) without
  *    trusting the browser, copies it to the fiches' area, and records it.
@@ -19,12 +19,10 @@ import {
   cleEnAttente,
   lireCleEnAttente,
   OCTETS_SIGNATURE,
-  QUOTA_FOYER,
   type Stockage,
   signatureConforme,
   TAILLE_MAX,
   verifierFichier,
-  ZONE_ATTENTE,
 } from "@/lib/files/r2";
 
 export interface DepotDeps {
@@ -34,8 +32,13 @@ export interface DepotDeps {
     ficheId: string,
     interventionId: string,
   ): Promise<boolean>;
-  /** The volume of the attachments already recorded by the household. */
-  volumeFoyer(): Promise<number>;
+  /**
+   * Reserve this upload's room in the household's quota, `false` if there is
+   * none. The same key again: the same reservation.
+   */
+  reserver(cle: string, taille: number): Promise<boolean>;
+  /** The upload is saved: it now counts as an attachment. */
+  liberer(cle: string): Promise<void>;
   enregistrer(piece: {
     ficheId: string;
     nom: string;
@@ -118,20 +121,6 @@ async function refusDeCible(
   return null;
 }
 
-/**
- * Can the household receive `taille` more bytes? The uploads waiting count
- * too: asking for links without ever confirming does not get around the
- * quota.
- */
-async function place(taille: number, deps: DepotDeps): Promise<boolean> {
-  const [enregistre, enAttente] = await Promise.all([
-    deps.volumeFoyer(),
-    deps.stockage.volume(ZONE_ATTENTE),
-  ]);
-
-  return enregistre + enAttente + taille <= QUOTA_FOYER;
-}
-
 export async function autoriserEnvoi(
   demande: {
     readonly ficheId: unknown;
@@ -164,12 +153,13 @@ export async function autoriserEnvoi(
   }
 
   const taille = demande.taille as number;
+  const cle = cleEnAttente(id.data, verification.type, deps.identifiant());
 
-  if (!(await place(taille, deps))) {
+  // Reserved BEFORE signing: links requested without ever confirming, or all
+  // at once, do not go around the quota.
+  if (!(await deps.reserver(cle, taille))) {
     return PLEIN;
   }
-
-  const cle = cleEnAttente(id.data, verification.type, deps.identifiant());
 
   return {
     ok: true,
@@ -227,6 +217,8 @@ export async function confirmerEnvoi(
       await deps.stockage.debut(source, OCTETS_SIGNATURE),
     );
 
+  // Refused, here or below, the upload keeps its reservation: its link could
+  // still serve once the object is erased.
   if (!conforme) {
     await deps.stockage.supprimer(source);
 
@@ -237,8 +229,8 @@ export async function confirmerEnvoi(
     };
   }
 
-  // The waiting upload is already counted in the storage's volume.
-  if (!(await place(0, deps))) {
+  // Usually already reserved: only an expired reservation counts again.
+  if (!(await deps.reserver(source, recu.taille))) {
     await deps.stockage.supprimer(source);
 
     return PLEIN;
@@ -253,6 +245,7 @@ export async function confirmerEnvoi(
     cle: attente.definitive,
     interventionId: visite.data ?? null,
   });
+  await deps.liberer(source);
   // Harmless if this fails: the waiting area empties itself.
   await deps.stockage.supprimer(source).catch(() => undefined);
 

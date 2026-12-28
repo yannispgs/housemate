@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as store from "@/lib/data/store";
 import type { EcheanceRow } from "@/lib/data/views";
-import { soinsProposables } from "@/lib/data/visite";
+import { enregistrerVisite, soinsProposables } from "@/lib/data/visite";
 import { fromISO } from "@/lib/domain/plain-date";
 
 const d = fromISO;
@@ -63,5 +64,38 @@ describe("soinsProposables", () => {
     expect(
       proposer(vaccin({ recurrence: { kind: "once", on: d("2027-01-01") } })),
     ).toEqual([]);
+  });
+});
+
+describe("enregistrerVisite", () => {
+  it("⚠️ refuse une visite si la fiche est archivée entre-temps", async () => {
+    vi.spyOn(store, "lireFiche").mockResolvedValue({
+      nature: "animal",
+      archiveeLe: null,
+    } as Awaited<ReturnType<typeof store.lireFiche>>);
+    vi.spyOn(store, "lireCarnet").mockResolvedValue({
+      soins: [],
+    } as unknown as Awaited<ReturnType<typeof store.lireCarnet>>);
+    vi.spyOn(store, "listerEcheances").mockResolvedValue([]);
+    vi.spyOn(store, "noterIntervention").mockResolvedValue(null);
+
+    expect(
+      await enregistrerVisite(
+        {} as store.Tx,
+        {
+          ficheId: "f",
+          le: "2026-12-14",
+          motif: "Contrôle",
+          soins: [],
+          cout: null,
+          note: null,
+        },
+        fromISO("2026-12-14"),
+      ),
+    ).toEqual({
+      ok: false,
+      erreur: "Une visite se note sur la fiche active d'un animal.",
+    });
+    vi.restoreAllMocks();
   });
 });

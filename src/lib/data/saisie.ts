@@ -1029,6 +1029,16 @@ export function entretienValide(s: EntretienSaisie, today: PlainDate): boolean {
   return s.le === null || compare(fromISO(s.le), today) <= 0;
 }
 
+/** The most lines of each kind in one intervention: far above a real one. */
+export const LIGNES_MAX = 100;
+
+const TROP_DE_LIGNES = `${LIGNES_MAX} lignes au plus.`;
+const LIGNE_EN_DOUBLE = "La même ligne est cochée deux fois.";
+
+/** Whatever their case: the database reads both as the same row. */
+const tousDistincts = (ids: readonly string[]) =>
+  new Set(ids.map(id => id.toLowerCase())).size === ids.length;
+
 /** « 89,90 » is written with a comma in France; rounded to the cent. */
 const cout = z.preprocess(
   v =>
@@ -1046,7 +1056,8 @@ const cout = z.preprocess(
 /**
  * A log intervention (§ 5.3): a date, the counter and the cost
  * optional, and at least one line — a consumable replaced, an échéance
- * done or a free line.
+ * done or a free line. The log is never erased: the number of lines is
+ * bounded, and each consumable or échéance counts once.
  */
 export const interventionSaisie = z
   .object({
@@ -1057,23 +1068,33 @@ export const interventionSaisie = z
       entier(0, 10_000_000).nullable(),
     ),
     cout,
-    consommables: z.array(z.uuid({ error: "Consommable inconnu." })),
+    consommables: z
+      .array(z.uuid({ error: "Consommable inconnu." }))
+      .max(LIGNES_MAX, TROP_DE_LIGNES)
+      .refine(tousDistincts, { error: LIGNE_EN_DOUBLE }),
     // Each with the occurrence the form showed, and for a technical
     // inspection, the defects noted.
-    echeances: z.array(
-      z.object({
-        id: z.uuid({ error: "Échéance inconnue." }),
-        occurrence: dateIso,
-        note: defauts,
+    echeances: z
+      .array(
+        z.object({
+          id: z.uuid({ error: "Échéance inconnue." }),
+          occurrence: dateIso,
+          note: defauts,
+        }),
+      )
+      .max(LIGNES_MAX, TROP_DE_LIGNES)
+      .refine(e => tousDistincts(e.map(({ id }) => id)), {
+        error: LIGNE_EN_DOUBLE,
       }),
-    ),
-    libres: z.array(
-      z
-        .string()
-        .trim()
-        .min(1, "Une ligne vide ne dit rien.")
-        .max(120, "120 caractères au plus."),
-    ),
+    libres: z
+      .array(
+        z
+          .string()
+          .trim()
+          .min(1, "Une ligne vide ne dit rien.")
+          .max(120, "120 caractères au plus."),
+      )
+      .max(LIGNES_MAX, TROP_DE_LIGNES),
   })
   .refine(
     i => i.consommables.length + i.echeances.length + i.libres.length > 0,
@@ -1195,10 +1216,10 @@ export const visiteSaisie = z
           limite: dateIso,
         }),
       )
-      .refine(
-        soins => new Set(soins.map(s => s.echeanceId)).size === soins.length,
-        { error: "Un soin est coché deux fois." },
-      ),
+      .max(LIGNES_MAX, TROP_DE_LIGNES)
+      .refine(soins => tousDistincts(soins.map(s => s.echeanceId)), {
+        error: "Un soin est coché deux fois.",
+      }),
     cout,
     note: z.preprocess(
       v => (typeof v === "string" && v.trim() === "" ? null : (v ?? null)),

@@ -4,10 +4,14 @@ const sendNotification = vi.hoisted(() => vi.fn());
 vi.mock("web-push", () => ({ default: { sendNotification } }));
 
 import { AbonnementPerime } from "@/lib/data/envoi-push";
-import { clePubliqueVapid, envoyerWebPush } from "@/lib/data/web-push";
+import {
+  clePubliqueVapid,
+  envoyerWebPush,
+  estServicePush,
+} from "@/lib/data/web-push";
 
 const ABONNEMENT = {
-  endpoint: "https://push.exemple/1",
+  endpoint: "https://fcm.googleapis.com/fcm/send/1",
   keys: { p256dh: "p", auth: "a" },
 };
 const MESSAGE = { title: "Vidange", body: "Aujourd'hui", url: "/" };
@@ -20,6 +24,31 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+});
+
+describe("estServicePush", () => {
+  it.each([
+    "https://fcm.googleapis.com/fcm/send/abc:def",
+    "https://updates.push.services.mozilla.com/wpush/v2/abc",
+    "https://web.push.apple.com/abc",
+    "https://wns2-par02p.notify.windows.com/w/?token=abc",
+  ])("reconnaît le service d'un navigateur : %s", endpoint => {
+    expect(estServicePush(endpoint)).toBe(true);
+  });
+
+  it.each([
+    "https://intranet.exemple/1",
+    "https://169.254.169.254/latest",
+    "http://fcm.googleapis.com/fcm/send/1",
+    "https://fcm.googleapis.com:8443/1",
+    "https://fcm.googleapis.com@exemple.fr/1",
+    "https://fcm.googleapis.com.exemple.fr/1",
+    "https://exemple.fr/?https://fcm.googleapis.com/1",
+    "https://fauxpush.apple.com/1",
+    "https://exemple.fr\\.push.apple.com/1",
+  ])("⚠️ refuse toute autre adresse : %s", endpoint => {
+    expect(estServicePush(endpoint)).toBe(false);
+  });
 });
 
 describe("envoyerWebPush", () => {
@@ -48,6 +77,18 @@ describe("envoyerWebPush", () => {
         },
       }),
     );
+  });
+
+  it("⚠️ n'appelle jamais une adresse hors des services de push", async () => {
+    const envoi = envoyerWebPush()?.(
+      { ...ABONNEMENT, endpoint: "https://intranet.exemple/1" },
+      MESSAGE,
+    );
+
+    // An ordinary error: the row stays, nothing is deleted on a doubt.
+    await expect(envoi).rejects.toThrow(/service de push inconnu/);
+    await expect(envoi).rejects.not.toBeInstanceOf(AbonnementPerime);
+    expect(sendNotification).not.toHaveBeenCalled();
   });
 
   it("un appareil disparu (404, 410) est périmé", async () => {

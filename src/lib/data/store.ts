@@ -307,6 +307,8 @@ export async function completer(
 /**
  * Cancel a completion. The log is never erased (§ 3.3): the cancellation
  * is a new row, which corrects the previous one by declaring it cancelled.
+ * Replayed, it writes nothing more: a row already corrected, or itself a
+ * cancellation, is left alone.
  */
 export async function annulerCompletions(
   tx: Tx,
@@ -315,8 +317,12 @@ export async function annulerCompletions(
   await tx`
     insert into app.completions
       (echeance_id, occurrence, faite_le, corrige, annulee)
-    select echeance_id, occurrence, faite_le, id, true
-    from app.completions where id = any(${completionIds as string[]}::uuid[])`;
+    select c.echeance_id, c.occurrence, c.faite_le, c.id, true
+    from app.completions c
+    where c.id = any(${completionIds as string[]}::uuid[])
+      and not c.annulee
+      and not exists (
+        select from app.completions v where v.corrige = c.id)`;
 }
 
 /* ------------------------------------------------------------------------ */
@@ -459,11 +465,25 @@ export async function interventionDeFiche(
   return rows.length === 1;
 }
 
-/** The household's attachments volume, in bytes, private fiches included. */
-export async function volumePiecesJointes(tx: Tx): Promise<number> {
-  const [row] = await tx`select app.volume_pieces_jointes()::text as volume`;
+/**
+ * Reserve the room of an upload in the household's quota, in bytes, private
+ * fiches and pending uploads included (migration 0024). `false`: no room.
+ */
+export async function reserverEnvoi(
+  tx: Tx,
+  cle: string,
+  taille: number,
+  quota: number,
+): Promise<boolean> {
+  const [row] = await tx`
+    select app.reserver_envoi(${cle}, ${taille}, ${quota}) as reserve`;
 
-  return Number(row?.volume);
+  return row?.reserve as boolean;
+}
+
+/** The upload is saved: its reservation has no more reason to be. */
+export async function libererEnvoi(tx: Tx, cle: string): Promise<void> {
+  await tx`select app.liberer_envoi(${cle})`;
 }
 
 /* ------------------------------------------------------------------------ */
@@ -1392,22 +1412,42 @@ export interface NouvelleIntervention {
   readonly note?: string | null;
 }
 
+/** Whether the fiche is archived: its log is closed. */
+export async function ficheEstArchivee(
+  tx: Tx,
+  ficheId: string,
+): Promise<boolean> {
+  const [{ archivee }] = (await tx`
+    select app.fiche_archivee(${ficheId}) as archivee`) as unknown as [
+    { archivee: boolean },
+  ];
+
+  return archivee;
+}
+
 /**
  * Record an intervention in one go: every replacement and every
  * completion ticked, at its date and its counter, the free lines, and the
- * mileage as a counter reading (§ 5.3). Returns its id.
+ * mileage as a counter reading (§ 5.3). Returns its id, or `null` if the
+ * fiche is archived: its log is closed, nothing is written.
  */
 export async function noterIntervention(
   tx: Tx,
   intervention: NouvelleIntervention,
-): Promise<string> {
+): Promise<string | null> {
   const le = toISO(intervention.le);
   const [row] = await tx`
     insert into app.interventions (fiche_id, fait_le, compteur, cout, note)
-    values (${intervention.ficheId}, ${le}, ${intervention.compteur},
-      ${intervention.cout}, ${intervention.note ?? null})
+    select ${intervention.ficheId}, ${le}, ${intervention.compteur}::integer,
+      ${intervention.cout}::numeric, ${intervention.note ?? null}::text
+    where not app.fiche_archivee(${intervention.ficheId})
     returning id::text`;
-  const id = row?.id as string;
+
+  if (row === undefined) {
+    return null;
+  }
+
+  const id = row.id as string;
 
   await tx`
     insert into app.remplacements
@@ -1539,14 +1579,23 @@ export async function noterRemplacement(
 /**
  * « Done » on a consumable (§ 5.3): the replacement, and — if
  * given — the day's mileage, which is also a reading of the
- * counter series of its fiche. Both together, or nothing.
+ * counter series of its fiche. Both together, or nothing: `false` if the
+ * fiche is archived, its log is closed.
  */
 export async function remplacerConsommable(
   tx: Tx,
   consommableId: string,
   le: PlainDate,
   compteur: number | null,
-): Promise<void> {
+): Promise<boolean> {
+  const [archivee] = await tx`
+    select from app.consommables
+    where id = ${consommableId} and app.fiche_archivee(fiche_id)`;
+
+  if (archivee !== undefined) {
+    return false;
+  }
+
   await noterRemplacement(tx, consommableId, le, compteur);
 
   if (compteur !== null) {
@@ -1555,6 +1604,8 @@ export async function remplacerConsommable(
       select fiche_id, ${toISO(le)}, ${compteur}
       from app.consommables where id = ${consommableId}`;
   }
+
+  return true;
 }
 
 /**

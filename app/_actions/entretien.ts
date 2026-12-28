@@ -11,6 +11,7 @@ import {
 } from "@/lib/data/saisie";
 import { enMonNom } from "@/lib/data/server";
 import {
+  ficheEstArchivee,
   lireCarnet,
   listerEcheances,
   noterIntervention,
@@ -20,9 +21,11 @@ import { aujourdhuiAParis } from "@/lib/data/today";
 import { echeancesACocher } from "@/lib/data/views";
 import { fromISO } from "@/lib/domain/plain-date";
 
+const FICHE_ARCHIVEE = "Cette fiche est archivée.";
+
 /**
- * « Fait » sur un consommable, une fois la date et le compteur confirmés
- * (§ 5.3). Rend `null` si c'est enregistré, sinon ce qui ne va pas.
+ * « Done » on a consumable, once the date and the counter are confirmed
+ * (§ 5.3). Returns `null` if it is saved, otherwise what is wrong.
  */
 export async function remplacer(
   consommableId: string,
@@ -39,7 +42,7 @@ export async function remplacer(
     return "La date ne peut pas être dans le futur.";
   }
 
-  await enMonNom(tx =>
+  const enregistre = await enMonNom(tx =>
     remplacerConsommable(
       tx,
       saisie.valeur.consommableId,
@@ -47,6 +50,11 @@ export async function remplacer(
       saisie.valeur.compteur,
     ),
   );
+
+  if (!enregistre) {
+    return FICHE_ARCHIVEE;
+  }
+
   revalidatePath("/");
   revalidatePath("/a-venir");
 
@@ -54,10 +62,10 @@ export async function remplacer(
 }
 
 /**
- * « Noter une intervention » depuis le carnet (§ 5.3) : tout ce qui est
- * coché, d'un coup. Une échéance liée coche son occurrence en cours, à la
- * date de l'intervention ; un contrôle technique, avec ses défauts. Rend
- * `null` si c'est enregistré, sinon ce qui ne va pas.
+ * « Noter une intervention » from the log (§ 5.3): everything ticked, in one
+ * go. A linked échéance ticks its current occurrence, at the date of the
+ * intervention; a technical inspection, with its defects. Returns `null` if
+ * it is saved, otherwise what is wrong.
  */
 export async function intervenir(
   champs: ChampsIntervention,
@@ -72,6 +80,12 @@ export async function intervenir(
   const { valeur } = saisie;
 
   const erreur = await enMonNom(async tx => {
+    // Before the échéances: those of an archived fiche are no longer listed,
+    // and a ticked one would pass for already done.
+    if (await ficheEstArchivee(tx, valeur.ficheId)) {
+      return FICHE_ARCHIVEE;
+    }
+
     const carnet = await lireCarnet(tx, valeur.ficheId);
     const invalide = interventionValide(valeur, today, carnet.controles);
 
@@ -90,7 +104,7 @@ export async function intervenir(
       return "Une échéance cochée vient d'être faite. Recharge la page.";
     }
 
-    await noterIntervention(tx, {
+    const id = await noterIntervention(tx, {
       ficheId: valeur.ficheId,
       le: fromISO(valeur.le),
       compteur: valeur.compteur,
@@ -100,7 +114,7 @@ export async function intervenir(
       libres: valeur.libres,
     });
 
-    return null;
+    return id === null ? FICHE_ARCHIVEE : null;
   });
 
   if (erreur === null) {

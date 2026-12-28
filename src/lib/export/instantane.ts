@@ -53,6 +53,7 @@ export type Table = (typeof TABLES)[number];
 export const HORS_EXPORT = [
   "abonnements_push", // browser secrets
   "appareils", // technical
+  "envois_en_attente", // upload reservations, one day at most
   "exports", // the log of the export itself
   "liste_blanche", // sign-in addresses, set outside the app
   "push_envoyes", // sending log

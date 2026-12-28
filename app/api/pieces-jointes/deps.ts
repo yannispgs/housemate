@@ -2,10 +2,12 @@ import type { Tx } from "@/lib/data/store";
 import {
   ajouterPieceJointe,
   interventionDeFiche,
+  libererEnvoi,
   lireFiche,
-  volumePiecesJointes,
+  reserverEnvoi,
 } from "@/lib/data/store";
 import type { DepotDeps } from "@/lib/files/depot";
+import { QUOTA_FOYER } from "@/lib/files/r2";
 import { stockageDesPieces } from "@/lib/files/server";
 
 /** What the deposit needs, on behalf of the signed-in person (RLS). */
@@ -14,7 +16,8 @@ export function depotDeps(tx: Tx): DepotDeps {
     ficheVisible: async id => (await lireFiche(tx, id)) !== null,
     interventionDeFiche: (ficheId, interventionId) =>
       interventionDeFiche(tx, ficheId, interventionId),
-    volumeFoyer: () => volumePiecesJointes(tx),
+    reserver: (cle, taille) => reserverEnvoi(tx, cle, taille, QUOTA_FOYER),
+    liberer: cle => libererEnvoi(tx, cle),
     enregistrer: piece => ajouterPieceJointe(tx, piece),
     stockage: stockageDesPieces(),
     identifiant: () => crypto.randomUUID(),

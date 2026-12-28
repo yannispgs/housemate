@@ -15,7 +15,7 @@ const lookup: KeyLookup = kid => Promise.resolve(kid === KID ? JWK : undefined);
 const NOW = 1_790_000_000_000;
 const BODY = '{"event_type":"user.before_create","user":{"email":"a@b.fr"}}';
 
-/** Signe comme Neon Auth : JWS détaché, horodatage lié au corps. */
+/** Signs like Neon Auth: detached JWS, timestamp bound to the body. */
 function signed(
   rawBody: string,
   timestamp: number,
@@ -176,6 +176,7 @@ describe("jwksLookup", () => {
     expect(fetchJwks).toHaveBeenCalledTimes(1);
     expect(fetchJwks).toHaveBeenCalledWith(
       "https://ep-exemple.neonauth.example/base/auth/.well-known/jwks.json",
+      { signal: expect.any(AbortSignal) },
     );
   });
 
@@ -191,6 +192,79 @@ describe("jwksLookup", () => {
     now += 60 * 1000;
     expect(await find("nouvelle")).toBeUndefined();
     expect(fetchJwks).toHaveBeenCalledTimes(2);
+  });
+
+  it("⚠️ oublie une clé que Neon Auth ne publie plus, en dix minutes", async () => {
+    let now = NOW;
+    let publiees: object[] = [JWK];
+    const fetchJwks = vi.fn(() => jwks(publiees));
+    const find = jwksLookup(BASE, fetchJwks, () => now);
+
+    expect(await find(KID)).toEqual(JWK);
+    publiees = [];
+
+    now += 10 * 60 * 1000 - 1;
+    expect(await find(KID)).toEqual(JWK);
+    expect(fetchJwks).toHaveBeenCalledTimes(1);
+
+    now += 1;
+    expect(await find(KID)).toBeUndefined();
+    expect(fetchJwks).toHaveBeenCalledTimes(2);
+  });
+
+  it("⚠️ si le JWKS ne répond pas, une clé connue sert encore, une heure au plus", async () => {
+    let now = NOW;
+    let reponse = () => jwks([JWK]);
+    const find = jwksLookup(
+      BASE,
+      () => reponse(),
+      () => now,
+    );
+
+    expect(await find(KID)).toEqual(JWK);
+
+    now += 10 * 60 * 1000;
+    reponse = () => Promise.resolve(new Response("", { status: 503 }));
+    expect(await find(KID)).toEqual(JWK);
+
+    now += 50 * 60 * 1000;
+    reponse = () => Promise.reject(new Error("réseau"));
+    expect(await find(KID)).toBeUndefined();
+
+    // Back up: found again, one minute after the last attempt.
+    now += 60 * 1000;
+    reponse = () => jwks([JWK]);
+    expect(await find(KID)).toEqual(JWK);
+  });
+
+  it("⚠️ n'attend pas un JWKS muet : la clé connue sert", async () => {
+    let now = NOW;
+    let reponse = (_signal: AbortSignal) => jwks([JWK]);
+    const find = jwksLookup(
+      BASE,
+      (_url, init) => reponse(init.signal as AbortSignal),
+      () => now,
+      10,
+    );
+
+    expect(await find(KID)).toEqual(JWK);
+
+    now += 11 * 60 * 1000;
+    // Accepts the connection, then never answers.
+    reponse = signal =>
+      new Promise((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason));
+      });
+
+    expect(await find(KID)).toEqual(JWK);
+  });
+
+  it("deux webhooks simultanés attendent la même lecture", async () => {
+    const fetchJwks = vi.fn(() => jwks([JWK]));
+    const find = jwksLookup(BASE, fetchJwks, () => NOW);
+
+    expect(await Promise.all([find(KID), find(KID)])).toEqual([JWK, JWK]);
+    expect(fetchJwks).toHaveBeenCalledTimes(1);
   });
 
   it("ne trouve rien si le JWKS ne répond pas", async () => {

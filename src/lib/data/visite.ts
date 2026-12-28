@@ -22,6 +22,11 @@ import { fromISO, type PlainDate, toISO } from "@/lib/domain/plain-date";
 import type { Duration } from "@/lib/domain/recurrence";
 import { SOIN_LABELS } from "@/lib/domain/soins";
 
+const FICHE_FERMEE: ResultatVisite = {
+  ok: false,
+  erreur: "Une visite se note sur la fiche active d'un animal.",
+};
+
 /** A followed care, as the visit form offers it. */
 export interface SoinPropose {
   readonly echeanceId: string;
@@ -81,10 +86,7 @@ export async function enregistrerVisite(
   const fiche = await lireFiche(tx, visite.ficheId);
 
   if (fiche?.nature !== "animal" || fiche.archiveeLe !== null) {
-    return {
-      ok: false,
-      erreur: "Une visite se note sur la fiche active d'un animal.",
-    };
+    return FICHE_FERMEE;
   }
 
   const le = fromISO(visite.le);
@@ -112,5 +114,6 @@ export async function enregistrerVisite(
     note: visite.note,
   });
 
-  return { ok: true, interventionId };
+  // Archived since it was read above.
+  return interventionId === null ? FICHE_FERMEE : { ok: true, interventionId };
 }

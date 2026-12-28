@@ -147,6 +147,7 @@ describe("le rôle anonymous", () => {
     "echeances",
     "completions",
     "pieces_jointes",
+    "envois_en_attente",
     "consommables",
     "remplacements",
     "releves",
