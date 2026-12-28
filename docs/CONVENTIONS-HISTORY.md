@@ -467,3 +467,11 @@ server's.
 - _2026-12-15_ — Comments rule refined (owner): every file a change touches
   gets all its French comments translated in that change; the untouched rest
   is translated in one sweep around 2027-01-15.
+- _2026-12-28_ — ⚠️ **The server removes a photo's metadata** (§4, owner):
+  the browser's canvas re-encoding was the only cleaning, so a direct call to
+  the API stored the GPS position of the home. `confirmerEnvoi` now reads the
+  received photo, rewrites its container without GPS, EXIF, XMP, IPTC,
+  comments, thumbnails or trailing data (no re-encoding, no dependency, no
+  loss) and stores only the cleaned bytes; a photo it cannot read is refused.
+  The EXIF orientation is written back alone so the photo is not displayed
+  sideways. A PDF keeps its storage-side copy and its metadata.

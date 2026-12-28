@@ -13,7 +13,9 @@
  *   `attente/ouvertures/` holds the copies opened by the members, under the
  *   name shown in the app: emptying `attente/` breaks a link just opened.
  * - `fiches/`: what the server has checked (size, type, first bytes) then
- *   copied. Only this area is saved in the database.
+ *   stored: copied as is for a PDF, and for a photo rewritten without its
+ *   metadata (`metadonnees.ts`), never copied raw. Only this area is saved in
+ *   the database.
  *
  * The access keys are limited to ONE bucket (Object Read & Write): a preview
  * key can do nothing on prod.
@@ -202,11 +204,39 @@ export function lireCleEnAttente(
 /** How long a link is valid, for uploading as for reading. */
 export const LIEN_SECONDES = 300;
 
-/** How long the copy to open may take before the file opens without it. */
-const COPIE_MS = 5000;
-
 /** R2 accepts about one write per second on a key. */
 const REPRISE_MS = 1100;
+
+/** How long one storage operation may last, and what is tried again. */
+interface Patience {
+  /** For the whole operation: every try, the waits and the body. */
+  readonly delaiMs: number;
+  readonly essais: number;
+  /** Which answers are tried again; a cut connection always is. */
+  reprendre(statut: number): boolean;
+}
+
+/**
+ * The confirmation of an upload calls the storage while a database transaction
+ * holds the lock of the household: a storage that hangs must not keep it.
+ * (`client.fetch` would try eleven times, for half a minute.)
+ */
+const CONFIRMATION: Patience = {
+  delaiMs: 20_000,
+  essais: 3,
+  reprendre: statut => statut === 429 || statut >= 500,
+};
+
+/**
+ * The copy that gives an opened file its name: a convenience, the file opens
+ * without it. Of the answers, only a 429 is tried again: two quick taps on the
+ * same file.
+ */
+const OUVERTURE: Patience = {
+  delaiMs: 5000,
+  essais: 2,
+  reprendre: statut => statut === 429,
+};
 
 export interface Stockage {
   /**
@@ -218,8 +248,31 @@ export interface Stockage {
   lienDEnvoi(cle: string, type: string, taille: number): Promise<string>;
   /** What the storage really holds at this key, or `null`. */
   decrire(cle: string): Promise<{ taille: number; type: string } | null>;
-  /** The first `n` bytes of the object. */
-  debut(cle: string, n: number): Promise<Uint8Array>;
+  /**
+   * The first `n` bytes of the object, or `null` if it is stored compressed
+   * (see `lire`).
+   */
+  debut(cle: string, n: number): Promise<Uint8Array | null>;
+  /**
+   * The whole object, or `null` if it does not hold exactly `taille` bytes: no
+   * more than that is read. Also `null` if it carries a `Content-Encoding`,
+   * which the sender chooses: `fetch` would decompress it, and 2 MB can give
+   * hundreds.
+   */
+  lire(cle: string, taille: number): Promise<Uint8Array | null>;
+  /**
+   * Writes the object under its type, replacing any previous one at this key.
+   * Not `if-none-match`: a write repeated after a lost answer, or after the
+   * database failed, would get a 412. The app never confirms the same key again
+   * by itself, so an object written before such a failure may stay in `fiches/`
+   * without a row. What is already recorded is protected before, by
+   * `confirmerEnvoi`.
+   */
+  ecrire(
+    cle: string,
+    octets: Uint8Array<ArrayBuffer>,
+    type: string,
+  ): Promise<void>;
   /** Copy on the storage side: nothing goes through the server. */
   copier(source: string, destination: string): Promise<void>;
   supprimer(cle: string): Promise<void>;
@@ -297,6 +350,42 @@ function exiger(reponse: Response, action: string): Response {
   return reponse;
 }
 
+/** Is the content compressed by whoever stored it? */
+function estEncode(reponse: Response): boolean {
+  return reponse.headers.has("content-encoding");
+}
+
+/** Gives up on a body: the connection is freed, a failure does not matter. */
+async function abandonner(reponse: Response): Promise<void> {
+  await reponse.body?.cancel().catch(() => undefined);
+}
+
+/**
+ * The first `max` bytes of the body, never more in memory whatever the storage
+ * sends: the rest is not read.
+ */
+async function lireAuPlus(reponse: Response, max: number): Promise<Uint8Array> {
+  const octets = new Uint8Array(max);
+  const lecteur = reponse.body?.getReader();
+  let lus = 0;
+
+  while (lecteur && lus < max) {
+    const { done, value } = await lecteur.read();
+
+    if (done) {
+      break;
+    }
+
+    const utiles = value.subarray(0, max - lus);
+    octets.set(utiles, lus);
+    lus += utiles.length;
+  }
+
+  await lecteur?.cancel();
+
+  return octets.subarray(0, lus);
+}
+
 export function creerStockage(config: R2Config): Stockage {
   const client = new AwsClient({
     accessKeyId: config.accessKeyId,
@@ -313,26 +402,73 @@ export function creerStockage(config: R2Config): Stockage {
   });
 
   /**
+   * One storage operation, within its `patience`. A connection cut before the
+   * answer (a kept-alive one that the storage had closed) is tried again, not
+   * knowing whether the storage acted: every operation here can be repeated.
+   * HEAD and GET only read, a PUT writes the same bytes or the same copy to
+   * the same key, and DELETE succeeds on an absent key.
+   *
+   * The signed request is NOT handed to `fetch` as a `Request` (what
+   * `client.fetch` does): Next's patched `fetch` rebuilds it with a stream for
+   * body, so without `Content-Length`, and R2 refuses it (411). With an
+   * address and plain bytes, the length is known and sent.
+   */
+  async function demander(
+    cle: string,
+    demande: {
+      readonly method: string;
+      readonly headers?: Record<string, string>;
+      readonly body?: Uint8Array<ArrayBuffer>;
+    },
+    patience: Patience = CONFIRMATION,
+  ): Promise<Response> {
+    const { method, headers, body } = demande;
+    const signal = AbortSignal.timeout(patience.delaiMs);
+    /** `null`: the connection was cut, and there is time to try again. */
+    const essayer = async (dernier: boolean) => {
+      // The body is not part of the signature (`UNSIGNED-PAYLOAD`).
+      const signee = await client.sign(url(cle), { method, headers });
+
+      try {
+        return await fetch(signee.url, {
+          method,
+          headers: signee.headers,
+          body,
+          signal,
+        });
+      } catch (error_) {
+        if (dernier || signal.aborted) {
+          throw error_;
+        }
+
+        return null;
+      }
+    };
+
+    for (let essai = 1; ; essai++) {
+      const dernier = essai >= patience.essais;
+      const reponse = await essayer(dernier);
+
+      if (reponse && (dernier || !patience.reprendre(reponse.status))) {
+        return reponse;
+      }
+
+      if (reponse) {
+        await abandonner(reponse);
+      }
+
+      await new Promise(resolve => setTimeout(resolve, REPRISE_MS));
+    }
+  }
+
+  /**
    * The key to open: the named copy, or the file itself when the copy fails.
-   * The name is a convenience: a short attempt (`client.fetch` would retry for
-   * half a minute), and the file opens anyway. Tried again only on a 429: two
-   * quick taps on the same file.
    */
   async function cleAOuvrir(cle: string, fichier: string): Promise<string> {
     const copie = cleDOuverture(cle, fichier);
-    const signal = AbortSignal.timeout(COPIE_MS);
-    const essayer = async () =>
-      fetch(await client.sign(url(copie), demandeDeCopie(cle)), { signal });
 
     try {
-      let reponse = await essayer();
-
-      if (reponse.status === 429) {
-        await new Promise(resolve => setTimeout(resolve, REPRISE_MS));
-        reponse = await essayer();
-      }
-
-      exiger(reponse, "Copie");
+      exiger(await demander(copie, demandeDeCopie(cle), OUVERTURE), "Copie");
 
       return copie;
     } catch (error_) {
@@ -356,7 +492,7 @@ export function creerStockage(config: R2Config): Stockage {
     },
 
     async decrire(cle) {
-      const reponse = await client.fetch(url(cle), { method: "HEAD" });
+      const reponse = await demander(cle, { method: "HEAD" });
 
       if (reponse.status === 404) {
         return null;
@@ -372,24 +508,54 @@ export function creerStockage(config: R2Config): Stockage {
 
     async debut(cle, n) {
       const reponse = exiger(
-        await client.fetch(url(cle), {
+        await demander(cle, {
+          method: "GET",
           headers: { range: `bytes=0-${n - 1}` },
         }),
         "Lecture",
       );
 
-      return new Uint8Array(await reponse.arrayBuffer());
+      if (estEncode(reponse)) {
+        await abandonner(reponse);
+
+        return null;
+      }
+
+      return lireAuPlus(reponse, n);
     },
 
-    async copier(source, destination) {
+    async lire(cle, taille) {
+      const reponse = exiger(await demander(cle, { method: "GET" }), "Lecture");
+
+      if (estEncode(reponse)) {
+        await abandonner(reponse);
+
+        return null;
+      }
+
+      // One byte more than expected is enough to know it is too long.
+      const octets = await lireAuPlus(reponse, taille + 1);
+
+      return octets.length === taille ? octets : null;
+    },
+
+    async ecrire(cle, octets, type) {
       exiger(
-        await client.fetch(url(destination), demandeDeCopie(source)),
-        "Copie",
+        await demander(cle, {
+          method: "PUT",
+          headers: { "content-type": type },
+          body: octets,
+        }),
+        "Écriture",
       );
     },
 
+    async copier(source, destination) {
+      exiger(await demander(destination, demandeDeCopie(source)), "Copie");
+    },
+
     async supprimer(cle) {
-      exiger(await client.fetch(url(cle), { method: "DELETE" }), "Suppression");
+      exiger(await demander(cle, { method: "DELETE" }), "Suppression");
     },
 
     async lienDeLecture(cle, nom) {

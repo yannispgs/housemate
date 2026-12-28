@@ -50,6 +50,7 @@ import {
   noterIntervention,
   noterReleve,
   noterRemplacement,
+  pieceEnregistree,
   reclasserFiche,
   reglerAnniversaires,
   reglerEntretien,
@@ -67,6 +68,7 @@ import {
   nextOccurrence,
   type ScheduledRecurrence,
 } from "@/lib/domain/recurrence";
+import { confirmerEnvoi, type DepotDeps } from "@/lib/files/depot";
 import { DIRECT_URL } from "./env";
 
 /**
@@ -1016,6 +1018,153 @@ describe("pièces jointes", () => {
         ajouterPieceJointe(tx, piece(ficheId)),
       ),
     ).rejects.toThrow();
+  });
+
+  it("sait si une clé est déjà enregistrée, pour qui voit la fiche", async () => {
+    const jointe = piece(await fiche(moi));
+    const enregistree = (m: Membre) =>
+      commeMembre(sql(), m.compte, tx => pieceEnregistree(tx, jointe.cle));
+
+    expect(await enregistree(moi)).toBe(false);
+
+    await commeMembre(sql(), moi.compte, tx => ajouterPieceJointe(tx, jointe));
+
+    expect(await enregistree(moi)).toBe(true);
+    expect(await enregistree(conjoint)).toBe(true);
+    expect(await enregistree(voisin)).toBe(false);
+  });
+
+  describe("⚠️ une confirmation répétée ne remplace pas le fichier enregistré", () => {
+    /** A storage in memory: what each key holds. */
+    function stockageFictif(objets: Map<string, string>) {
+      const absent = () => Promise.reject(new Error("hors du test"));
+
+      return {
+        lienDEnvoi: absent,
+        lienDeLecture: absent,
+        lire: absent,
+        ecrire: absent,
+        decrire: cle =>
+          Promise.resolve(
+            objets.has(cle) ? { taille: 20, type: "application/pdf" } : null,
+          ),
+        debut: () => Promise.resolve(new TextEncoder().encode("%PDF-1.7")),
+        copier: (source, destination) => {
+          objets.set(destination, objets.get(source) as string);
+
+          return Promise.resolve();
+        },
+        supprimer: cle => {
+          objets.delete(cle);
+
+          return Promise.resolve();
+        },
+      } satisfies DepotDeps["stockage"];
+    }
+
+    async function preparer() {
+      const ficheId = await fiche(moi);
+      const definitive = `fiches/${ficheId}/${crypto.randomUUID()}.pdf`;
+      const attente = `attente/${definitive}`;
+      const objets = new Map([[attente, "facture"]]);
+      const confirmer = (
+        base: postgres.Sql,
+        avantEnregistrement: () => Promise<void> = () => Promise.resolve(),
+      ) =>
+        commeMembre(base, moi.compte, tx =>
+          confirmerEnvoi(
+            { ficheId, cle: attente, nom: "Facture", nomFichier: "scan.pdf" },
+            {
+              ficheVisible: async id => (await lireFiche(tx, id)) !== null,
+              interventionDeFiche: () => Promise.resolve(true),
+              reserver: (cle, taille) => reserverEnvoi(tx, cle, taille, 1000),
+              dejaEnregistree: cle => pieceEnregistree(tx, cle),
+              liberer: cle => libererEnvoi(tx, cle),
+              enregistrer: async nouvelle => {
+                await avantEnregistrement();
+
+                return ajouterPieceJointe(tx, nouvelle);
+              },
+              stockage: stockageFictif(objets),
+              identifiant: () => crypto.randomUUID(),
+            },
+          ),
+        );
+
+      return { attente, definitive, objets, confirmer };
+    }
+
+    /** How many uploads still take room in the quota under this key. */
+    async function reservations(cle: string): Promise<number> {
+      const lignes = await sql()`
+        select 1 from app.envois_en_attente where cle = ${cle}`;
+
+      return lignes.length;
+    }
+
+    it("quand l'envoi est refait après coup", async () => {
+      const { attente, definitive, objets, confirmer } = await preparer();
+
+      expect(await confirmer(sql())).toMatchObject({ ok: true });
+
+      // The link still lives: other content, of the same size.
+      objets.set(attente, "autre chose");
+
+      expect(await confirmer(sql())).toMatchObject({ ok: false, statut: 409 });
+      expect(Object.fromEntries(objets)).toEqual({ [definitive]: "facture" });
+      // Counted once, as a file: not as an upload too.
+      expect(await reservations(attente)).toBe(0);
+    });
+
+    it("quand la même confirmation est rejouée", async () => {
+      const { attente, definitive, objets, confirmer } = await preparer();
+
+      expect(await confirmer(sql())).toMatchObject({ ok: true });
+      expect(await confirmer(sql())).toMatchObject({ ok: false, statut: 409 });
+      expect(Object.fromEntries(objets)).toEqual({ [definitive]: "facture" });
+      expect(await reservations(attente)).toBe(0);
+    });
+
+    it("quand les deux confirmations se croisent", async () => {
+      const { attente, definitive, objets, confirmer } = await preparer();
+      const autre = postgres(DIRECT_URL, { max: 1, onnotice: () => {} });
+      const rangee = Promise.withResolvers<void>();
+      const suite = Promise.withResolvers<void>();
+
+      try {
+        const une = confirmer(sql(), async () => {
+          rangee.resolve();
+          await suite.promise;
+        });
+        await rangee.promise;
+        objets.set(attente, "autre chose");
+        const deux = confirmer(autre);
+        // Time for the second one to reach the lock of the household.
+        const issue = await Promise.race([
+          deux,
+          new Promise(resolve => setTimeout(resolve, 300, "attend")),
+        ]);
+        suite.resolve();
+
+        expect(issue).toBe("attend");
+        expect(await une).toMatchObject({ ok: true });
+        expect(await deux).toMatchObject({ ok: false, statut: 409 });
+        expect(objets.get(definitive)).toBe("facture");
+      } finally {
+        suite.resolve();
+        await autre.end();
+      }
+    });
+
+    it("mais une reprise après un échec de la base aboutit", async () => {
+      const { definitive, objets, confirmer } = await preparer();
+
+      await expect(
+        confirmer(sql(), () => Promise.reject(new Error("base coupée"))),
+      ).rejects.toThrow(/base coupée/);
+      expect(objets.get(definitive)).toBe("facture");
+      expect(await confirmer(sql())).toMatchObject({ ok: true });
+    });
   });
 
   it("refuse un type de fichier non prévu et un fichier trop gros", async () => {

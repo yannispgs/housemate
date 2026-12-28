@@ -4,7 +4,12 @@
  * ⚠️ A photo taken at home carries the home's GPS coordinates in its metadata
  * (SPEC § 7.1). Redrawn on a canvas then re-encoded as JPEG, it keeps none of
  * them, and weighs a few hundred KB instead of several MB. A PDF goes as is.
+ * This is only a first pass, for the size: a direct call to the API would
+ * bypass it, so the server strips the metadata of every photo itself before
+ * storing it (`src/lib/files/metadonnees.ts`).
  */
+
+import type { Refus } from "@/lib/files/depot";
 
 /** The longest side of a photo sent: legible, without excess. */
 const COTE_MAX = 2400;
@@ -39,10 +44,11 @@ export async function preparerFichier(fichier: File): Promise<File> {
 
 const ECHEC = "L'envoi de la pièce jointe a échoué.";
 
-async function erreurDe(reponse: Response): Promise<string> {
-  const corps = (await reponse.json().catch(() => ({}))) as { erreur?: string };
-
-  return corps.erreur ?? ECHEC;
+/** Why the server refused, as far as its answer can be read. */
+async function refusDe(
+  reponse: Response,
+): Promise<Partial<Pick<Refus, "erreur" | "code">>> {
+  return reponse.json().catch(() => ({}));
 }
 
 function enJson(corps: unknown): RequestInit {
@@ -75,7 +81,7 @@ export async function envoyerPieceJointe(
   );
 
   if (!autorisation.ok) {
-    return erreurDe(autorisation);
+    return (await refusDe(autorisation)).erreur ?? ECHEC;
   }
 
   const { cle, url, enTetes } = (await autorisation.json()) as {
@@ -99,5 +105,13 @@ export async function envoyerPieceJointe(
     enJson({ ficheId, interventionId, cle, nom, nomFichier: fichier.name }),
   );
 
-  return confirmation.ok ? null : erreurDe(confirmation);
+  if (confirmation.ok) {
+    return null;
+  }
+
+  const { code, erreur } = await refusDe(confirmation);
+
+  // Confirmed twice, the first answer being lost: the file is there. The code,
+  // not the status: another conflict stays an error.
+  return code === "deja-enregistre" ? null : (erreur ?? ECHEC);
 }
