@@ -4,6 +4,9 @@
  * ⚠️ A photo taken at home carries the home's GPS coordinates in its metadata
  * (SPEC § 7.1). Redrawn on a canvas then re-encoded as JPEG, it keeps none of
  * them, and weighs a few hundred KB instead of several MB. A PDF goes as is.
+ * This is only a first pass, for the size: a direct call to the API would
+ * bypass it, so the server strips the metadata of every photo itself before
+ * storing it (`src/lib/files/metadonnees.ts`).
  */
 
 /** The longest side of a photo sent: legible, without excess. */

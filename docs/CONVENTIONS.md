@@ -50,6 +50,9 @@ official docs of each tool (Next.js in `node_modules/next/dist/docs/`).
 - Files: R2, EU jurisdiction, one private bucket per environment, no `r2.dev`,
   no custom domain; short-lived signed URLs after an authorisation check;
   objects named `attachments/<sha256>`; app tokens scoped to one bucket.
+  The server strips a photo's metadata (GPS, EXIF, XMP…) before storing it
+  for good, without re-encoding (`src/lib/files/metadonnees.ts`): the
+  browser's re-encoding is a first pass, not the guarantee.
 - Scheduled jobs: Workers cron (`workers/`), hourly in UTC, deciding from the
   Paris hour in code; config as Worker secrets, local `.dev.vars` (ignored).
 
