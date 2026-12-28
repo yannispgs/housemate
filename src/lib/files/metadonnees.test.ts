@@ -2,6 +2,7 @@ import { crc32 } from "node:zlib";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { estPhoto, nettoyerMetadonnees } from "@/lib/files/metadonnees";
+import { TAILLE_MAX } from "@/lib/files/r2";
 
 /* ------------------------------------------------------------------------ */
 /* Real photos, made by sharp                                               */
@@ -87,7 +88,8 @@ function contientTexte(octets: Uint8Array, texte: string): boolean {
 
 type Octets = ArrayLike<number>;
 
-const ascii = (texte: string): number[] => [...texte].map(c => c.charCodeAt(0));
+const ascii = (texte: string): number[] =>
+  [...texte].map(c => c.codePointAt(0) as number);
 
 function cat(...parts: Octets[]): Uint8Array {
   const sortie = new Uint8Array(
@@ -286,6 +288,45 @@ describe("une photo JPEG progressive réelle", () => {
   });
 });
 
+describe("un WebP animé réel", () => {
+  it("garde toutes ses images, leur durée et leurs pixels", async () => {
+    const image = (page: number) =>
+      sharp({
+        create: {
+          width: 32,
+          height: 32,
+          channels: 4,
+          background: { r: page * 40, g: 90, b: 20, alpha: 0.5 },
+        },
+      })
+        .png()
+        .toBuffer();
+    const source = new Uint8Array(
+      await sharp(await Promise.all([1, 2, 3, 4].map(image)), {
+        join: { animated: true },
+      })
+        .withExif(EXIF)
+        .webp({ loop: 2, delay: [100, 200, 300, 400] })
+        .toBuffer(),
+    );
+    const propre = nettoyer("webp", source) as Uint8Array;
+    const apres = await sharp(propre, { animated: true }).metadata();
+
+    expect(contientTexte(source, SECRET)).toBe(true);
+    expect(contientTexte(propre, SECRET)).toBe(false);
+    expect(apres).toMatchObject({
+      pages: 4,
+      loop: 2,
+      delay: [100, 200, 300, 400],
+    });
+
+    const toutes = (octets: Uint8Array) =>
+      sharp(octets, { animated: true }).raw().toBuffer();
+
+    expect((await toutes(propre)).equals(await toutes(source))).toBe(true);
+  });
+});
+
 /* ------------------------------------------------------------------------ */
 /* JPEG, segment by segment                                                 */
 /* ------------------------------------------------------------------------ */
@@ -381,6 +422,46 @@ describe("JPEG", () => {
     const source = cat(SOI, [0xff, 0x01], [0xff, 0xd3], ...IMAGE);
 
     expect(jpegNettoye(source)).toEqual(cat(SOI, ...IMAGE));
+  });
+
+  it("⚠️ ne garde que les marqueurs d'image : tout autre code est retiré", () => {
+    const gardes = [
+      ...[0xc0, 0xc1, 0xc2, 0xc3, 0xc4, 0xc5, 0xc6, 0xc7],
+      ...[0xc9, 0xca, 0xcb, 0xcc, 0xcd, 0xce, 0xcf, 0xdb, 0xdc, 0xdd],
+    ];
+    // Neither a stuffed zero, nor TEM, RSTn, SOI, EOI and SOS, which have no
+    // plain segment.
+    const speciaux = new Set([0x00, 0x01, 0xff]);
+
+    for (let marqueur = 0; marqueur <= 0xff; marqueur++) {
+      if (speciaux.has(marqueur) || (marqueur >= 0xd0 && marqueur <= 0xda)) {
+        continue;
+      }
+
+      const segment = seg(marqueur, [0, 4]);
+
+      expect(jpegNettoye(jpeg(segment)), marqueur.toString(16)).toEqual(
+        cat(SOI, gardes.includes(marqueur) ? segment : [], ...IMAGE),
+      );
+    }
+  });
+
+  it("⚠️ coupe le segment Adobe à ses 12 octets utiles, et l'oublie s'il est trop court", () => {
+    const bavard = seg(0xee, [...ADOBE.subarray(4), ...ascii(SECRET)]);
+
+    expect(jpegNettoye(jpeg(bavard))).toEqual(cat(SOI, ADOBE, ...IMAGE));
+    expect(jpegNettoye(jpeg(seg(0xee, ascii("Adobe\0d"))))).toEqual(
+      cat(SOI, ...IMAGE),
+    );
+  });
+
+  it.each([
+    0xdc, 0xdd,
+  ])("⚠️ refuse un segment %i qui porte plus que ses deux octets", marqueur => {
+    const trop = seg(marqueur, [0, 4, ...ascii(SECRET)]);
+
+    expect(nettoyer("jpeg", jpeg(trop))).toBeNull();
+    expect(nettoyer("jpeg", jpeg(seg(marqueur, [4])))).toBeNull();
   });
 
   describe("l'orientation", () => {
@@ -640,8 +721,39 @@ describe("PNG", () => {
     }
   });
 
+  it("⚠️ retire un bloc de réglage qui n'a pas sa taille : il pourrait tout porter", () => {
+    const bavards = [
+      "gAMA",
+      "cHRM",
+      "sRGB",
+      "cICP",
+      "mDCV",
+      "cLLI",
+      "pHYs",
+    ].map(type =>
+      bloc(type, ascii(`${SECRET} et bien d'autres choses encore`)),
+    );
+
+    expect(pngNettoye(png(IHDR, ...bavards, IDAT, IEND))).toEqual(
+      png(IHDR, IDAT, IEND),
+    );
+  });
+
+  it("garde toutes les données d'une image découpée en milliers de blocs", () => {
+    const source = png(
+      IHDR,
+      ...Array.from({ length: 20_000 }, () => IDAT),
+      IEND,
+    );
+
+    expect(Buffer.from(source).equals(pngNettoye(source) as Uint8Array)).toBe(
+      true,
+    );
+  });
+
   it.each([
     ["vide", new Uint8Array()],
+    ["dont l'IEND porte des données", png(IHDR, IDAT, bloc("IEND", [1]))],
     ["sans signature", cat([1, 2, 3, 4, 5, 6, 7, 8], IHDR, IDAT, IEND)],
     ["qui ne commence pas par IHDR", png(IDAT, IHDR, IEND)],
     ["dont l'IHDR n'a pas 13 octets", png(bloc("IHDR", [1, 2, 3]), IDAT, IEND)],
@@ -693,9 +805,10 @@ const VP8X = (drapeaux: number) =>
 const VP8 = morceau("VP8 ", [1, 2, 3, 4, 5, 6, 7, 8]);
 const VP8L = morceau("VP8L", [9, 8, 7, 6]);
 const ALPH = morceau("ALPH", [1, 2]);
+const ICCP = morceau("ICCP", [1, 2]);
 const IMAGETTE_ENTETE = new Array(16).fill(0);
 const ANMF = (...sousBlocs: Octets[]) =>
-  morceau("ANMF", [...IMAGETTE_ENTETE, ...cat(...sousBlocs)]);
+  morceau("ANMF", cat(IMAGETTE_ENTETE, ...sousBlocs));
 
 describe("WebP", () => {
   it("⚠️ perd EXIF, XMP et inconnus, baisse les drapeaux et réécrit la taille", () => {
@@ -733,7 +846,7 @@ describe("WebP", () => {
     expect(propre.length % 2).toBe(0);
   });
 
-  it("accepte un dernier bloc impair sans son octet de remplissage, et le complète", () => {
+  it("accepte un dernier bloc impair sans son octet de remplissage, et le complète : un octet de plus, jamais davantage", () => {
     const sans = cat(
       ascii("RIFF"),
       u32le(4 + 8 + 3),
@@ -743,7 +856,13 @@ describe("WebP", () => {
       [1, 2, 3],
     );
 
-    expect(webpNettoye(sans)).toEqual(webp([morceau("VP8L", [1, 2, 3])]));
+    const propre = webpNettoye(sans) as Uint8Array;
+
+    expect(propre).toEqual(webp([morceau("VP8L", [1, 2, 3])]));
+    expect(propre.length).toBe(sans.length + 1);
+    // The input is odd: completed, it cannot go over an even limit.
+    expect(sans.length % 2).toBe(1);
+    expect(TAILLE_MAX % 2).toBe(0);
   });
 
   it("n'écrit pas non plus un octet de remplissage douteux", () => {
@@ -825,6 +944,22 @@ describe("WebP", () => {
     [
       "avec un bloc qui déborde",
       webp([VP8, cat(ascii("VP8L"), u32le(100), [1])]),
+    ],
+    [
+      "avec un en-tête étendu trop long",
+      webp([morceau("VP8X", new Array(12).fill(0)), VP8]),
+    ],
+    [
+      "avec un en-tête d'animation trop long",
+      webp([VP8X(2), morceau("ANIM", new Array(8).fill(0)), ANMF(VP8)]),
+    ],
+    ["avec deux images hors animation", webp([VP8X(0), VP8, VP8])],
+    ["avec deux images de formats différents", webp([VP8, VP8L])],
+    ["avec deux profils", webp([VP8X(0), ICCP, ICCP, VP8])],
+    ["avec une image à côté d'une animation", webp([VP8X(2), ANMF(VP8), VP8])],
+    [
+      "avec deux images dans la même imagette",
+      webp([VP8X(2), ANMF(VP8, VP8L)]),
     ],
     ["avec deux en-têtes étendus", webp([VP8X(0), VP8X(0), VP8])],
     ["avec un en-tête étendu trop court", webp([morceau("VP8X", [0, 0]), VP8])],
@@ -965,6 +1100,34 @@ describe("une entrée hostile", () => {
     );
 
     expect(webpNettoye(webp([minuscules, VP8]))).toEqual(webp([VP8]));
+  });
+
+  it("⚠️ garde des millions de segments minuscules dans un seul tampon de la taille reçue", () => {
+    // Empty quantisation tables: 4 bytes each, all kept.
+    const nombre = 2 * 1024 * 1024;
+    const tables = new Uint8Array(nombre * 4);
+
+    for (let i = 0; i < tables.length; i += 4) {
+      tables.set([0xff, 0xdb, 0, 2], i);
+    }
+
+    const source = jpeg(tables);
+    const propre = jpegNettoye(source);
+
+    expect(Buffer.from(source).equals(propre)).toBe(true);
+    expect(propre.buffer.byteLength).toBe(source.length + 1);
+  });
+
+  it("⚠️ lit une imagette de 200 000 blocs sans déborder la pile", () => {
+    const blocs = new Uint8Array(200_000 * 8);
+
+    for (let i = 0; i < blocs.length; i += 8) {
+      blocs.set(ascii("junk"), i);
+    }
+
+    expect(webpNettoye(webp([VP8X(2), ANMF(blocs, VP8)]))).toEqual(
+      webp([VP8X(2), ANMF(VP8)]),
+    );
   });
 });
 
