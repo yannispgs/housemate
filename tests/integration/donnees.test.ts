@@ -1094,6 +1094,14 @@ describe("pièces jointes", () => {
       return { attente, definitive, objets, confirmer };
     }
 
+    /** How many uploads still take room in the quota under this key. */
+    async function reservations(cle: string): Promise<number> {
+      const lignes = await sql()`
+        select 1 from app.envois_en_attente where cle = ${cle}`;
+
+      return lignes.length;
+    }
+
     it("quand l'envoi est refait après coup", async () => {
       const { attente, definitive, objets, confirmer } = await preparer();
 
@@ -1104,6 +1112,17 @@ describe("pièces jointes", () => {
 
       expect(await confirmer(sql())).toMatchObject({ ok: false, statut: 409 });
       expect(Object.fromEntries(objets)).toEqual({ [definitive]: "facture" });
+      // Counted once, as a file: not as an upload too.
+      expect(await reservations(attente)).toBe(0);
+    });
+
+    it("quand la même confirmation est rejouée", async () => {
+      const { attente, definitive, objets, confirmer } = await preparer();
+
+      expect(await confirmer(sql())).toMatchObject({ ok: true });
+      expect(await confirmer(sql())).toMatchObject({ ok: false, statut: 409 });
+      expect(Object.fromEntries(objets)).toEqual({ [definitive]: "facture" });
+      expect(await reservations(attente)).toBe(0);
     });
 
     it("quand les deux confirmations se croisent", async () => {

@@ -369,6 +369,46 @@ describe("creerStockage", () => {
     delai.mockRestore();
   });
 
+  /** A connection cut `coupures` times, then an empty answer. */
+  function stubCoupe(coupures: number) {
+    let restantes = coupures;
+    const fetchMock = vi.fn((_adresse: string, _init?: RequestInit) =>
+      restantes-- > 0
+        ? Promise.reject(new TypeError("ECONNRESET"))
+        : Promise.resolve(new Response(new Uint8Array(12))),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    return fetchMock;
+  }
+
+  it.each(
+    OPERATIONS,
+  )("⚠️ %s : reprend la même demande après une connexion coupée", async (_nom, operation) => {
+    const appels = stubCoupe(1);
+    await sansAttendre(() => operation(creerStockage(CONFIG)));
+
+    expect(appels).toHaveBeenCalledTimes(2);
+
+    const [premier, second] = appels.mock.calls;
+
+    expect(second?.[0]).toBe(premier?.[0]);
+    expect(second?.[1]?.method).toBe(premier?.[1]?.method);
+    expect(second?.[1]?.body).toBe(premier?.[1]?.body);
+    expect(second?.[1]?.signal).toBe(premier?.[1]?.signal);
+  });
+
+  it.each(
+    OPERATIONS,
+  )("%s : rend l'erreur après trois connexions coupées", async (_nom, operation) => {
+    const appels = stubCoupe(3);
+
+    await expect(
+      sansAttendre(() => operation(creerStockage(CONFIG))),
+    ).rejects.toThrow(/ECONNRESET/);
+    expect(appels).toHaveBeenCalledTimes(3);
+  });
+
   it("réussit au deuxième essai, sans réessayer un refus", async () => {
     const statuts = [429, 200];
     const appels = stub(
@@ -516,6 +556,8 @@ describe("creerStockage", () => {
     );
 
     expect(delai).toHaveBeenCalledWith(5000);
+    // The time is up: no other try.
+    expect(fetch).toHaveBeenCalledOnce();
     expect(lien.pathname).toBe("/housemate-previews/fiches/f/abc.pdf");
     expect(journal).toHaveBeenCalledOnce();
     delai.mockRestore();

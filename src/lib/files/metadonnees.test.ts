@@ -859,7 +859,7 @@ describe("WebP", () => {
     const propre = webpNettoye(sans) as Uint8Array;
 
     expect(propre).toEqual(webp([morceau("VP8L", [1, 2, 3])]));
-    expect(propre.length).toBe(sans.length + 1);
+    expect(propre).toHaveLength(sans.length + 1);
     // The input is odd: completed, it cannot go over an even limit.
     expect(sans.length % 2).toBe(1);
     expect(TAILLE_MAX % 2).toBe(0);

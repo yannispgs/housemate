@@ -27,5 +27,8 @@ export async function POST(request: Request): Promise<Response> {
 
   return resultat.ok
     ? Response.json({ id: resultat.id }, { status: 201 })
-    : Response.json({ erreur: resultat.erreur }, { status: resultat.statut });
+    : Response.json(
+        { erreur: resultat.erreur, code: resultat.code },
+        { status: resultat.statut },
+      );
 }

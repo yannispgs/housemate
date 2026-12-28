@@ -411,7 +411,7 @@ describe("confirmerEnvoi d'une photo", () => {
     for (const d of [lecture, ecriture]) {
       expect(d.enregistrer).not.toHaveBeenCalled();
       expect(d.liberer).not.toHaveBeenCalled();
-      // The upload stays, so the person can try again.
+      // Left to the waiting area, which empties itself.
       expect(d.stockage.supprimer).not.toHaveBeenCalled();
     }
   });
@@ -434,6 +434,7 @@ describe("⚠️ un fichier déjà enregistré ne se remplace pas", () => {
       ok: false,
       statut: 409,
       erreur: "Ce fichier est déjà enregistré.",
+      code: "deja-enregistre",
     });
     expect(d.dejaEnregistree).toHaveBeenCalledWith(definitive);
     // Only the lock taken by the reservation makes the answer certain.
@@ -441,9 +442,26 @@ describe("⚠️ un fichier déjà enregistré ne se remplace pas", () => {
     expect(d.stockage.ecrire).not.toHaveBeenCalled();
     expect(d.stockage.copier).not.toHaveBeenCalled();
     expect(d.enregistrer).not.toHaveBeenCalled();
-    expect(d.liberer).not.toHaveBeenCalled();
+    // The saved file already counts: not a second time as an upload.
+    expect(d.liberer).toHaveBeenCalledExactlyOnceWith(cle);
+    expect(d.liberer).toHaveBeenCalledAfter(d.reserver);
     // The new content goes, the recorded file is not touched.
     expect(d.stockage.supprimer).toHaveBeenCalledExactlyOnceWith(cle);
+  });
+
+  it("⚠️ une confirmation rejouée dit « déjà enregistré », pas « pas arrivé »", async () => {
+    // The first one succeeded, and erased the upload.
+    const d = deps({ recu: null, enregistree: true });
+
+    expect(
+      await confirmerEnvoi(
+        { ficheId: FICHE, cle: ATTENTE, nom: "Facture", nomFichier: "scan" },
+        d,
+      ),
+    ).toMatchObject({ statut: 409, code: "deja-enregistre" });
+    expect(d.dejaEnregistree).toHaveBeenCalledExactlyOnceWith(DEFINITIVE);
+    expect(d.reserver).not.toHaveBeenCalled();
+    expect(d.enregistrer).not.toHaveBeenCalled();
   });
 });
 

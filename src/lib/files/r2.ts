@@ -212,6 +212,7 @@ interface Patience {
   /** For the whole operation: every try, the waits and the body. */
   readonly delaiMs: number;
   readonly essais: number;
+  /** Which answers are tried again; a cut connection always is. */
   reprendre(statut: number): boolean;
 }
 
@@ -228,7 +229,8 @@ const CONFIRMATION: Patience = {
 
 /**
  * The copy that gives an opened file its name: a convenience, the file opens
- * without it. Tried again only on a 429: two quick taps on the same file.
+ * without it. Of the answers, only a 429 is tried again: two quick taps on the
+ * same file.
  */
 const OUVERTURE: Patience = {
   delaiMs: 5000,
@@ -260,9 +262,11 @@ export interface Stockage {
   lire(cle: string, taille: number): Promise<Uint8Array | null>;
   /**
    * Writes the object under its type, replacing any previous one at this key.
-   * Not `if-none-match`: when the database fails after the write, the retry of
-   * the confirmation writes the same key again, and would get a 412 for ever.
-   * What is already recorded is protected before, by `confirmerEnvoi`.
+   * Not `if-none-match`: a write repeated after a lost answer, or after the
+   * database failed, would get a 412. The app never confirms the same key again
+   * by itself, so an object written before such a failure may stay in `fiches/`
+   * without a row. What is already recorded is protected before, by
+   * `confirmerEnvoi`.
    */
   ecrire(
     cle: string,
@@ -398,7 +402,11 @@ export function creerStockage(config: R2Config): Stockage {
   });
 
   /**
-   * One storage operation, within its `patience`.
+   * One storage operation, within its `patience`. A connection cut before the
+   * answer (a kept-alive one that the storage had closed) is tried again, not
+   * knowing whether the storage acted: every operation here can be repeated.
+   * HEAD and GET only read, a PUT writes the same bytes or the same copy to
+   * the same key, and DELETE succeeds on an absent key.
    *
    * The signed request is NOT handed to `fetch` as a `Request` (what
    * `client.fetch` does): Next's patched `fetch` rebuilds it with a stream for
@@ -416,30 +424,41 @@ export function creerStockage(config: R2Config): Stockage {
   ): Promise<Response> {
     const { method, headers, body } = demande;
     const signal = AbortSignal.timeout(patience.delaiMs);
-    const essayer = async () => {
+    /** `null`: the connection was cut, and there is time to try again. */
+    const essayer = async (dernier: boolean) => {
       // The body is not part of the signature (`UNSIGNED-PAYLOAD`).
       const signee = await client.sign(url(cle), { method, headers });
 
-      return fetch(signee.url, {
-        method,
-        headers: signee.headers,
-        body,
-        signal,
-      });
+      try {
+        return await fetch(signee.url, {
+          method,
+          headers: signee.headers,
+          body,
+          signal,
+        });
+      } catch (error_) {
+        if (dernier || signal.aborted) {
+          throw error_;
+        }
+
+        return null;
+      }
     };
-    let reponse = await essayer();
 
-    for (
-      let essai = 1;
-      essai < patience.essais && patience.reprendre(reponse.status);
-      essai++
-    ) {
-      await abandonner(reponse);
+    for (let essai = 1; ; essai++) {
+      const dernier = essai >= patience.essais;
+      const reponse = await essayer(dernier);
+
+      if (reponse && (dernier || !patience.reprendre(reponse.status))) {
+        return reponse;
+      }
+
+      if (reponse) {
+        await abandonner(reponse);
+      }
+
       await new Promise(resolve => setTimeout(resolve, REPRISE_MS));
-      reponse = await essayer();
     }
-
-    return reponse;
   }
 
   /**

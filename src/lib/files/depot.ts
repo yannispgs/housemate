@@ -16,9 +16,11 @@
  *    structure cannot be read is refused like a wrong signature.
  *
  * Pure logic: the database, the storage and the random identifier are
- * injected. A failure leaves at worst an orphan object in the storage (erased
- * after a day in the waiting area, or overwritten by a retry), never a row
- * that points to nothing: the row is written last. A file already recorded is
+ * injected. A failure never leaves a row that points to nothing: the row is
+ * written last. It leaves at worst an orphan object in the storage. In the
+ * waiting area, it is erased after a day. In `fiches/`, when the database
+ * fails after the write, it may stay: the app never confirms the same key
+ * again by itself, a new attempt takes a new key. A file already recorded is
  * never written again: its upload link lives a few minutes more, and could
  * bring other content to confirm under the same key.
  */
@@ -71,6 +73,8 @@ export type Refus = {
   readonly ok: false;
   readonly statut: number;
   readonly erreur: string;
+  /** Only for the refusal the browser must tell apart: the file is saved. */
+  readonly code?: "deja-enregistre";
 };
 
 export type ResultatAutorisation =
@@ -113,9 +117,10 @@ const DEJA_ENREGISTRE: Refus = {
   ok: false,
   statut: 409,
   erreur: "Ce fichier est déjà enregistré.",
+  code: "deja-enregistre",
 };
 
-/** Refuses an upload: erases it, and keeps its reservation. */
+/** Refuses an upload and erases it. Its reservation is left as it is. */
 async function ecarter(
   source: string,
   refus: Refus,
@@ -283,6 +288,12 @@ export async function confirmerEnvoi(
   const recu = await deps.stockage.decrire(source);
 
   if (recu === null) {
+    // A confirmation repeated after it succeeded (its answer was lost): the
+    // upload is gone because the file is saved.
+    if (await deps.dejaEnregistree(attente.definitive)) {
+      return DEJA_ENREGISTRE;
+    }
+
     return {
       ok: false,
       statut: 400,
@@ -292,8 +303,8 @@ export async function confirmerEnvoi(
 
   // The upload link already fixes the type and the size; what was received is
   // still read again, then the content itself. Refused, here or below, the
-  // upload keeps its reservation: its link could still serve once the object
-  // is erased.
+  // upload keeps its reservation (unless its file is already saved): its link
+  // could still serve once the object is erased.
   if (!(await envoiConforme(source, attente.type, recu, deps.stockage))) {
     return ecarter(source, INVALIDE, deps);
   }
@@ -306,6 +317,9 @@ export async function confirmerEnvoi(
   }
 
   if (await deps.dejaEnregistree(attente.definitive)) {
+    // Just made again above, while the saved file already counts.
+    await deps.liberer(source);
+
     return ecarter(source, DEJA_ENREGISTRE, deps);
   }
 
