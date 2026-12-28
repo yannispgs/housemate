@@ -4385,9 +4385,9 @@ __metadata:
   linkType: hard
 
 "kysely@npm:^0.28.17 || ^0.29.0":
-  version: 0.29.6
-  resolution: "kysely@npm:0.29.6"
-  checksum: 10c0/262a2111944cc82dcb10e840fef4e374467abe0d6aa9c1272df2ca6199155c59bb0f3ca17f856c20b719cbdd5d2e641d3464faeab409680098dc35b514119798
+  version: 0.29.10
+  resolution: "kysely@npm:0.29.10"
+  checksum: 10c0/626beaea5ef352ae9f08d582cc43b1a9ab0c41718f777a03bd7d62692531efce9e95f36ecbcd76c7a09ef4b6de0ec70fed87f91194dce53a89c70c0b5fd60d9f
   languageName: node
   linkType: hard
 
