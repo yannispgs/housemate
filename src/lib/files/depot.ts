@@ -8,13 +8,20 @@
  *    waiting area is given, valid 5 minutes, for this type and this size only.
  * 2. `confirmerEnvoi`: once the browser has sent the file, the server reads
  *    again what the storage REALLY received (size, type, first bytes) without
- *    trusting the browser, copies it to the fiches' area, and records it.
+ *    trusting the browser, stores it in the fiches' area, and records it. A
+ *    PDF is copied on the storage side. A photo is read whole, stripped of its
+ *    metadata (GPS position, EXIF, XMP… `metadonnees.ts`: the browser does it
+ *    too, but a direct call to the API would bypass it) and the CLEANED bytes
+ *    are written; the pending object is never copied raw. A photo whose
+ *    structure cannot be read is refused like a wrong signature.
  *
  * Pure logic: the database, the storage and the random identifier are
  * injected. A failure leaves at worst an orphan object in the storage (erased
- * after a day in the waiting area), never a row that points to nothing.
+ * after a day in the waiting area, or overwritten by a retry), never a row
+ * that points to nothing: the row is written last.
  */
 import { z } from "zod";
+import { estPhoto, nettoyerMetadonnees } from "@/lib/files/metadonnees";
 import {
   cleEnAttente,
   lireCleEnAttente,
@@ -81,11 +88,28 @@ const VISITE_INTROUVABLE: Refus = {
   erreur: "Visite introuvable sur cette fiche.",
 };
 
+const INVALIDE: Refus = {
+  ok: false,
+  statut: 400,
+  erreur: "Ce fichier n'est pas une photo ou un PDF valide.",
+};
+
 const PLEIN: Refus = {
   ok: false,
   statut: 413,
   erreur: "L'espace des pièces jointes du foyer est plein (2 Go).",
 };
+
+/** Refuses an upload: erases it, and keeps its reservation. */
+async function ecarter(
+  source: string,
+  refus: Refus,
+  deps: DepotDeps,
+): Promise<Refus> {
+  await deps.stockage.supprimer(source);
+
+  return refus;
+}
 
 /** The name displayed: the one given, otherwise the file's, shortened. */
 export function nomAffiche(donne: string | null, fichier: string): string {
@@ -220,28 +244,41 @@ export async function confirmerEnvoi(
   // Refused, here or below, the upload keeps its reservation: its link could
   // still serve once the object is erased.
   if (!conforme) {
-    await deps.stockage.supprimer(source);
-
-    return {
-      ok: false,
-      statut: 400,
-      erreur: "Ce fichier n'est pas une photo ou un PDF valide.",
-    };
+    return ecarter(source, INVALIDE, deps);
   }
 
-  // Usually already reserved: only an expired reservation counts again.
+  // Usually already reserved: only an expired reservation counts again. What
+  // is stored is never bigger than what was received, so this room is enough.
   if (!(await deps.reserver(source, recu.taille))) {
-    await deps.stockage.supprimer(source);
-
-    return PLEIN;
+    return ecarter(source, PLEIN, deps);
   }
 
-  await deps.stockage.copier(source, attente.definitive);
+  let taille = recu.taille;
+
+  if (estPhoto(attente.type)) {
+    const octets = await deps.stockage.lire(source);
+    // Read again in full: it must be what was measured and reserved, so the
+    // cleaned file, never bigger, fits in the reservation.
+    const propre =
+      octets.length === recu.taille
+        ? nettoyerMetadonnees(attente.type, octets)
+        : null;
+
+    if (propre === null) {
+      return ecarter(source, INVALIDE, deps);
+    }
+
+    await deps.stockage.ecrire(attente.definitive, propre, attente.type);
+    taille = propre.length;
+  } else {
+    await deps.stockage.copier(source, attente.definitive);
+  }
+
   const piece = await deps.enregistrer({
     ficheId: id.data,
     nom: nomAffiche(demande.nom, demande.nomFichier),
     typeMime: attente.type,
-    taille: recu.taille,
+    taille,
     cle: attente.definitive,
     interventionId: visite.data ?? null,
   });

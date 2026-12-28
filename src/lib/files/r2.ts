@@ -13,7 +13,9 @@
  *   `attente/ouvertures/` holds the copies opened by the members, under the
  *   name shown in the app: emptying `attente/` breaks a link just opened.
  * - `fiches/`: what the server has checked (size, type, first bytes) then
- *   copied. Only this area is saved in the database.
+ *   stored: copied as is for a PDF, and for a photo rewritten without its
+ *   metadata (`metadonnees.ts`), never copied raw. Only this area is saved in
+ *   the database.
  *
  * The access keys are limited to ONE bucket (Object Read & Write): a preview
  * key can do nothing on prod.
@@ -220,6 +222,17 @@ export interface Stockage {
   decrire(cle: string): Promise<{ taille: number; type: string } | null>;
   /** The first `n` bytes of the object. */
   debut(cle: string, n: number): Promise<Uint8Array>;
+  /** The whole object. Only for what is already known to be small enough. */
+  lire(cle: string): Promise<Uint8Array>;
+  /**
+   * Writes the object under its type, replacing any previous one at this key
+   * (a retry of a confirmation writes the same key again).
+   */
+  ecrire(
+    cle: string,
+    octets: Uint8Array<ArrayBuffer>,
+    type: string,
+  ): Promise<void>;
   /** Copy on the storage side: nothing goes through the server. */
   copier(source: string, destination: string): Promise<void>;
   supprimer(cle: string): Promise<void>;
@@ -379,6 +392,23 @@ export function creerStockage(config: R2Config): Stockage {
       );
 
       return new Uint8Array(await reponse.arrayBuffer());
+    },
+
+    async lire(cle) {
+      const reponse = exiger(await client.fetch(url(cle)), "Lecture");
+
+      return new Uint8Array(await reponse.arrayBuffer());
+    },
+
+    async ecrire(cle, octets, type) {
+      exiger(
+        await client.fetch(url(cle), {
+          method: "PUT",
+          headers: { "content-type": type },
+          body: octets,
+        }),
+        "Écriture",
+      );
     },
 
     async copier(source, destination) {

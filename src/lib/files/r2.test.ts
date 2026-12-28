@@ -227,6 +227,49 @@ describe("creerStockage", () => {
     expect(appels()[0]?.headers.get("range")).toBe("bytes=0-11");
   });
 
+  it("lit un objet en entier", async () => {
+    const appels = stub(
+      () => new Response(new Uint8Array([1, 2, 3, 4]), { status: 200 }),
+    );
+
+    expect(await creerStockage(CONFIG).lire("a/b.jpg")).toEqual(
+      new Uint8Array([1, 2, 3, 4]),
+    );
+    expect(appels()[0]?.method).toBe("GET");
+    expect(appels()[0]?.url).toBe(`${BASE}/a/b.jpg`);
+    expect(appels()[0]?.headers.get("range")).toBeNull();
+  });
+
+  it("écrit un objet sous son type, et signale un refus", async () => {
+    const appels = stub();
+    const stockage = creerStockage(CONFIG);
+
+    await stockage.ecrire(
+      "fiches/f/a b.jpg",
+      new Uint8Array([1, 2, 3]),
+      "image/jpeg",
+    );
+
+    const [ecriture] = appels();
+    expect(ecriture?.method).toBe("PUT");
+    expect(ecriture?.url).toBe(`${BASE}/fiches/f/a%20b.jpg`);
+    expect(ecriture?.headers.get("content-type")).toBe("image/jpeg");
+    expect(ecriture?.headers.get("if-none-match")).toBeNull();
+    expect(ecriture?.headers.get("authorization")).toMatch(/^AWS4-HMAC-SHA256/);
+    expect(
+      new Uint8Array((await ecriture?.arrayBuffer()) as ArrayBuffer),
+    ).toEqual(new Uint8Array([1, 2, 3]));
+
+    stub(() => new Response(null, { status: 403 }));
+
+    await expect(stockage.lire("a/b.jpg")).rejects.toThrow(
+      /Lecture .* HTTP 403/,
+    );
+    await expect(
+      stockage.ecrire("a/b.jpg", new Uint8Array(), "image/jpeg"),
+    ).rejects.toThrow(/Écriture .* HTTP 403/);
+  });
+
   it("copie côté stockage, et supprime", async () => {
     const appels = stub();
     const stockage = creerStockage(CONFIG);
