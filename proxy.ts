@@ -3,6 +3,7 @@ import { authMode, neonAuth } from "@/lib/auth/server";
 import {
   contentSecurityPolicy,
   NONCE_HEADER,
+  REPORTING_ENDPOINTS,
 } from "@/lib/security/http-headers";
 
 const POLICY_HEADER = "Content-Security-Policy";
@@ -40,20 +41,22 @@ export default async function proxy(request: NextRequest) {
 
   const response = await sessionGate(request);
   response.headers.set(POLICY_HEADER, policy);
+  response.headers.set("Reporting-Endpoints", REPORTING_ENDPOINTS);
 
   return response;
 }
 
 export const config = {
-  // Valeur littérale, lue telle quelle par Next au build : `[.]` plutôt que
-  // `\.` pour le point.
+  // A literal, read as is by Next at build time: `[.]` rather than `\.` for
+  // the dot.
   matcher: [
-    // Tout, sauf : le relais et les webhooks de Neon Auth, et l'envoi des
-    // résumés (ils ont leurs propres contrôles), les fichiers de Next, et les fichiers statiques
-    // (polices, manifeste), qui ne révèlent rien du foyer. Les icônes
-    // générées (`/icon/<taille>`, `/apple-icon`) n'ont pas d'extension :
-    // nommées ici, sans quoi l'onglet de la page de connexion et l'icône de
-    // l'écran d'accueil de l'iPhone renverraient vers `/connexion`.
-    "/((?!api/auth|api/neon-auth|api/resumes|_next/static|_next/image|manifest[.]webmanifest|icon/|apple-icon|.*[.][a-z0-9]+$).*)",
+    // Everything but: Neon Auth's relay and webhooks, and the sending of the
+    // summaries (they have their own checks); the policy's violation reports,
+    // which browsers post anonymously; Next's files, and the static ones
+    // (fonts, manifest), which reveal nothing of the household. The generated
+    // icons (`/icon/<size>`, `/apple-icon`) have no extension: named here,
+    // otherwise the sign-in page's tab and the iPhone's home screen icon would
+    // redirect to `/connexion`.
+    "/((?!api/auth|api/neon-auth|api/resumes|api/csp-report$|_next/static|_next/image|manifest[.]webmanifest|icon/|apple-icon|.*[.][a-z0-9]+$).*)",
   ],
 };

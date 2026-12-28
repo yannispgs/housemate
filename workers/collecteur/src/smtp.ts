@@ -1,13 +1,13 @@
 /**
- * Un client SMTP minimal, pour le relais de Brevo (`smtp-relay.brevo.com:587`,
- * STARTTLS). Minimal à dessein : un envoi, en texte, à un destinataire.
+ * A minimal SMTP client, for Brevo's relay (`smtp-relay.brevo.com:587`,
+ * STARTTLS). Minimal on purpose: one send, in plain text, to one recipient.
  *
- * Pourquoi SMTP et pas l'API de Brevo : le compte filtre les IP sur l'API
- * (seule la VM y a droit), pas sur le relais SMTP. Un Worker change d'IP.
+ * Why SMTP and not Brevo's API: the account filters IPs on the API (only the
+ * VM is allowed), not on the SMTP relay. A Worker's IP changes.
  *
- * Le dialogue est écrit contre `SmtpConnection`, sans rien savoir du réseau :
- * les tests le rejouent avec une fausse connexion, et `smtp-socket.ts` le
- * branche sur les sockets TCP de Cloudflare.
+ * The dialogue is written against `SmtpConnection`, knowing nothing of the
+ * network: the tests replay it with a fake connection, and `smtp-socket.ts`
+ * plugs it into Cloudflare's TCP sockets.
  */
 
 export interface SmtpReply {
@@ -16,11 +16,11 @@ export interface SmtpReply {
 }
 
 export interface SmtpConnection {
-  /** Envoie une ligne de commande ; la fin de ligne CRLF est ajoutée. */
+  /** Sends a command line; the CRLF line ending is added. */
   send(line: string): Promise<void>;
-  /** Lit une réponse complète, multi-ligne comprise. */
+  /** Reads a complete reply, multi-line ones included. */
   reply(): Promise<SmtpReply>;
-  /** Passe la connexion en TLS, après la commande STARTTLS. */
+  /** Switches the connection to TLS, after the STARTTLS command. */
   startTls(): Promise<void>;
   close(): Promise<void>;
 }
@@ -31,20 +31,20 @@ export interface SmtpCredentials {
 }
 
 export interface Envelope {
-  /** Adresse nue, pour `MAIL FROM`. */
+  /** A bare address, for `MAIL FROM`. */
   readonly from: string;
   readonly to: string;
 }
 
 /**
- * Lit les réponses dans un flux de lignes. Une réponse multi-ligne répète son
- * code suivi d'un tiret (`250-…`) et se termine par le code suivi d'une espace.
+ * Reads the replies from a stream of lines. A multi-line reply repeats its
+ * code followed by a hyphen (`250-…`), and ends with the code and a space.
  */
 export class ReplyReader {
   private buffer = "";
   private readonly pending: string[] = [];
 
-  /** Ajoute un morceau reçu ; renvoie les réponses devenues complètes. */
+  /** Adds a chunk received; returns the replies it completes. */
   push(chunk: string): SmtpReply[] {
     this.buffer += chunk;
     const replies: SmtpReply[] = [];
@@ -101,7 +101,7 @@ async function command(
   await expect(connection, step, accepted);
 }
 
-/** Base64 d'une chaîne UTF-8 (`btoa` ne connaît que Latin-1). */
+/** Base64 of a UTF-8 string (`btoa` only knows Latin-1). */
 export function base64Utf8(text: string): string {
   let binary = "";
 
@@ -112,10 +112,14 @@ export function base64Utf8(text: string): string {
   return btoa(binary);
 }
 
+function ignore(): void {
+  // The courtesies that end a dialogue: their failure changes nothing.
+}
+
 /**
- * Dialogue complet d'un envoi. `data` est le message déjà formé
- * (`buildMessage`) ; son corps en base64 ne contient aucune ligne commençant
- * par un point, donc pas de « dot-stuffing » à faire.
+ * The complete dialogue of one send. `data` is the message already formed
+ * (`buildMessage`); its base64 body has no line starting with a dot, so there
+ * is no dot-stuffing to do.
  */
 export async function deliver(
   connection: SmtpConnection,
@@ -128,7 +132,7 @@ export async function deliver(
     await command(connection, "EHLO house-mate.app", "EHLO", 250);
     await command(connection, "STARTTLS", "STARTTLS", 220);
     await connection.startTls();
-    // Tout ce qui a été annoncé avant TLS est oublié : on se présente à nouveau.
+    // All that was announced before TLS is forgotten: introduce ourselves again.
     await command(connection, "EHLO house-mate.app", "EHLO chiffré", 250);
     const plain = base64Utf8(
       ["", credentials.login, credentials.key].join("\0"),
@@ -142,15 +146,19 @@ export async function deliver(
     );
     await command(connection, `RCPT TO:<${envelope.to}>`, "destinataire", 250);
     await command(connection, "DATA", "DATA", 354);
+    // A silence here leaves the acceptance unknown. It counts as a failure:
+    // the caller may send again, and a duplicate is better than a lost alert.
     await command(connection, `${data}\r\n.`, "message", 250);
-    await connection.send("QUIT");
+    // The relay has accepted the message: nothing after this may fail the send.
+    await connection.send("QUIT").catch(ignore);
   } finally {
-    await connection.close();
+    // Nor may closing hide the error of a refused one.
+    await connection.close().catch(ignore);
   }
 }
 
 export interface Message {
-  /** « Nom <adresse> ». */
+  /** `Name <address>`. */
   readonly from: string;
   readonly to: string;
   readonly subject: string;
@@ -159,14 +167,14 @@ export interface Message {
   readonly messageId: string;
 }
 
-/** Un en-tête hors ASCII, encodé selon la RFC 2047. */
+/** A non-ASCII header, encoded as in RFC 2047. */
 function encodedWord(text: string): string {
-  // Le nom d'expéditeur et le sujet contiennent des accents : on encode tout
-  // ce qui n'est pas de l'ASCII imprimable.
+  // The sender's name and the subject have accents: encode all that is not
+  // printable ASCII.
   return /^[\x20-\x7e]*$/.test(text) ? text : `=?UTF-8?B?${base64Utf8(text)}?=`;
 }
 
-/** « Nom <adresse> » : seul le nom est encodé, l'adresse reste telle quelle. */
+/** `Name <address>`: only the name is encoded, the address stays as is. */
 function encodedAddress(address: string): string {
   const open = address.lastIndexOf("<");
 
@@ -179,7 +187,7 @@ function encodedAddress(address: string): string {
   return `${encodedWord(name)} ${address.slice(open)}`;
 }
 
-/** Le message complet, en-têtes et corps, lignes terminées par CRLF. */
+/** The complete message, headers and body, lines ending in CRLF. */
 export function buildMessage(message: Message): string {
   const body = base64Utf8(message.text.replace(/\r?\n/g, "\r\n"));
   const lines = body.match(/.{1,76}/g) ?? [];

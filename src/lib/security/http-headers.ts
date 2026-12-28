@@ -3,9 +3,19 @@
  * what the caller passes, never read from the environment here, so
  * `next.config.ts` and the proxy can both use them and the tests can pin them.
  */
+import { CSP_REPORT_PATH } from "./csp-report";
 
 /** The header the proxy hands the layout the request's nonce in. */
 export const NONCE_HEADER = "x-nonce";
+
+/** The name `report-to` knows the address below by. */
+const REPORT_GROUP = "csp-endpoint";
+
+/**
+ * `Reporting-Endpoints`: where the browser posts what the policy blocks. A
+ * relative address, so previews report to themselves.
+ */
+export const REPORTING_ENDPOINTS = `${REPORT_GROUP}="${CSP_REPORT_PATH}"`;
 
 /** Two years, in seconds. */
 const HSTS_MAX_AGE = 63_072_000;
@@ -72,6 +82,8 @@ interface PolicyOptions {
  *   `'unsafe-inline'`.
  * - Connections: the app, and the attachments storage.
  * - No page may be framed (clickjacking).
+ * - Violations are reported, for the e-mail alert: `report-to` where the
+ *   browser knows it, `report-uri` elsewhere.
  */
 export function contentSecurityPolicy({
   nonce,
@@ -94,5 +106,7 @@ export function contentSecurityPolicy({
     `base-uri 'self'`,
     `form-action 'self'`,
     `frame-ancestors 'none'`,
+    `report-uri ${CSP_REPORT_PATH}`,
+    `report-to ${REPORT_GROUP}`,
   ].join("; ");
 }
