@@ -285,26 +285,20 @@ describe("creerStockage", () => {
     );
   });
 
-  it("⚠️ n'ouvre rien si la copie échoue", async () => {
-    stub(() => new Response(null, { status: 403 }));
-
-    await expect(
-      creerStockage(CONFIG).lienDeLecture("fiches/f/abc.pdf", "Facture"),
-    ).rejects.toThrow("Copie refusé par le stockage : HTTP 403.");
-  });
-
-  it("⚠️ garde le nom d'un seul tenant au bout de l'adresse", async () => {
-    stub();
+  it("⚠️ ouvre le fichier lui-même, sans réessayer, si la copie échoue", async () => {
+    const journal = vi.spyOn(console, "error").mockReturnValue(undefined);
+    const appels = stub(() => new Response(null, { status: 503 }));
     const lien = new URL(
-      await creerStockage(CONFIG).lienDeLecture(
-        "fiches/f/abc.pdf",
-        "Eau 12/2026\\bis\n",
-      ),
+      await creerStockage(CONFIG).lienDeLecture("fiches/f/abc.pdf", "Facture"),
     );
 
-    expect(decodeURIComponent(lien.pathname)).toBe(
-      "/housemate-previews/attente/ouvertures/abc/Eau 12-2026-bis-.pdf",
+    expect(appels()).toHaveLength(1);
+    expect(lien.pathname).toBe("/housemate-previews/fiches/f/abc.pdf");
+    expect(lien.searchParams.get("response-content-disposition")).toBe(
+      "inline; filename*=UTF-8''Facture.pdf",
     );
+    expect(journal).toHaveBeenCalledOnce();
+    journal.mockRestore();
   });
 
   it.each([
@@ -315,6 +309,8 @@ describe("creerStockage", () => {
       "Facture%20d%27eau%20%28mars%29%2A.pdf",
     ],
     ["abc.pdf", "Facture balance", "Facture%20balance.pdf"],
+    // A slash would start another folder, and cut the name.
+    ["abc.pdf", "Eau 12/2026\\bis\n", "Eau%2012-2026-bis-.pdf"],
     ["abc.pdf", "Relevé 12.2026", "Relev%C3%A9%2012.2026.pdf"],
     ["abc.pdf", "SCAN.PDF", "SCAN.PDF"],
     ["abc.jpg", "photo.jpeg", "photo.jpeg"],
@@ -326,6 +322,9 @@ describe("creerStockage", () => {
       await creerStockage(CONFIG).lienDeLecture(`fiches/f/${fichier}`, nom),
     );
 
+    expect(lien.pathname).toBe(
+      `/housemate-previews/attente/ouvertures/abc/${attendu}`,
+    );
     expect(lien.searchParams.get("response-content-disposition")).toBe(
       `inline; filename*=UTF-8''${attendu}`,
     );

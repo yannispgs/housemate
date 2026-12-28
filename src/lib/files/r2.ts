@@ -10,6 +10,8 @@
  * - `attente/` : ce que le navigateur envoie, par un lien qui fige la clé, le
  *   type et la taille. Effacé par le stockage au bout d'un jour (règle de
  *   cycle de vie du bucket) : un envoi jamais confirmé ne reste pas.
+ *   `attente/ouvertures/` holds the copies opened by the members, under the
+ *   name shown in the app: emptying `attente/` breaks a link just opened.
  * - `fiches/` : ce que le serveur a vérifié (taille, type, premiers octets)
  *   puis recopié. Seule cette zone est enregistrée en base.
  *
@@ -62,8 +64,9 @@ export function r2Config(
 export const TAILLE_MAX = 25 * 1024 * 1024;
 
 /**
- * 2 Go par foyer, envois en attente compris : un compte volé ou un script
- * fou ne peut pas remplir le stockage (10 Go gratuits pour tout le compte).
+ * 2 GB per household, pending uploads included: a stolen account or a runaway
+ * script cannot fill the storage (10 GB free for the whole account). The copies
+ * made to open a file last a day, one per file and name.
  */
 export const QUOTA_FOYER = 2 * 1024 * 1024 * 1024;
 
@@ -149,7 +152,8 @@ export function signatureConforme(
 
 /**
  * La clé d'un fichier vérifié : sous sa fiche, avec un identifiant aléatoire.
- * Jamais le nom d'origine, qui peut dire des choses (« facture-dupont-12-rue-… »).
+ * Jamais le nom d'origine, qui peut dire des choses (« facture-dupont-12-rue-… ») :
+ * only the copy of a day opened by a member carries it (`cleDOuverture`).
  */
 export function cleDe(ficheId: string, type: TypeAccepte, id: string): string {
   return `fiches/${ficheId}/${id}.${EXTENSIONS[type]}`;
@@ -198,6 +202,9 @@ export function lireCleEnAttente(
 /** Durée de validité d'un lien, d'envoi comme de lecture. */
 export const LIEN_SECONDES = 300;
 
+/** How long the copy to open may take before the file opens without it. */
+const COPIE_MS = 5000;
+
 export interface Stockage {
   /**
    * Un lien d'envoi signé pour UN fichier. Sa clé, son type, sa taille et
@@ -235,9 +242,11 @@ const EXTENSION_FINALE = /\.(?:jpe?g|png|webp|pdf)$/i;
 /**
  * The name the file is saved under: the one shown in the app, with the
  * extension of its key. The member may have typed none, or a photo named
- * `.png` may have been converted to JPEG before being sent.
+ * `.png` may have been converted to JPEG before being sent. Without slash nor
+ * control character: it also ends the address of the opened file.
  */
-function nomDeFichier(cle: string, nom: string): string {
+function nomDeFichier(cle: string, nomDonne: string): string {
+  const nom = nomDonne.replace(/[/\\\p{Cc}]/gu, "-");
   const extension = cle.slice(cle.lastIndexOf("."));
   const donnee = EXTENSION_FINALE.exec(nom)?.[0].toLowerCase();
 
@@ -250,11 +259,10 @@ function nomDeFichier(cle: string, nom: string): string {
 function cleDOuverture(cle: string, fichier: string): string {
   const id = cle.slice(cle.lastIndexOf("/") + 1, cle.lastIndexOf("."));
 
-  // A slash would start another folder, and cut the name.
-  return `${ZONE_ATTENTE}ouvertures/${id}/${fichier.replace(/[/\\\p{Cc}]/gu, "-")}`;
+  return `${ZONE_ATTENTE}ouvertures/${id}/${fichier}`;
 }
 
-/** What `encodeURIComponent` leaves as is, but `filename*` does not allow. */
+/** What `encodeURIComponent` leaves as is, but RFC 3986 reserves. */
 const RESERVES: Readonly<Record<string, string>> = {
   "'": "%27",
   "(": "%28",
@@ -262,18 +270,20 @@ const RESERVES: Readonly<Record<string, string>> = {
   "*": "%2A",
 };
 
-/**
- * The header that opens the file in the browser under its name. An apostrophe
- * separates the parts of `filename*`: left as is, it makes Chrome drop the
- * whole name and save under the storage key.
- */
-function disposition(nom: string): string {
-  const encode = encodeURIComponent(nom).replace(
+function encoder(texte: string): string {
+  return encodeURIComponent(texte).replace(
     /['()*]/g,
     c => RESERVES[c] as string,
   );
+}
 
-  return `inline; filename*=UTF-8''${encode}`;
+/**
+ * The header that opens the file in the browser under its name. An apostrophe
+ * separates the parts of `filename*`: left as is, it makes Chrome drop the
+ * whole name and save under the end of the address.
+ */
+function disposition(nom: string): string {
+  return `inline; filename*=UTF-8''${encoder(nom)}`;
 }
 
 function exiger(reponse: Response, action: string): Response {
@@ -294,19 +304,35 @@ export function creerStockage(config: R2Config): Stockage {
     region: "auto",
   });
   const racine = `${config.endpoint}/${config.bucket}`;
-  const url = (cle: string) =>
-    `${racine}/${cle.split("/").map(encodeURIComponent).join("/")}`;
+  const chemin = (cle: string) => cle.split("/").map(encoder).join("/");
+  const url = (cle: string) => `${racine}/${chemin(cle)}`;
+  const demandeDeCopie = (source: string) => ({
+    method: "PUT",
+    headers: { "x-amz-copy-source": `/${config.bucket}/${chemin(source)}` },
+  });
 
-  async function copier(source: string, destination: string): Promise<void> {
-    exiger(
-      await client.fetch(url(destination), {
-        method: "PUT",
-        headers: {
-          "x-amz-copy-source": `/${config.bucket}/${source.split("/").map(encodeURIComponent).join("/")}`,
-        },
-      }),
-      "Copie",
-    );
+  /**
+   * The key to open: the named copy, or the file itself when the copy fails.
+   * The name is a convenience: a single, short attempt (`client.fetch` would
+   * retry for half a minute), and the file opens anyway.
+   */
+  async function cleAOuvrir(cle: string, fichier: string): Promise<string> {
+    const copie = cleDOuverture(cle, fichier);
+
+    try {
+      exiger(
+        await fetch(await client.sign(url(copie), demandeDeCopie(cle)), {
+          signal: AbortSignal.timeout(COPIE_MS),
+        }),
+        "Copie",
+      );
+
+      return copie;
+    } catch (error_) {
+      console.error("[pièces jointes] ouverture sans le nom", error_);
+
+      return cle;
+    }
   }
 
   return {
@@ -348,7 +374,12 @@ export function creerStockage(config: R2Config): Stockage {
       return new Uint8Array(await reponse.arrayBuffer());
     },
 
-    copier,
+    async copier(source, destination) {
+      exiger(
+        await client.fetch(url(destination), demandeDeCopie(source)),
+        "Copie",
+      );
+    },
 
     async supprimer(cle) {
       exiger(await client.fetch(url(cle), { method: "DELETE" }), "Suppression");
@@ -386,10 +417,7 @@ export function creerStockage(config: R2Config): Stockage {
 
     async lienDeLecture(cle, nom) {
       const fichier = nomDeFichier(cle, nom);
-      const copie = cleDOuverture(cle, fichier);
-      await copier(cle, copie);
-
-      const lien = new URL(url(copie));
+      const lien = new URL(url(await cleAOuvrir(cle, fichier)));
       lien.searchParams.set("X-Amz-Expires", String(LIEN_SECONDES));
       // Opened in the browser, under a readable name.
       lien.searchParams.set(
