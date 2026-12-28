@@ -1,6 +1,6 @@
 /**
- * Les deux e-mails de l'authentification, en texte simple : le code de
- * connexion, et l'avis de connexion depuis un nouvel appareil.
+ * The two e-mails of the authentication, in plain text: the sign-in code, and
+ * the notice of a sign-in from a new device.
  */
 
 export interface MailContent {
@@ -18,7 +18,8 @@ function heure(date: Date): string {
   }).format(date);
 }
 
-function jourEtHeure(date: Date): string {
+/** « lundi 28 décembre à 19:41 », in Paris. */
+export function jourEtHeure(date: Date): string {
   const jour = new Intl.DateTimeFormat("fr-FR", {
     timeZone: PARIS,
     weekday: "long",
@@ -31,8 +32,8 @@ function jourEtHeure(date: Date): string {
 
 export function messageCode(code: string, expiresAt: Date): MailContent {
   return {
-    // Le code en tête du sujet : lisible depuis la notification, sans ouvrir
-    // le message.
+    // The code first in the subject: readable from the notification, without
+    // opening the message.
     subject: `${code} — votre code de connexion à HouseMate`,
     text: [
       `Votre code de connexion à HouseMate : ${code}`,
@@ -47,7 +48,7 @@ export function messageCode(code: string, expiresAt: Date): MailContent {
 export interface NouvelAppareil {
   readonly description: string;
   readonly quand: Date;
-  /** L'adresse du site où la connexion a eu lieu (prod ou preview). */
+  /** The address of the site signed in to (prod or preview). */
   readonly site: string;
 }
 

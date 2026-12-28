@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { contentSecurityPolicy, staticSecurityHeaders } from "./http-headers";
+import {
+  contentSecurityPolicy,
+  REPORTING_ENDPOINTS,
+  staticSecurityHeaders,
+} from "./http-headers";
 
 const BASE = { nonce: "abc", filesEndpoint: undefined, dev: false };
 
@@ -20,6 +24,13 @@ describe("contentSecurityPolicy", () => {
     expect(contentSecurityPolicy(BASE)).toContain(
       "script-src 'self' 'nonce-abc' 'strict-dynamic';",
     );
+  });
+
+  it("reports what it blocks, in both ways browsers know", () => {
+    expect(contentSecurityPolicy(BASE)).toMatch(
+      /; report-uri \/api\/csp-report; report-to csp-endpoint$/,
+    );
+    expect(REPORTING_ENDPOINTS).toBe('csp-endpoint="/api/csp-report"');
   });
 
   it("allows eval in development only", () => {
