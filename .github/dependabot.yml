@@ -1,0 +1,50 @@
+# Weekly update PRs. Dependabot alerts and security updates are repository
+# settings, not configured here. Dependabot PRs get no preview (see
+# preview-open.yml): GitHub withholds the Actions secrets from them.
+# Docker images are left out: they are pinned by digest without a tag.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: Europe/Paris
+    # Wait a week before adopting a release, long enough for a bad or
+    # compromised one to be pulled. Security updates ignore this.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    labels: ["configuration"]
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+        # Each gets its own PR, which stays red until finished by hand, instead
+        # of blocking the others: the e2e jobs run in a Playwright image of the
+        # same version, and a newer Biome can reformat the whole code base.
+        exclude-patterns: ["@playwright/test", "@biomejs/biome"]
+    ignore:
+      # The types follow the Node major in use (engines in package.json).
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    directories: ["/", "/.github/actions/*"]
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: Europe/Paris
+    cooldown:
+      default-days: 7
+    labels: ["configuration"]
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      actions:
+        patterns: ["*"]
