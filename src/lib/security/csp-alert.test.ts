@@ -47,6 +47,15 @@ describe("messageBlocage", () => {
     expect(text).not.toContain("hxxps");
   });
 
+  it("writes a shortened path as it is", () => {
+    const { text } = messageBlocage(
+      { ...VIOLATION, page: "https://www.house-mate.app/fiches/[id]/…" },
+      QUAND,
+    );
+
+    expect(text).toContain("  Page : /fiches/[id]/…\n");
+  });
+
   it("says which other site the code came from, with nothing to click", () => {
     const { text } = messageBlocage(
       { ...VIOLATION, blocked: "eval", source: "https://tiers.example" },

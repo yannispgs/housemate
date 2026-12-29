@@ -62,7 +62,8 @@ export function messageBlocage(
       "Un navigateur signale que la protection de HouseMate a bloqué un contenu non prévu :",
       "",
       // Its path alone: made of plain words (`ownPage`), it is no link either.
-      `  Page : ${new URL(page).pathname}`,
+      // Cut from the text: `pathname` would encode its « … ».
+      `  Page : ${page.slice(new URL(page).origin.length)}`,
       `  Bloqué : ${KEYWORDS[blocked] ?? defang(blocked)}`,
       ...(source === null ? [] : [`  Venant de : ${defang(source)}`]),
       `  Règle : ${directive}`,
