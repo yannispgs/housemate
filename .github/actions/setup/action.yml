@@ -4,16 +4,25 @@ description: Shared Node 24 + Yarn 4 (Corepack) setup with an immutable install.
 runs:
   using: composite
   steps:
-    - name: Enable Corepack
-      shell: bash
-      run: corepack enable
-
+    # Node first: Playwright's container image ships a Node without Corepack.
     - name: Set up Node 24
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: 24
         # Use the newest available Node 24 patch (matches what Vercel runs)
         # instead of the runner's bundled version.
+        check-latest: true
+
+    - name: Enable Corepack
+      shell: bash
+      run: corepack enable
+
+    # A second pass because the Yarn cache can only be resolved once Corepack
+    # provides the Yarn that package.json asks for.
+    - name: Restore the Yarn cache
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24
         check-latest: true
         cache: yarn
 

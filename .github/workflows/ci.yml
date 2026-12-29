@@ -104,9 +104,8 @@ jobs:
     # yarn.lock): bump both together, or the browsers are not found.
     container:
       image: mcr.microsoft.com/playwright@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199 # v1.66.1-noble
-      # Default user (root): `corepack enable` writes into /usr/bin, which the
-      # runner's user 1001 cannot. The user switch Playwright's guide mentions
-      # is for Firefox, not used here.
+      # Default user (root), as the image ships. The user switch Playwright's
+      # guide mentions is for Firefox, not used here.
     steps:
       - name: Checkout source code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
