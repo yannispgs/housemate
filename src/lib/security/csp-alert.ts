@@ -40,8 +40,16 @@ const OTHER_MEANING =
 const KEYWORDS: Readonly<Record<string, string>> = {
   inline: "inline (code écrit dans la page)",
   eval: "eval (code fabriqué par la page)",
+  "wasm-eval": "wasm-eval (programme fabriqué par la page)",
+  data: "data (contenu écrit dans une adresse)",
+  blob: "blob (fichier fabriqué par la page)",
+  filesystem: "filesystem (fichier gardé par le navigateur)",
+  about: "about (page interne du navigateur)",
   autre: "origine non précisée",
 };
+
+const DEFANGED =
+  "Les adresses des autres sites sont déformées exprès (« hxxp », « [.] »), pour que la messagerie n'en fasse pas des liens : elles peuvent être dangereuses, ne les ouvrez pas.";
 
 /** An address no e-mail reader turns into a link: `hxxps://evil[.]example`. */
 function defang(address: string): string {
@@ -54,7 +62,7 @@ export function messageBlocage(
   quand: Date,
 ): MailContent {
   const meaning = MEANINGS.find(([pattern]) => pattern.test(directive));
-  const foreign = source !== null || !(blocked in KEYWORDS);
+  const hasAddress = source !== null || blocked.includes("://");
 
   return {
     subject: `HouseMate : contenu bloqué (${directive})`,
@@ -62,21 +70,16 @@ export function messageBlocage(
       "Un navigateur signale que la protection de HouseMate a bloqué un contenu non prévu :",
       "",
       // Its path alone: made of plain words (`ownPage`), it is no link either.
-      // Cut from the text: `pathname` would encode its « … ».
-      `  Page : ${page.slice(new URL(page).origin.length)}`,
+      // Cut from the text: `URL.pathname` would encode its « … ».
+      `  Page : ${page.replace(/^https?:\/\/[^/]+/, "")}`,
       `  Bloqué : ${KEYWORDS[blocked] ?? defang(blocked)}`,
       ...(source === null ? [] : [`  Venant de : ${defang(source)}`]),
       `  Règle : ${directive}`,
       `  Date : ${jourEtHeure(quand)}`,
       "",
+      ...(hasAddress ? [DEFANGED, ""] : []),
       meaning?.[1] ?? OTHER_MEANING,
       "",
-      ...(foreign
-        ? [
-            "« hxxps » et « [.] » sont écrits exprès, pour que la messagerie n'en fasse pas un lien : cette adresse peut être dangereuse, ne l'ouvrez pas.",
-            "",
-          ]
-        : []),
       "Le contenu a été bloqué : il n'y a rien d'urgent à faire. N'importe qui peut envoyer un faux signalement : à vérifier avant d'en tirer une conclusion.",
       "",
       "Le même blocage ne sera pas signalé à nouveau pendant 30 jours, et il part au plus 3 alertes par jour. Les autres sont en général dans les journaux du serveur.",

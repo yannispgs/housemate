@@ -19,7 +19,7 @@ describe("messageBlocage", () => {
     expect(subject).toBe("HouseMate : contenu bloqué (img-src)");
     expect(text).toContain("  Page : /fiches/[id]\n");
     expect(text).toContain("  Bloqué : hxxps://cdn[.]evil[.]example\n");
-    expect(text).toContain("« hxxps » et « [.] » sont écrits exprès");
+    expect(text).toContain("déformées exprès");
     expect(text).toContain("lundi 28 décembre à 19:41");
     expect(text).not.toMatch(/https?:|evil\.example/);
   });
@@ -39,21 +39,41 @@ describe("messageBlocage", () => {
     expect(text).toContain(words);
   });
 
-  it("puts what the page wrote itself in words", () => {
-    const { text } = messageBlocage({ ...VIOLATION, blocked: "inline" }, QUAND);
+  it.each([
+    ["inline", "inline (code écrit dans la page)"],
+    ["eval", "eval (code fabriqué par la page)"],
+    ["wasm-eval", "wasm-eval (programme fabriqué par la page)"],
+    ["data", "data (contenu écrit dans une adresse)"],
+    ["blob", "blob (fichier fabriqué par la page)"],
+    ["filesystem", "filesystem (fichier gardé par le navigateur)"],
+    ["about", "about (page interne du navigateur)"],
+    ["autre", "origine non précisée"],
+  ])("puts %s in words, with no address to explain", (blocked, words) => {
+    const { text } = messageBlocage({ ...VIOLATION, blocked }, QUAND);
 
-    expect(text).toContain("inline (code écrit dans la page)");
+    expect(text).toContain(`  Bloqué : ${words}\n`);
     expect(text).not.toContain("Venant de");
-    expect(text).not.toContain("hxxps");
+    expect(text).not.toContain("déformées exprès");
   });
 
-  it("writes a shortened path as it is", () => {
+  it.each([
+    ["https://www.house-mate.app/", "/"],
+    ["http://localhost:3000/connexion", "/connexion"],
+    ["https://www.house-mate.app/fiches/[id]/…", "/fiches/[id]/…"],
+  ])("writes the page %s as its path", (page, path) => {
+    const { text } = messageBlocage({ ...VIOLATION, page }, QUAND);
+
+    expect(text).toContain(`  Page : ${path}\n`);
+  });
+
+  it("explains the spelling of a WebSocket address too", () => {
     const { text } = messageBlocage(
-      { ...VIOLATION, page: "https://www.house-mate.app/fiches/[id]/…" },
+      { ...VIOLATION, blocked: "wss://flux.example" },
       QUAND,
     );
 
-    expect(text).toContain("  Page : /fiches/[id]/…\n");
+    expect(text).toContain("  Bloqué : wss://flux[.]example\n");
+    expect(text).toContain("déformées exprès");
   });
 
   it("says which other site the code came from, with nothing to click", () => {
@@ -63,7 +83,7 @@ describe("messageBlocage", () => {
     );
 
     expect(text).toContain("  Venant de : hxxps://tiers[.]example\n");
-    expect(text).toContain("« hxxps » et « [.] » sont écrits exprès");
+    expect(text).toContain("déformées exprès");
   });
 });
 
