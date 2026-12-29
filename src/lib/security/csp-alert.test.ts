@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { MailContent } from "@/lib/auth/messages";
 import type { Sql } from "@/lib/auth/store";
 import { type AlertDeps, messageBlocage, signalerBlocages } from "./csp-alert";
 
@@ -30,7 +31,7 @@ describe("messageBlocage", () => {
     ["style-src-attr", "Une image, une police"],
     ["connect-src", "échanger des données"],
     ["form-action", "échanger des données"],
-    ["frame-ancestors", "Un autre site a voulu afficher HouseMate"],
+    ["frame-ancestors", "Le navigateur ne dit pas lequel."],
     ["frame-src", "La page a voulu charger"],
     ["base-uri", "détourner ses scripts"],
   ])("explains %s in plain words", (directive, words) => {
@@ -47,6 +48,8 @@ describe("messageBlocage", () => {
     ["blob", "blob (fichier fabriqué par la page)"],
     ["filesystem", "filesystem (fichier gardé par le navigateur)"],
     ["about", "about (page interne du navigateur)"],
+    ["app", "HouseMate (l'app elle-même)"],
+    ["inhabituel", "adresse de forme inhabituelle (non affichée)"],
     ["autre", "origine non précisée"],
   ])("puts %s in words, with no address to explain", (blocked, words) => {
     const { text } = messageBlocage({ ...VIOLATION, blocked }, QUAND);
@@ -54,6 +57,15 @@ describe("messageBlocage", () => {
     expect(text).toContain(`  Bloqué : ${words}\n`);
     expect(text).not.toContain("Venant de");
     expect(text).not.toContain("déformées exprès");
+  });
+
+  it("takes a name every object has for a plain one", () => {
+    const { text } = messageBlocage(
+      { ...VIOLATION, blocked: "constructor" },
+      QUAND,
+    );
+
+    expect(text).toContain("  Bloqué : constructor\n");
   });
 
   it.each([
@@ -87,10 +99,27 @@ describe("messageBlocage", () => {
   });
 });
 
+describe("messageBlocage — a source of unusual form", () => {
+  it("is told in words, with no address to explain", () => {
+    const { text } = messageBlocage(
+      { ...VIOLATION, blocked: "eval", source: "inhabituel" },
+      QUAND,
+    );
+
+    expect(text).toContain("  Venant de : adresse de forme inhabituelle");
+    expect(text).not.toContain("déformées exprès");
+  });
+});
+
 describe("signalerBlocages", () => {
   /** The database: answers each query with the next of `rows`. */
   const database = (...rows: Record<string, unknown>[]) =>
     vi.fn(async (..._query: Parameters<Sql>) => [rows.shift() ?? {}]);
+  /** The same violations, to log and to alert about. */
+  const both = (...violations: (typeof VIOLATION)[]) => ({
+    logged: violations,
+    alerts: violations,
+  });
   const deps = (over: Partial<AlertDeps> = {}) => ({
     destinataire: TO,
     sql: () => database({ id: 1 }, { id: 2 }),
@@ -110,7 +139,7 @@ describe("signalerBlocages", () => {
   it("logs the violation and sends the e-mail the database allows", async () => {
     const envoyer = vi.fn().mockResolvedValue(undefined);
     await signalerBlocages(
-      [VIOLATION],
+      both(VIOLATION),
       QUAND,
       deps({ envoyer: () => envoyer }),
     );
@@ -126,10 +155,101 @@ describe("signalerBlocages", () => {
     expect(console.error).not.toHaveBeenCalled();
   });
 
+  it("logs what is to log, and alerts about the alerts only", async () => {
+    const logged = [VIOLATION, { ...VIOLATION, page: "/reglages" }];
+    const alert = { ...VIOLATION, blocked: "https://….evil.example" };
+    const envoyer = vi.fn().mockResolvedValue(undefined);
+    await signalerBlocages(
+      { logged, alerts: [alert] },
+      QUAND,
+      deps({ envoyer: () => envoyer }),
+    );
+
+    expect(vi.mocked(console.warn).mock.calls).toEqual(
+      logged.map(found => ["[csp] blocage", JSON.stringify(found)]),
+    );
+    expect(envoyer).toHaveBeenCalledExactlyOnceWith(
+      TO,
+      messageBlocage(alert, QUAND),
+    );
+  });
+
+  it("handles the alerts one after the other, in their order", async () => {
+    const steps: string[] = [];
+    const sql = vi.fn(async (query: TemplateStringsArray, value: unknown) => {
+      const step = query.join("").includes("reserver") ? "reserve" : "confirm";
+      steps.push(`${step} ${value}`);
+
+      return [{ id: steps.length }];
+    });
+    const envoyer = vi.fn(async (_to: string, { subject }: MailContent) => {
+      // Long enough for another alert to start meanwhile, if one could.
+      await new Promise(resolve => setImmediate(resolve));
+      steps.push(subject);
+    });
+    await signalerBlocages(
+      both({ ...VIOLATION, directive: "script-src" }, VIOLATION),
+      QUAND,
+      deps({ sql: () => sql as unknown as Sql, envoyer: () => envoyer }),
+    );
+
+    expect(steps).toEqual([
+      "reserve script-src",
+      "HouseMate : contenu bloqué (script-src)",
+      "confirm 1",
+      "reserve img-src",
+      "HouseMate : contenu bloqué (img-src)",
+      "confirm 4",
+    ]);
+  });
+
+  it("goes on after a reservation that failed", async () => {
+    const failure = new Error("base injoignable");
+    const envoyer = vi.fn().mockResolvedValue(undefined);
+    const sql = vi
+      .fn()
+      .mockRejectedValueOnce(failure)
+      .mockResolvedValue([{ id: 2 }]);
+    await signalerBlocages(
+      both({ ...VIOLATION, directive: "script-src" }, VIOLATION),
+      QUAND,
+      deps({ sql: () => sql, envoyer: () => envoyer }),
+    );
+
+    expect(console.error).toHaveBeenCalledExactlyOnceWith(
+      "[csp] alerte non réservée",
+      failure,
+    );
+    expect(envoyer).toHaveBeenCalledExactlyOnceWith(
+      TO,
+      messageBlocage(VIOLATION, QUAND),
+    );
+  });
+
+  it("says when an alert left but could not be recorded", async () => {
+    const failure = new Error("base injoignable");
+    const envoyer = vi.fn().mockResolvedValue(undefined);
+    const sql = vi
+      .fn()
+      .mockResolvedValueOnce([{ id: 1 }])
+      .mockRejectedValueOnce(failure);
+    await signalerBlocages(
+      both(VIOLATION),
+      QUAND,
+      deps({ sql: () => sql, envoyer: () => envoyer }),
+    );
+
+    expect(envoyer).toHaveBeenCalledOnce();
+    expect(console.error).toHaveBeenCalledExactlyOnceWith(
+      "[csp] alerte envoyée, mais non enregistrée",
+      failure,
+    );
+  });
+
   it("sends nothing when the database refuses", async () => {
     const envoyer = vi.fn();
     await signalerBlocages(
-      [VIOLATION],
+      both(VIOLATION),
       QUAND,
       deps({ sql: () => database({ id: null }), envoyer: () => envoyer }),
     );
@@ -140,7 +260,7 @@ describe("signalerBlocages", () => {
   it("only logs without a recipient, and touches nothing", async () => {
     const sql = vi.fn();
     const envoyer = vi.fn();
-    await signalerBlocages([VIOLATION], QUAND, {
+    await signalerBlocages(both(VIOLATION), QUAND, {
       destinataire: undefined,
       sql,
       envoyer,
@@ -156,7 +276,7 @@ describe("signalerBlocages", () => {
     const sql = database();
     const failure = new Error("SMTP_LOGIN et SMTP_KEY sont requis");
     await signalerBlocages(
-      [VIOLATION],
+      both(VIOLATION),
       QUAND,
       deps({
         sql: () => sql,
@@ -168,7 +288,7 @@ describe("signalerBlocages", () => {
 
     expect(sql).not.toHaveBeenCalled();
     expect(console.error).toHaveBeenCalledWith(
-      "[csp] alerte en échec",
+      "[csp] alerte non réservée",
       failure,
     );
   });
@@ -181,14 +301,14 @@ describe("signalerBlocages", () => {
       .mockRejectedValueOnce(failure)
       .mockResolvedValue(undefined);
     await signalerBlocages(
-      [VIOLATION, { ...VIOLATION, directive: "font-src" }],
+      both(VIOLATION, { ...VIOLATION, directive: "font-src" }),
       QUAND,
       deps({ sql: () => sql, envoyer: () => envoyer }),
     );
 
     expect(envoyer).toHaveBeenCalledTimes(2);
     expect(console.error).toHaveBeenCalledWith(
-      "[csp] alerte en échec",
+      "[csp] alerte réservée, mais non envoyée",
       failure,
     );
     // Two reservations, and one confirmation: the second attempt's.
@@ -202,13 +322,13 @@ describe("signalerBlocages", () => {
   it("never throws when the database is out of reach", async () => {
     const failure = new Error("base injoignable");
     await signalerBlocages(
-      [VIOLATION],
+      both(VIOLATION),
       QUAND,
       deps({ sql: () => vi.fn().mockRejectedValue(failure) }),
     );
 
     expect(console.error).toHaveBeenCalledWith(
-      "[csp] alerte en échec",
+      "[csp] alerte non réservée",
       failure,
     );
   });
