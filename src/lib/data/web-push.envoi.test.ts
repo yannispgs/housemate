@@ -1,9 +1,17 @@
 /**
  * The request really sent to the push service, with the real library: only
- * the network is stubbed. A library upgrade that changed what the phones
- * already subscribed receive would fail here.
+ * the network is stubbed, and the body is decrypted as the phone would. A
+ * library upgrade that changed what the phones already subscribed receive
+ * would fail here.
  */
-import { createECDH, createPublicKey, randomBytes, verify } from "node:crypto";
+import {
+  createDecipheriv,
+  createECDH,
+  createPublicKey,
+  hkdfSync,
+  randomBytes,
+  verify,
+} from "node:crypto";
 import { EventEmitter } from "node:events";
 import https, { type RequestOptions } from "node:https";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -22,11 +30,13 @@ function paireDeCles() {
 }
 
 const APP = paireDeCles();
+// The subscribed phone: its keys stay here, to read what it is sent.
+const APPAREIL = paireDeCles();
 
 const ABONNEMENT = {
   endpoint: "https://web.push.apple.com/QGuQ-abc_def",
   keys: {
-    p256dh: paireDeCles().publique,
+    p256dh: APPAREIL.publique,
     auth: randomBytes(16).toString("base64url"),
   },
 };
@@ -58,6 +68,55 @@ function servicePush(statut: number) {
   }) as unknown as typeof https.request);
 
   return recu;
+}
+
+function hkdf(sel: Buffer, cle: Buffer, info: Buffer, longueur: number) {
+  return Buffer.from(hkdfSync("sha256", cle, sel, info, longueur));
+}
+
+/**
+ * Reads an `aes128gcm` body as the subscribed phone does: the header and the
+ * record of RFC 8188, the keys of RFC 8291. A push message holds one record.
+ */
+function dechiffrer(corps: Buffer) {
+  const sel = corps.subarray(0, 16);
+  const tailleEnregistrement = corps.readUInt32BE(16);
+  const finEntete = 21 + corps.readUInt8(20);
+  const clePubliqueExpediteur = corps.subarray(21, finEntete);
+  const enregistrement = corps.subarray(finEntete);
+
+  expect(enregistrement.length).toBeLessThanOrEqual(tailleEnregistrement);
+
+  const appareil = createECDH("prime256v1");
+  appareil.setPrivateKey(APPAREIL.privee, "base64url");
+
+  const cle = hkdf(
+    Buffer.from(ABONNEMENT.keys.auth, "base64url"),
+    appareil.computeSecret(clePubliqueExpediteur),
+    Buffer.concat([
+      Buffer.from("WebPush: info\0"),
+      appareil.getPublicKey(),
+      clePubliqueExpediteur,
+    ]),
+    32,
+  );
+  const dechiffreur = createDecipheriv(
+    "aes-128-gcm",
+    hkdf(sel, cle, Buffer.from("Content-Encoding: aes128gcm\0"), 16),
+    hkdf(sel, cle, Buffer.from("Content-Encoding: nonce\0"), 12),
+  );
+  dechiffreur.setAuthTag(enregistrement.subarray(-16));
+
+  const clair = Buffer.concat([
+    dechiffreur.update(enregistrement.subarray(0, -16)),
+    dechiffreur.final(),
+  ]);
+  // The last record ends with a 2, then zeros of padding.
+  const delimiteur = clair.findLastIndex(octet => octet !== 0);
+
+  expect(clair[delimiteur]).toBe(2);
+
+  return clair.subarray(0, delimiteur).toString();
 }
 
 function envoyer() {
@@ -125,6 +184,14 @@ describe("la requête envoyée au service de push", () => {
         Buffer.from(signature, "base64url"),
       ),
     ).toBe(true);
+  });
+
+  it("le téléphone abonné y relit le message", async () => {
+    const recu = servicePush(201);
+
+    await envoyer();
+
+    expect(JSON.parse(dechiffrer(recu.corps as Buffer))).toEqual(MESSAGE);
   });
 
   it("une réponse 410 de la bibliothèque périme l'abonnement", async () => {
