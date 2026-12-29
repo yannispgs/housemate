@@ -476,3 +476,6 @@ server's.
   loss) and stores only the cleaned bytes; a photo it cannot read is refused.
   The EXIF orientation is written back alone so the photo is not displayed
   sideways. A PDF keeps its storage-side copy and its metadata.
+- _2026-12-29_ — ⚠️ **`.github/` leaves `CODEOWNERS`** (§8, owner):
+  workflows and composite actions no longer wait for his review, so that
+  action updates merge without him. The list itself stays guarded.
