@@ -5,6 +5,7 @@ import {
   confirmerAlerte,
   reserverAlerte,
 } from "@/lib/security/csp-alert-store";
+import { cspViolations, reportSorter } from "@/lib/security/csp-report";
 import { DIRECT_URL } from "./env";
 
 /**
@@ -155,6 +156,29 @@ describe("the size of the table", () => {
       end $$`);
 
     expect(await rowCount()).toBe(90);
+  });
+
+  it.each([
+    ["https", 98],
+    ["wss", 96],
+  ])("⚠️ takes the longest %s origin an alert may hold", async (scheme, length) => {
+    const body = JSON.stringify({
+      "csp-report": {
+        "document-uri": "https://www.house-mate.app/",
+        "effective-directive": "script-src-elem",
+        "blocked-uri": `${scheme}://${"a.".repeat(120)}example/x.js`,
+      },
+    });
+    const [alert] = reportSorter()(
+      cspViolations(body, "www.house-mate.app"),
+    ).alerts;
+
+    if (!alert) {
+      throw new Error("Aucune alerte retenue");
+    }
+
+    expect(alert.blocked).toHaveLength(length);
+    expect(await reserverAlerte(sql, alert)).toEqual(expect.any(Number));
   });
 
   it("refuses an origin that is too long", async () => {

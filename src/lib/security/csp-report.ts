@@ -56,10 +56,15 @@ const DIRECTIVES = new Set([
   "worker-src",
 ]);
 
-/** The directives that matter most: they get a share of every limit. */
+/**
+ * The directives that matter most: they get a share of every limit, and are
+ * alerted about first. Those about frames are left out: what they block is one
+ * site shown inside another, where neither can read the other's data.
+ */
 const PRIORITY = new Set([
   "base-uri",
   "connect-src",
+  "form-action",
   "object-src",
   "script-src",
   "script-src-attr",
@@ -83,6 +88,7 @@ const WEB_SCHEMES = new Set(["http:", "https:", "ws:", "wss:"]);
 /** What browsers and extensions run by themselves, by scheme or by name. */
 const BROWSER_CODE = new Set([
   "chrome",
+  "chrome-error",
   "chrome-untrusted",
   "debugger eval code",
   "edge",
@@ -199,9 +205,10 @@ function hostOf({ hostname, port }: URL): string {
 
 /**
  * The origin of a web address, « app » for the app's own host, or `null` for
- * anything else.
+ * anything else. From an encrypted page, an address of the app's that is not
+ * encrypted keeps its origin, which shows it.
  */
-function webOrigin(address: string, ownHost: string): string | null {
+function webOrigin(address: string, page: URL): string | null {
   const url = URL.canParse(address) ? new URL(address) : null;
 
   if (!url || !WEB_SCHEMES.has(url.protocol)) {
@@ -209,8 +216,10 @@ function webOrigin(address: string, ownHost: string): string | null {
   }
 
   const host = hostOf(url);
+  const asSafe =
+    page.protocol === "http:" || /^(https|wss):$/.test(url.protocol);
 
-  return host === ownHost
+  return asSafe && host === hostOf(page)
     ? OWN_SITE
     : `${url.protocol}//${shortHost(host, MAX_HOST)}`;
 }
@@ -219,13 +228,16 @@ function webOrigin(address: string, ownHost: string): string | null {
  * The origin of what was blocked. Never its path, which anyone could vary at
  * will to pass one kind of violation off as many.
  */
-function blockedOrigin(address: string, ownHost: string): string {
+function blockedOrigin(address: string, page: URL): string {
+  // What older Firefox versions say of code written in the page.
+  if (address === "self") {
+    return "inline";
+  }
+
   // A keyword stands alone; a scheme comes before a colon.
   const scheme = schemeOf(address);
 
-  return (
-    webOrigin(address, ownHost) ?? (KEYWORDS.has(scheme) ? scheme : "autre")
-  );
+  return webOrigin(address, page) ?? (KEYWORDS.has(scheme) ? scheme : "autre");
 }
 
 /** The app's own path segments are short words; the rest is an identifier. */
@@ -272,8 +284,8 @@ function violation(
     return null;
   }
 
-  const ownHost = hostOf(new URL(page));
-  const source = webOrigin(raw.source, ownHost);
+  const pageUrl = new URL(page);
+  const source = webOrigin(raw.source, pageUrl);
 
   return {
     directive,
@@ -281,7 +293,7 @@ function violation(
     blocked:
       directive === "frame-ancestors"
         ? OWN_SITE
-        : blockedOrigin(raw.blocked, ownHost),
+        : blockedOrigin(raw.blocked, pageUrl),
     page,
     source: source === OWN_SITE ? null : source,
   };
@@ -313,8 +325,8 @@ export function cspViolations(
 
 const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}(?=:|$)/;
 const DOMAIN = /^(?:[\w-]{1,63}\.)+(?:[a-z]{2,63}|xn--[\w-]{1,59})(?::\d+)?$/;
-/** Eight digits or more, wherever the separators fall. */
-const LONG_NUMBER = /\d(?:[.:_-]*\d){7,}/g;
+/** Seven digits or more, wherever the separators fall. */
+const LONG_NUMBER = /\d(?:[.:_-]*\d){6,}/g;
 
 /**
  * An origin as an e-mail shows it: an IPv4 address, or a domain name without
@@ -426,11 +438,19 @@ function kindFilter(
   };
 }
 
+/** The violations of {@link PRIORITY} first, otherwise in the same order. */
+function priorityFirst(violations: readonly CspViolation[]): CspViolation[] {
+  const rank = ({ directive }: CspViolation) =>
+    PRIORITY.has(directive) ? 0 : 1;
+
+  return violations.toSorted((a, b) => rank(a) - rank(b));
+}
+
 /** What becomes of the violations of a report. */
 export interface SortedViolations {
   /** To write to the server logs. */
   readonly logged: readonly CspViolation[];
-  /** To ask the database about, for an e-mail. */
+  /** To ask the database about, for an e-mail, in this order. */
   readonly alerts: readonly CspViolation[];
 }
 
@@ -448,7 +468,7 @@ export function reportSorter(
 
   return violations => ({
     logged: violations.filter(mayLog),
-    alerts: violations.map(forAlert).filter(mayAlert),
+    alerts: priorityFirst(violations).map(forAlert).filter(mayAlert),
   });
 }
 

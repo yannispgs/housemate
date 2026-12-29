@@ -167,6 +167,7 @@ describe("cspViolations", () => {
     "chrome://global/content/a.js",
     "chrome",
     "chrome-untrusted://terminal/a.js",
+    "chrome-error://chromewebdata/",
     "edge://settings/a.js",
     "sandbox eval code",
     "debugger eval code",
@@ -185,6 +186,7 @@ describe("cspViolations — what was blocked", () => {
 
   it.each([
     ["inline", "inline"],
+    ["self", "inline"],
     ["eval", "eval"],
     ["data", "data"],
     ["data:image/png;base64,AAAA", "data"],
@@ -197,12 +199,28 @@ describe("cspViolations — what was blocked", () => {
     [`https://${HOST}/_next/a.js`, "app"],
     [`https://${HOST}./_next/a.js`, "app"],
     [`wss://${HOST}/flux`, "app"],
+    [`http://${HOST}/a.png`, `http://${HOST}`],
+    [`ws://${HOST}/flux`, `ws://${HOST}`],
     ["https://cdn.example./a.png", "https://cdn.example"],
     ["https://cdn.example.:8443/a.png", "https://cdn.example:8443"],
     ["https://n12345678.cdn.example/", "https://n12345678.cdn.example"],
     ["https://[2001:db8::1]/", "https://[2001:db8::1]"],
   ])("reduces %j to %j", (address, expected) => {
     expect(blocked(address)).toBe(expected);
+  });
+
+  it.each([
+    "http",
+    "https",
+    "ws",
+    "wss",
+  ])("names the app itself for %s on its host, from a page in http", scheme => {
+    const body = legacy({
+      "document-uri": "http://localhost:3000/inventaire",
+      "blocked-uri": `${scheme}://localhost:3000/a`,
+    });
+
+    expect(cspViolations(body, "localhost:3000")[0]?.blocked).toBe("app");
   });
 
   it("bounds the length of a host, and keeps its end", () => {
@@ -214,7 +232,9 @@ describe("cspViolations — what was blocked", () => {
 
   it.each([
     `https://${HOST}/inventaire`,
+    `http://${HOST}/inventaire`,
     "",
+    "self",
     "https://ailleurs.example/",
   ])("names the app itself for frame-ancestors, whatever is given (%j)", address => {
     const body = legacy({
@@ -237,6 +257,10 @@ describe("cspViolations — where the code came from", () => {
     expect(source("https://moi:cle@tiers.example/a/b.js?token=t")).toBe(
       "https://tiers.example",
     );
+  });
+
+  it("shows that a file of the app's own came unencrypted", () => {
+    expect(source(`http://${HOST}/a.js`)).toBe(`http://${HOST}`);
   });
 
   it.each([
@@ -337,6 +361,7 @@ describe("reportSorter — what passes", () => {
   it.each([
     "base-uri",
     "connect-src",
+    "form-action",
     "object-src",
     "script-src",
     "script-src-attr",
@@ -349,6 +374,28 @@ describe("reportSorter — what passes", () => {
     const found = violation(1, directive);
 
     expect(sort([found])).toEqual({ logged: [found], alerts: [found] });
+  });
+
+  it("alerts about the directives that matter most first", () => {
+    const batch = [
+      violation(1),
+      violation(2, "script-src-elem"),
+      violation(3, "font-src"),
+      violation(4, "form-action"),
+    ];
+    const { logged, alerts } = reportSorter()(batch);
+
+    expect(logged).toEqual(batch);
+    expect(alerts).toEqual([batch[1], batch[3], batch[0], batch[2]]);
+  });
+
+  it("counts them first too, when a report holds more than may pass", () => {
+    vi.spyOn(console, "warn").mockReturnValue();
+    const images = many("img-src");
+    const scripts = many("script-src-elem").slice(0, 7);
+    const { alerts } = reportSorter()([...images, ...scripts]);
+
+    expect(alerts).toEqual([...scripts, ...images.slice(0, 3)]);
   });
 
   it("still alerts once the logs are full", () => {
@@ -391,6 +438,8 @@ describe("reportSorter — a host in the logs, and in an alert", () => {
     ["06.12.34.56.78.tiers.example", "….tiers.example"],
     ["a06.12-34.56_78b.tiers.example:81", "….tiers.example:81"],
     ["12345678.a.12345678.tiers.example", "….tiers.example"],
+    ["555-1234.site.example", "….site.example"],
+    ["555-123.site.example", "555-123.site.example"],
   ])("tells https://%s as https://%s in an alert", (host, mailed) => {
     expect(sortOne(host)).toEqual({
       ...EXPECTED,

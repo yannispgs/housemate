@@ -37,18 +37,20 @@ const OTHER_MEANING =
   "La page a voulu charger un élément non prévu : le plus souvent un oubli lors d'une mise à jour de l'app.";
 
 /** What a violation names instead of an address, in plain words. */
-const KEYWORDS: Readonly<Record<string, string>> = {
-  inline: "inline (code écrit dans la page)",
-  eval: "eval (code fabriqué par la page)",
-  "wasm-eval": "wasm-eval (programme fabriqué par la page)",
-  data: "data (contenu écrit dans une adresse)",
-  blob: "blob (fichier fabriqué par la page)",
-  filesystem: "filesystem (fichier gardé par le navigateur)",
-  about: "about (page interne du navigateur)",
-  app: "HouseMate (l'app elle-même)",
-  inhabituel: "adresse de forme inhabituelle (non affichée)",
-  autre: "origine non précisée",
-};
+const KEYWORDS: ReadonlyMap<string, string> = new Map(
+  Object.entries({
+    inline: "inline (code écrit dans la page)",
+    eval: "eval (code fabriqué par la page)",
+    "wasm-eval": "wasm-eval (programme fabriqué par la page)",
+    data: "data (contenu écrit dans une adresse)",
+    blob: "blob (fichier fabriqué par la page)",
+    filesystem: "filesystem (fichier gardé par le navigateur)",
+    about: "about (page interne du navigateur)",
+    app: "HouseMate (l'app elle-même)",
+    inhabituel: "adresse de forme inhabituelle (non affichée)",
+    autre: "origine non précisée",
+  }),
+);
 
 const DEFANGED =
   "Les adresses des autres sites sont déformées exprès (« hxxp », « [.] »), pour que la messagerie n'en fasse pas des liens : elles peuvent être dangereuses, ne les ouvrez pas.";
@@ -60,7 +62,7 @@ function defang(address: string): string {
 
 /** What was blocked, or where it came from: in words, or as inert text. */
 function originText(origin: string): string {
-  return KEYWORDS[origin] ?? defang(origin);
+  return KEYWORDS.get(origin) ?? defang(origin);
 }
 
 /** The alert about one violation, reported at `quand`. */
@@ -102,33 +104,42 @@ export interface AlertDeps {
   readonly envoyer: () => Envoyer;
 }
 
+/** Never throws: a failure is logged, with how far the alert had gone. */
 async function alerter(
   violation: CspViolation,
   quand: Date,
   destinataire: string,
   deps: AlertDeps,
 ): Promise<void> {
-  // Both first: a missing setting must not use up an attempt.
-  const sql = deps.sql();
-  const envoyer = deps.envoyer();
-  const id = await reserverAlerte(sql, violation);
+  let echec = "[csp] alerte non réservée";
 
-  if (id === null) {
-    return;
+  try {
+    // Both first: a missing setting must not use up an attempt.
+    const sql = deps.sql();
+    const envoyer = deps.envoyer();
+    const id = await reserverAlerte(sql, violation);
+
+    if (id === null) {
+      return;
+    }
+
+    echec = "[csp] alerte réservée, mais non envoyée";
+    await envoyer(destinataire, messageBlocage(violation, quand));
+
+    // Only now: an attempt that failed, or was cut short, may be made again in
+    // an hour. Better the same alert twice than one lost.
+    echec = "[csp] alerte envoyée, mais non enregistrée";
+    await confirmerAlerte(sql, id);
+  } catch (error) {
+    console.error(echec, error);
   }
-
-  await envoyer(destinataire, messageBlocage(violation, quand));
-  // Only now: an attempt that failed, or was cut short, may be made again in
-  // an hour. Better the same alert twice than one lost.
-  await confirmerAlerte(sql, id).catch((error: unknown) => {
-    console.error("[csp] alerte envoyée, mais non enregistrée", error);
-  });
 }
 
 /**
- * Logs the violations to log, then sends an e-mail about each alert the
- * database allows. Never throws: a failure goes to the server logs, and does
- * not hold back the other alerts.
+ * Writes the `logged` violations to the server logs, then sends an e-mail
+ * about each of the `alerts` the database allows. One after the other: the
+ * database allows three a day, and the first ones matter most. Never throws,
+ * and a failure does not hold back the next alert.
  */
 export async function signalerBlocages(
   { logged, alerts }: SortedViolations,
@@ -145,11 +156,7 @@ export async function signalerBlocages(
     return;
   }
 
-  await Promise.all(
-    alerts.map(violation =>
-      alerter(violation, quand, destinataire, deps).catch((error: unknown) => {
-        console.error("[csp] alerte non envoyée", error);
-      }),
-    ),
-  );
+  for (const violation of alerts) {
+    await alerter(violation, quand, destinataire, deps);
+  }
 }
