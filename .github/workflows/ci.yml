@@ -100,10 +100,10 @@ jobs:
         browser: [webkit, chromium]
     # Playwright's official image already carries the browsers and their system
     # libraries: installing them on a bare runner took up to 66 s for WebKit.
-    # ⚠️ Its version must match `@playwright/test` exactly (1.63.0 in
+    # ⚠️ Its version must match `@playwright/test` exactly (1.66.1 in
     # yarn.lock): bump both together, or the browsers are not found.
     container:
-      image: mcr.microsoft.com/playwright@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27 # v1.63.0-noble
+      image: mcr.microsoft.com/playwright@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199 # v1.66.1-noble
       # Default user (root): `corepack enable` writes into /usr/bin, which the
       # runner's user 1001 cannot. The user switch Playwright's guide mentions
       # is for Firefox, not used here.
