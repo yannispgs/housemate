@@ -53,7 +53,7 @@ const KEYWORDS: ReadonlyMap<string, string> = new Map(
 );
 
 const DEFANGED =
-  "Les adresses des autres sites sont déformées exprès (« hxxp », « [.] »), pour que la messagerie n'en fasse pas des liens : elles peuvent être dangereuses, ne les ouvrez pas.";
+  "Les adresses de sites sont déformées exprès (« hxxp », « [.] »), pour que la messagerie n'en fasse pas des liens : elles peuvent être dangereuses, ne les ouvrez pas.";
 
 /** An address no e-mail reader turns into a link: `hxxps://evil[.]example`. */
 function defang(address: string): string {
