@@ -5,7 +5,7 @@ name: Preview — close
 # Merged, its preview first enriches `seed` with what was entered on it
 # (decision of 2026-09-27); a failure there is reported but never keeps the
 # preview from being removed.
-# Creation: preview-open.yml.
+# Creation: preview-open.yml. Dependabot PRs have no preview to remove.
 
 on:
   pull_request:
@@ -24,7 +24,8 @@ jobs:
     name: Enrich seed
     if: >-
       github.event.pull_request.merged &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !startsWith(github.event.pull_request.head.ref, 'dependabot/')
     runs-on: ubuntu-24.04
     steps:
       # The merge commit: `seed` gets the migrations the preview rows need.
@@ -62,7 +63,8 @@ jobs:
     # After the copy, whatever its outcome (skipped for a PR closed unmerged).
     if: >-
       always() &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !startsWith(github.event.pull_request.head.ref, 'dependabot/')
     runs-on: ubuntu-24.04
     steps:
       # Checked out only to reach the local actions.

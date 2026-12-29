@@ -41,7 +41,8 @@ permissions:
 jobs:
   open:
     name: Database, variable and address
-    # Secrets are withheld from forks; this repository takes no fork PRs. The
+    # Secrets are withheld from forks; this repository takes no fork PRs. They
+    # are withheld from Dependabot too, and its PRs get no preview. The
     # release PR has no preview: Vercel skips its build (vercel.json), and a
     # database for it would only use up one of the ten Neon branches.
     # ⚠️ This cannot move to `on.pull_request.branches`: for pull requests, that
@@ -51,6 +52,7 @@ jobs:
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository
       && !startsWith(github.event.pull_request.head.ref, 'release-please--')
+      && !startsWith(github.event.pull_request.head.ref, 'dependabot/')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -2,5 +2,5 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "regions": ["fra1"],
   "installCommand": "yarn install --immutable",
-  "ignoreCommand": "case \"$VERCEL_GIT_COMMIT_REF\" in release-please--*) exit 0 ;; *) exit 1 ;; esac"
+  "ignoreCommand": "case \"$VERCEL_GIT_COMMIT_REF\" in release-please--*|dependabot/*) exit 0 ;; *) exit 1 ;; esac"
 }
