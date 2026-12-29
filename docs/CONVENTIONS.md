@@ -88,7 +88,8 @@ official docs of each tool (Next.js in `node_modules/next/dist/docs/`).
   push to `main`. Tooling swaps in their own `chore/` PR.
 - ⚠️ Claude merges its own PRs, under the owner's autonomy rules: small and
   medium tasks alone; big tasks, user feedback and renders he asked to see
-  need his go-ahead. He reviews CI/CD only (`.github/CODEOWNERS`). His
+  need his go-ahead. He reviews only the paths in `.github/CODEOWNERS`
+  (build, deploy and check configuration; not `.github/` workflows). His
   agreement, outside any review: destructive migrations, deleting production
   data, secrets and environment variables, the ruleset.
 - Before each merge: every check green on an up-to-date branch, a read-only

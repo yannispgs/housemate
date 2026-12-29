@@ -162,8 +162,9 @@ only the adapter changes.
 - ⚠️ **HouseMate — Claude merges, under the owner's autonomy rules
   (2026-12-06).** Small and medium tasks go from implementation to merge
   without him; big tasks, user feedback and renders he asked to see need his
-  go-ahead first. **He reviews CI/CD only** (2026-12-08): workflows, the
-  scripts they run, deployment and the configuration of what the CI checks —
+  go-ahead first. **He reviews CI/CD only** (2026-12-08; workflows and
+  composite actions excluded since 2026-12-29): the scripts they run,
+  deployment and the configuration of what the CI checks —
   **`.github/CODEOWNERS`** lists those paths, and the ruleset requires a code
   owner's review on them. Migrations, rights and authentication are merged by
   Claude once checked: the CI is the gate, so the gate is what he guards. His

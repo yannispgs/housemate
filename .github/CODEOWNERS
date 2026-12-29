@@ -12,8 +12,10 @@
 # ⚠️ This file only guards the merge. A pull request's code already runs in
 # `preview-open.yml`, with the previews' secrets, before any review.
 
-# Workflows, composite actions, this file.
-/.github/ @yannispgs
+# `.github/` as a whole is not listed (2026-12-29): workflows and composite
+# actions merge without the owner. This file stays, so that the list cannot be
+# shortened without him.
+/.github/CODEOWNERS @yannispgs
 
 # Scripts the workflows run with secrets (migrations on prod and previews,
 # preview filling, session sync), and the modules written for them alone.
