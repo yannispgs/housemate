@@ -7,7 +7,7 @@ import { jourEtHeure, type MailContent } from "@/lib/auth/messages";
 import type { Sql } from "@/lib/auth/store";
 import type { Envoyer } from "@/lib/mail/envoyer";
 import { confirmerAlerte, reserverAlerte } from "./csp-alert-store";
-import type { CspViolation } from "./csp-report";
+import type { CspViolation, SortedViolations } from "./csp-report";
 
 /** What a blocked item may mean, by the first pattern its directive matches. */
 const MEANINGS: readonly (readonly [RegExp, string])[] = [
@@ -29,14 +29,14 @@ const MEANINGS: readonly (readonly [RegExp, string])[] = [
   ],
   [
     /^frame-ancestors/,
-    "Un autre site a voulu afficher HouseMate dans une de ses pages, ce qui peut servir à piéger des clics.",
+    "Un autre site a voulu afficher HouseMate dans une de ses pages, ce qui peut servir à piéger des clics. Le navigateur ne dit pas lequel.",
   ],
 ];
 
 const OTHER_MEANING =
   "La page a voulu charger un élément non prévu : le plus souvent un oubli lors d'une mise à jour de l'app.";
 
-/** The keywords a browser gives instead of an address, in plain words. */
+/** What a violation names instead of an address, in plain words. */
 const KEYWORDS: Readonly<Record<string, string>> = {
   inline: "inline (code écrit dans la page)",
   eval: "eval (code fabriqué par la page)",
@@ -45,6 +45,8 @@ const KEYWORDS: Readonly<Record<string, string>> = {
   blob: "blob (fichier fabriqué par la page)",
   filesystem: "filesystem (fichier gardé par le navigateur)",
   about: "about (page interne du navigateur)",
+  app: "HouseMate (l'app elle-même)",
+  inhabituel: "adresse de forme inhabituelle (non affichée)",
   autre: "origine non précisée",
 };
 
@@ -56,13 +58,18 @@ function defang(address: string): string {
   return address.replace(/^http/, "hxxp").replaceAll(".", "[.]");
 }
 
+/** What was blocked, or where it came from: in words, or as inert text. */
+function originText(origin: string): string {
+  return KEYWORDS[origin] ?? defang(origin);
+}
+
 /** The alert about one violation, reported at `quand`. */
 export function messageBlocage(
   { directive, blocked, page, source }: CspViolation,
   quand: Date,
 ): MailContent {
   const meaning = MEANINGS.find(([pattern]) => pattern.test(directive));
-  const hasAddress = source !== null || blocked.includes("://");
+  const hasAddress = `${blocked} ${source}`.includes("://");
 
   return {
     subject: `HouseMate : contenu bloqué (${directive})`,
@@ -72,8 +79,8 @@ export function messageBlocage(
       // Its path alone: made of plain words (`ownPage`), it is no link either.
       // Cut from the text: `URL.pathname` would encode its « … ».
       `  Page : ${page.replace(/^https?:\/\/[^/]+/, "")}`,
-      `  Bloqué : ${KEYWORDS[blocked] ?? defang(blocked)}`,
-      ...(source === null ? [] : [`  Venant de : ${defang(source)}`]),
+      `  Bloqué : ${originText(blocked)}`,
+      ...(source === null ? [] : [`  Venant de : ${originText(source)}`]),
       `  Règle : ${directive}`,
       `  Date : ${jourEtHeure(quand)}`,
       "",
@@ -113,20 +120,22 @@ async function alerter(
   await envoyer(destinataire, messageBlocage(violation, quand));
   // Only now: an attempt that failed, or was cut short, may be made again in
   // an hour. Better the same alert twice than one lost.
-  await confirmerAlerte(sql, id);
+  await confirmerAlerte(sql, id).catch((error: unknown) => {
+    console.error("[csp] alerte envoyée, mais non enregistrée", error);
+  });
 }
 
 /**
- * Logs the violations, then sends an e-mail about each one the database
- * allows. Never throws: a failure goes to the server logs, and does not hold
- * back the other alerts.
+ * Logs the violations to log, then sends an e-mail about each alert the
+ * database allows. Never throws: a failure goes to the server logs, and does
+ * not hold back the other alerts.
  */
 export async function signalerBlocages(
-  violations: readonly CspViolation[],
+  { logged, alerts }: SortedViolations,
   quand: Date,
   deps: AlertDeps,
 ): Promise<void> {
-  for (const violation of violations) {
+  for (const violation of logged) {
     console.warn("[csp] blocage", JSON.stringify(violation));
   }
 
@@ -137,9 +146,9 @@ export async function signalerBlocages(
   }
 
   await Promise.all(
-    violations.map(violation =>
+    alerts.map(violation =>
       alerter(violation, quand, destinataire, deps).catch((error: unknown) => {
-        console.error("[csp] alerte en échec", error);
+        console.error("[csp] alerte non envoyée", error);
       }),
     ),
   );

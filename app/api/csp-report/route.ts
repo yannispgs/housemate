@@ -5,11 +5,11 @@ import { signalerBlocages } from "@/lib/security/csp-alert";
 import {
   cspViolations,
   MAX_REPORT_BYTES,
-  reportFilter,
+  reportSorter,
   tooBigWarning,
 } from "@/lib/security/csp-report";
 
-const passes = reportFilter();
+const sort = reportSorter();
 const warnTooBig = tooBigWarning();
 
 /**
@@ -27,15 +27,12 @@ export async function POST(request: Request): Promise<Response> {
     warnTooBig();
   }
 
-  const violations = cspViolations(
-    raw ?? "",
-    request.headers.get("host"),
-  ).filter(passes);
+  const sorted = sort(cspViolations(raw ?? "", request.headers.get("host")));
 
-  if (violations.length > 0) {
+  if (sorted.logged.length + sorted.alerts.length > 0) {
     const quand = new Date();
     after(() =>
-      signalerBlocages(violations, quand, {
+      signalerBlocages(sorted, quand, {
         destinataire: process.env.ALERT_TO,
         sql: portierSql,
         envoyer: envoyerMail,
