@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const sendNotification = vi.hoisted(() => vi.fn());
-vi.mock("web-push", () => ({ default: { sendNotification } }));
+vi.mock("web-push", () => ({ sendNotification }));
 
 import { AbonnementPerime } from "@/lib/data/envoi-push";
 import {
