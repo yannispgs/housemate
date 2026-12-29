@@ -3,7 +3,7 @@
  * for the device, signed by the app's VAPID keys (`VAPID_PUBLIC_KEY`,
  * `VAPID_PRIVATE_KEY`). Without them, nothing goes out: `null`.
  */
-import webpush from "web-push";
+import { sendNotification } from "web-push";
 import { AbonnementPerime } from "./envoi-push";
 import type { MessagePush } from "./push";
 import type { Abonnement } from "./push-store";
@@ -51,7 +51,7 @@ export function envoyerWebPush(): EnvoyerPush | null {
     }
 
     try {
-      await webpush.sendNotification(abonnement, JSON.stringify(message), {
+      await sendNotification(abonnement, JSON.stringify(message), {
         vapidDetails: {
           subject: SUJET,
           publicKey: publique,
