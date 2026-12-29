@@ -86,8 +86,8 @@ official docs of each tool (Next.js in `node_modules/next/dist/docs/`).
 
 - Conventional Commits; feature branches; every change through a PR, never a
   push to `main`. Tooling swaps in their own `chore/` PR.
-- ⚠️ Claude merges its own PRs, under the owner's autonomy rules: small and
-  medium tasks alone; big tasks, user feedback and renders he asked to see
+- ⚠️ Claude merges its own PRs and Dependabot's (unless the way the app is
+  used changes), under the owner's autonomy rules: small and medium tasks alone; big tasks, user feedback and renders he asked to see
   need his go-ahead. He reviews only the paths in `.github/CODEOWNERS`
   (build, deploy and check configuration; not `.github/` workflows). His
   agreement, outside any review: destructive migrations, deleting production

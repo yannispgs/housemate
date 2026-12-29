@@ -162,12 +162,13 @@ only the adapter changes.
 - ⚠️ **HouseMate — Claude merges, under the owner's autonomy rules
   (2026-12-06).** Small and medium tasks go from implementation to merge
   without him; big tasks, user feedback and renders he asked to see need his
-  go-ahead first. **He reviews CI/CD only** (2026-12-08; workflows and
-  composite actions excluded since 2026-12-29): the scripts they run,
+  go-ahead first. **He reviews CI/CD only** (2026-12-08; since 2026-12-29,
+  nothing under `.github/` but `CODEOWNERS`): the scripts the CI runs,
   deployment and the configuration of what the CI checks —
   **`.github/CODEOWNERS`** lists those paths, and the ruleset requires a code
   owner's review on them. Migrations, rights and authentication are merged by
-  Claude once checked: the CI is the gate, so the gate is what he guards. His
+  Claude once checked: the CI is the gate, and since 2026-12-29 the review
+  before the merge is the only guard on its workflows. His
   agreement is still asked, outside any review, before what cannot be undone
   or lives outside the repository: a destructive migration, deleting
   production data, secrets and environment variables, the ruleset. Before each merge: every
@@ -175,7 +176,8 @@ only the adapter changes.
   review by a subagent with its findings fixed, the full e2e suite green on
   the branch's last commit, captures of any visible change, and nobody using
   production at that moment. One merge at a time, waiting for the production
-  deploy. Claude only merges pull requests it opened itself.
+  deploy. Claude only merges pull requests it opened itself, and Dependabot's
+  (owner, 2026-12-29) unless they change how the app is used.
 - ⚠️ **HouseMate — the spec and scaffolding phase did not go through PRs, and
   that is settled.** Nine branches had accumulated as bookmarks along a single
   linear chain: nothing diverged, nothing merged, so each contained all the
