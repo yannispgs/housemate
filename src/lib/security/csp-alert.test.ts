@@ -17,8 +17,9 @@ describe("messageBlocage", () => {
     const { subject, text } = messageBlocage(VIOLATION, QUAND);
 
     expect(subject).toBe("HouseMate : contenu bloqué (img-src)");
-    expect(text).toContain("hxxps://www[.]house-mate[.]app/fiches/[id]");
-    expect(text).toContain("hxxps://cdn[.]evil[.]example");
+    expect(text).toContain("  Page : /fiches/[id]\n");
+    expect(text).toContain("  Bloqué : hxxps://cdn[.]evil[.]example\n");
+    expect(text).toContain("« hxxps » et « [.] » sont écrits exprès");
     expect(text).toContain("lundi 28 décembre à 19:41");
     expect(text).not.toMatch(/https?:|evil\.example/);
   });
@@ -43,6 +44,7 @@ describe("messageBlocage", () => {
 
     expect(text).toContain("inline (code écrit dans la page)");
     expect(text).not.toContain("Venant de");
+    expect(text).not.toContain("hxxps");
   });
 
   it("says which other site the code came from, with nothing to click", () => {
@@ -52,6 +54,7 @@ describe("messageBlocage", () => {
     );
 
     expect(text).toContain("  Venant de : hxxps://tiers[.]example\n");
+    expect(text).toContain("« hxxps » et « [.] » sont écrits exprès");
   });
 });
 

@@ -54,13 +54,15 @@ export function messageBlocage(
   quand: Date,
 ): MailContent {
   const meaning = MEANINGS.find(([pattern]) => pattern.test(directive));
+  const foreign = source !== null || !(blocked in KEYWORDS);
 
   return {
     subject: `HouseMate : contenu bloqué (${directive})`,
     text: [
       "Un navigateur signale que la protection de HouseMate a bloqué un contenu non prévu :",
       "",
-      `  Page : ${defang(page)}`,
+      // Its path alone: made of plain words (`ownPage`), it is no link either.
+      `  Page : ${new URL(page).pathname}`,
       `  Bloqué : ${KEYWORDS[blocked] ?? defang(blocked)}`,
       ...(source === null ? [] : [`  Venant de : ${defang(source)}`]),
       `  Règle : ${directive}`,
@@ -68,7 +70,13 @@ export function messageBlocage(
       "",
       meaning?.[1] ?? OTHER_MEANING,
       "",
-      "Le contenu a été bloqué : il n'y a rien d'urgent à faire. N'ouvrez aucune des adresses ci-dessus. N'importe qui peut envoyer un faux signalement : à vérifier avant d'en tirer une conclusion.",
+      ...(foreign
+        ? [
+            "« hxxps » et « [.] » sont écrits exprès, pour que la messagerie n'en fasse pas un lien : cette adresse peut être dangereuse, ne l'ouvrez pas.",
+            "",
+          ]
+        : []),
+      "Le contenu a été bloqué : il n'y a rien d'urgent à faire. N'importe qui peut envoyer un faux signalement : à vérifier avant d'en tirer une conclusion.",
       "",
       "Le même blocage ne sera pas signalé à nouveau pendant 30 jours, et il part au plus 3 alertes par jour. Les autres sont en général dans les journaux du serveur.",
     ].join("\n"),
