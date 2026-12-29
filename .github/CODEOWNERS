@@ -3,7 +3,8 @@
 # owner's review on these paths, so a pull request touching them waits for
 # his approval. Everything else (application code, migrations, rights, auth)
 # Claude merges on its own once every check is green and its own review is
-# done: the CI is the gate, so the gate itself is what he guards.
+# done. The workflows that run those checks are not listed, so that review is
+# the only guard on them.
 #
 # Dependency updates are allowed without agreement, so `package.json` and
 # `yarn.lock` are not listed; a change to the scripts there is called out with
@@ -12,8 +13,10 @@
 # ⚠️ This file only guards the merge. A pull request's code already runs in
 # `preview-open.yml`, with the previews' secrets, before any review.
 
-# Workflows, composite actions, this file.
-/.github/ @yannispgs
+# `.github/` as a whole is not listed (2026-12-29): workflows and composite
+# actions merge without the owner. This file stays, so that the list cannot be
+# shortened without him.
+/.github/CODEOWNERS @yannispgs
 
 # Scripts the workflows run with secrets (migrations on prod and previews,
 # preview filling, session sync), and the modules written for them alone.
