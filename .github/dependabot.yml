@@ -23,6 +23,10 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+        # Each gets its own PR, which stays red until finished by hand, instead
+        # of blocking the others: the e2e jobs run in a Playwright image of the
+        # same version, and a newer Biome can reformat the whole code base.
+        exclude-patterns: ["@playwright/test", "@biomejs/biome"]
     ignore:
       # The types follow the Node major in use (engines in package.json).
       - dependency-name: "@types/node"
