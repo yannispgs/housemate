@@ -144,12 +144,14 @@ describe("soinsProposables", () => {
 
 describe("enregistrerVisite", () => {
   it("⚠️ refuse une visite si la fiche est archivée entre-temps", async () => {
+    vi.spyOn(store, "retenirFiche").mockResolvedValue();
     vi.spyOn(store, "lireFiche").mockResolvedValue({
       nature: "animal",
       archiveeLe: null,
     } as Awaited<ReturnType<typeof store.lireFiche>>);
     vi.spyOn(store, "lireCarnet").mockResolvedValue({
       soins: [],
+      echeances: [],
     } as unknown as Awaited<ReturnType<typeof store.lireCarnet>>);
     vi.spyOn(store, "listerEcheances").mockResolvedValue([]);
     vi.spyOn(store, "noterIntervention").mockResolvedValue(null);
