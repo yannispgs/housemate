@@ -366,7 +366,6 @@ export function DeadlineCard({
   todayLabel,
   onToggle,
   onDone,
-  aujourdhui = "",
   onReplace,
   onControl,
   onCare,
@@ -377,8 +376,6 @@ export function DeadlineCard({
   todayLabel: string;
   onToggle: () => void;
   onDone: () => void;
-  /** YYYY-MM-DD: the date offered when « Fait » asks for one. */
-  aujourdhui?: string;
   /** A consumable: records the confirmed replacement. */
   onReplace?: (le: string, compteur: string) => Promise<string | null>;
   /** A technical inspection: records the confirmed one. */
@@ -536,7 +533,6 @@ export function DeadlineCard({
           {confirmation && deadline.remplacement && onReplace && (
             <ConfirmerRemplacement
               remplacement={deadline.remplacement}
-              aujourdhui={aujourdhui}
               onConfirm={onReplace}
               onClose={() => setConfirmation(false)}
             />
@@ -546,7 +542,6 @@ export function DeadlineCard({
             <ConfirmerControle
               dernier={deadline.controle.dernier}
               limite={deadline.controle.limite}
-              aujourdhui={aujourdhui}
               onConfirm={(le, note) =>
                 onControl(le, note).then(erreur => {
                   if (erreur === null) {
@@ -563,7 +558,6 @@ export function DeadlineCard({
           {confirmation && deadline.soins && onCare && (
             <ConfirmerSoin
               soins={deadline.soins}
-              aujourdhui={aujourdhui}
               onConfirm={(soins, le) =>
                 onCare(soins, le).then(erreur => {
                   if (erreur === null) {

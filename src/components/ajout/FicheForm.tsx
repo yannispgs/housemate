@@ -2,8 +2,7 @@
 
 /** Add a blank fiche. ⚠️ Provisional: not yet drawn. */
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useState } from "react";
-import { ETAT_AJOUT } from "@/lib/data/ajout-etat";
+import { useEffect, useState } from "react";
 import { NATURE_LABELS, NATURES, type Nature } from "@/lib/data/views";
 import { ajouterFiche } from "../../../app/_actions/ajout";
 import { BOUTON, CHAMP, Champ, LIBELLE, LISTE } from "../forms/Champ";
@@ -11,27 +10,23 @@ import { ChampsInfos } from "../forms/ChampsInfos";
 import { ChampsPlante } from "../forms/ChampsPlante";
 import { ChampsSoins } from "../forms/ChampsSoins";
 import { ChoixCategorie } from "../forms/ChoixCategorie";
-import { useEnvoi } from "../forms/envoi";
+import { ErreurFormulaire } from "../forms/ErreurFormulaire";
+import { useAjout } from "../forms/envoi";
 
 export function FicheForm({
   categories,
   emplacements,
   marques,
-  aujourdhui,
 }: Readonly<{
   categories: readonly string[];
   emplacements: readonly string[];
   marques: readonly string[];
-  /** YYYY-MM-DD, in Paris. */
-  aujourdhui: string;
 }>) {
-  const [etat, agir, enCours] = useActionState(ajouterFiche, ETAT_AJOUT);
-  const envoyer = useEnvoi(agir);
+  const { etat, erreurs, enCours, envoyer } = useAjout(ajouterFiche);
   const [nature, setNature] = useState<Nature>("equipement");
   // A pet's species decides the care offered to it, live.
   const [espece, setEspece] = useState("");
   const router = useRouter();
-  const erreurs = etat.etape === "saisie" ? (etat.erreurs ?? {}) : {};
 
   useEffect(() => {
     if (etat.etape === "creee") {
@@ -78,14 +73,10 @@ export function FicheForm({
       {nature === "animal" && (
         <div className="flex flex-col gap-2.5">
           <span className={LIBELLE}>Soins réguliers</span>
-          <ChampsSoins
-            key={espece}
-            espece={espece}
-            aujourdhui={aujourdhui}
-            erreurs={erreurs}
-          />
+          <ChampsSoins key={espece} espece={espece} erreurs={erreurs} />
         </div>
       )}
+      <ErreurFormulaire erreur={erreurs.formulaire} />
       <button type="submit" className={BOUTON} disabled={enCours}>
         Créer la fiche
       </button>

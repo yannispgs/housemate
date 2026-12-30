@@ -1,14 +1,15 @@
 "use client";
 
 /**
- * « Appareils connectés » (Réglages, décision du foyer du 07/12/2026) : les
- * sessions ouvertes sur mon compte, la mienne d'abord. On en ferme une, ou
- * toutes les autres d'un coup — une session qu'on ne reconnaît pas est le
- * signe d'un code de connexion tombé entre d'autres mains.
- * ⚠️ Provisoire : pas encore dessiné dans Claude Design.
+ * « Appareils connectés » (settings, household decision of 07/12/2026): the
+ * sessions open on my account, mine first. One can be closed, or all the
+ * others at once — a session one does not recognise is the sign of a login
+ * code fallen into other hands.
+ * ⚠️ Provisional: not yet drawn in Claude Design.
  */
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import type { SessionVue } from "@/lib/auth/sessions";
+import { tenterMessage } from "@/lib/ui/envoi";
 import { Panel, Screen, SectionLabel } from "../Screen";
 
 type Fermer = (id: string | null) => Promise<string | null>;
@@ -29,7 +30,7 @@ const MOMENT = new Intl.DateTimeFormat("fr-FR", {
 const BOUTON =
   "min-h-11 flex-1 cursor-pointer rounded-full border px-4 text-[15px] font-semibold disabled:opacity-60";
 
-/** Les instants, lus dans le navigateur seulement (CONVENTIONS § 12). */
+/** The instants, read in the browser only (CONVENTIONS § 12). */
 function useNavigateur(): boolean {
   const [pret, setPret] = useState(false);
 
@@ -55,7 +56,7 @@ function Confirmation({
 }>) {
   const annuler = useRef<HTMLButtonElement>(null);
 
-  // Le bouton qui l'a ouverte disparaît : le focus passe à « Annuler ».
+  // The button that opened it disappears: the focus moves to « Annuler ».
   useEffect(() => annuler.current?.focus(), []);
 
   return (
@@ -162,7 +163,7 @@ function Ligne({
   );
 }
 
-/** Question de « tout déconnecter », accordée au nombre d'appareils. */
+/** The question of « tout déconnecter », agreeing with the devices' count. */
 function questionAutres(nombre: number): string {
   if (nombre === 1) {
     return "Déconnecter l'autre appareil ?";
@@ -172,24 +173,24 @@ function questionAutres(nombre: number): string {
 }
 
 /**
- * La page « Appareils connectés » : mes sessions, la mienne d'abord, chacune
- * déconnectable après confirmation, ou toutes les autres d'un coup.
+ * The « Appareils connectés » page: my sessions, mine first, each of which can
+ * be closed after a confirmation, or all the others at once.
  */
 export function SessionsScreen({
   initial,
   fermer,
   indisponible,
 }: Readonly<{
-  /** Relues par le serveur après chaque fermeture (`revalidatePath`). */
+  /** Read again by the server after each closing (`revalidatePath`). */
   initial: readonly SessionVue[];
-  /** Server action ; absente en démo, où la liste change sur place. */
+  /** Server action; absent in demo, where the list changes in place. */
   fermer: Fermer | null;
-  /** Neon Auth n'a pas rendu les sessions : ce qu'on en dit. */
+  /** Neon Auth did not return the sessions: what we say about it. */
   indisponible?: string;
 }>) {
   const pret = useNavigateur();
-  // Fermées ici et pas encore relues : la liste suit sinon le serveur, qui
-  // dit vrai après un échec partiel.
+  // Closed here and not read again yet: otherwise the list follows the server,
+  // which tells the truth after a partial failure.
   const [fermees, setFermees] = useState<ReadonlySet<string>>(new Set());
   const [ouverte, setOuverte] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -200,13 +201,7 @@ export function SessionsScreen({
   const deconnecter = (id: string | null) =>
     demarrer(async () => {
       setErreur(null);
-      let probleme: string | null;
-
-      try {
-        probleme = fermer ? await fermer(id) : null;
-      } catch {
-        probleme = "Pas de réseau, ou le serveur ne répond pas. Réessaie.";
-      }
+      const probleme = fermer ? await tenterMessage(() => fermer(id)) : null;
 
       if (probleme === null) {
         const ids = id === null ? autres.map(s => s.id) : [id];

@@ -32,8 +32,11 @@ const vaccin = (champs: Partial<EcheanceRow> = {}): EcheanceRow => ({
   ...champs,
 });
 
-const proposer = (row: EcheanceRow, soins: readonly string[] = ["vaccin"]) =>
-  soinsProposables([row], { soins }, TODAY);
+const proposer = (
+  row: EcheanceRow,
+  soins: readonly string[] = ["vaccin"],
+  echeances: readonly string[] = [],
+) => soinsProposables([row], { soins, echeances }, TODAY);
 
 describe("soinsProposables", () => {
   it("propose un soin même loin de sa date, avec de quoi annoncer le prochain", () => {
@@ -44,6 +47,7 @@ describe("soinsProposables", () => {
         limite: "2027-03-01",
         every: { count: 1, unit: "year" },
         dernier: null,
+        soin: true,
       },
     ]);
     expect(
@@ -57,24 +61,97 @@ describe("soinsProposables", () => {
     ).toMatchObject([{ limite: "2027-03-10", dernier: "2026-03-10" }]);
   });
 
-  it("⚠️ écarte ce qui n'est pas un soin ouvert de la fiche", () => {
+  it("⚠️ propose aussi une échéance saisie à la main, sous son titre", () => {
+    const main = (champs: Partial<EcheanceRow>) =>
+      proposer(
+        vaccin({ id: "main", titre: "Détartrage", soin: undefined, ...champs }),
+        [],
+        ["main"],
+      );
+    const propose = {
+      echeanceId: "main",
+      nom: "Détartrage",
+      limite: "2027-03-01",
+      dernier: null,
+      soin: false,
+    };
+
+    // Counted from the last time: the next one can be announced.
+    expect(main({})).toEqual([
+      { ...propose, every: { count: 1, unit: "year" } },
+    ]);
+    // Only once: there is no next one.
+    expect(main({ recurrence: { kind: "once", on: d("2027-03-01") } })).toEqual(
+      [{ ...propose, every: null }],
+    );
+  });
+
+  it("⚠️ n'avance pas une série à dates fixes : son prochain rappel se perdrait", () => {
+    const serie = (champs: Partial<EcheanceRow>) =>
+      proposer(
+        vaccin({ id: "main", titre: "Rage", soin: undefined, ...champs }),
+        [],
+        ["main"],
+      ).map(s => [s.limite, s.every]);
+    const annuelle = { kind: "annual", month: 12, day: 20 } as const;
+
+    // Announced, or due: this is the one the visit deals with.
+    expect(serie({ recurrence: annuelle })).toEqual([["2026-12-20", null]]);
+    // Already done: the next one, a year away, is not offered.
+    expect(
+      serie({
+        recurrence: annuelle,
+        completions: [
+          { occurrence: d("2026-12-20"), faiteLe: d("2026-12-13") },
+        ],
+      }),
+    ).toEqual([]);
+    expect(serie({ recurrence: { kind: "annual", month: 3, day: 1 } })).toEqual(
+      [],
+    );
+  });
+
+  it("met les soins suivis avant les autres échéances", () => {
+    const rows = [
+      vaccin({ id: "main", titre: "Détartrage", soin: undefined }),
+      vaccin(),
+    ];
+
+    expect(
+      soinsProposables(
+        rows,
+        { soins: ["vaccin"], echeances: ["main"] },
+        TODAY,
+      ).map(s => s.nom),
+    ).toEqual(["Vaccin", "Détartrage"]);
+  });
+
+  it("⚠️ écarte ce qui n'est pas ouvert sur la fiche, ou n'a pas de date", () => {
     expect(proposer(vaccin(), [])).toEqual([]);
-    expect(proposer(vaccin({ soin: undefined }))).toEqual([]);
     expect(proposer(vaccin({ recurrence: null }))).toEqual([]);
     expect(
-      proposer(vaccin({ recurrence: { kind: "once", on: d("2027-01-01") } })),
+      proposer(
+        vaccin({
+          recurrence: { kind: "once", on: d("2026-12-01") },
+          completions: [
+            { occurrence: d("2026-12-01"), faiteLe: d("2026-12-01") },
+          ],
+        }),
+      ),
     ).toEqual([]);
   });
 });
 
 describe("enregistrerVisite", () => {
   it("⚠️ refuse une visite si la fiche est archivée entre-temps", async () => {
+    vi.spyOn(store, "retenirFiche").mockResolvedValue();
     vi.spyOn(store, "lireFiche").mockResolvedValue({
       nature: "animal",
       archiveeLe: null,
     } as Awaited<ReturnType<typeof store.lireFiche>>);
     vi.spyOn(store, "lireCarnet").mockResolvedValue({
       soins: [],
+      echeances: [],
     } as unknown as Awaited<ReturnType<typeof store.lireCarnet>>);
     vi.spyOn(store, "listerEcheances").mockResolvedValue([]);
     vi.spyOn(store, "noterIntervention").mockResolvedValue(null);

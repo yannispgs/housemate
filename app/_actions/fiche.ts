@@ -31,6 +31,7 @@ import {
   restaurerFiche,
   supprimerFiche,
 } from "@/lib/data/store";
+import { aujourdhuiAParis } from "@/lib/data/today";
 import type { PeriodeArrosage } from "@/lib/domain/arrosage";
 
 const INTROUVABLE = "Fiche introuvable.";
@@ -291,7 +292,12 @@ export async function renseigner(
       return { formulaire: INTROUVABLE };
     }
 
-    const lu = lireInfos(fiche.nature, saisie, fiche.attributs);
+    const lu = lireInfos(
+      fiche.nature,
+      saisie,
+      aujourdhuiAParis(),
+      fiche.attributs,
+    );
 
     if (!lu.ok) {
       return lu.erreurs;

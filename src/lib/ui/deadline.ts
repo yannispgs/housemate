@@ -103,7 +103,7 @@ export interface DeadlineView {
   readonly note: string;
   /** EFFECTIVE importance (once firm échéances have risen). */
   readonly importance: Importance;
-  /** Vrai quand l'importance effective dépasse l'importance de base. */
+  /** True when the effective importance is above the base one. */
   readonly raised: boolean;
   readonly tenure: Tenure;
   readonly tone: StatusTone;

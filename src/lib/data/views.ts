@@ -506,7 +506,26 @@ export function occurrenceAFaire(
   return row.controle || row.soin ? null : occurrenceACocher(row, today);
 }
 
-/** A care to tick: its échéance, and the due date the screen showed. */
+/**
+ * The occurrence a visit or a dated gesture ticks; `null` if there is none.
+ * Even dormant, if the next one is counted from this one, or if there is no
+ * next one. A series on fixed dates waits for its notice: ticked a year ahead,
+ * that reminder would never come.
+ */
+export function occurrenceDatee(
+  row: EcheanceRow,
+  today: PlainDate,
+): PlainDate | null {
+  const kind = row.recurrence?.kind;
+
+  return occurrenceACocher(
+    row,
+    today,
+    kind === "sinceCompletion" || kind === "once",
+  );
+}
+
+/** What to tick: the échéance, and the due date the screen showed. */
 export interface SoinEnvoye {
   readonly echeanceId: string;
   /** YYYY-MM-DD. */
@@ -514,12 +533,12 @@ export interface SoinEnvoye {
 }
 
 /**
- * What noting care done on `le` ticks (decision of 14/12/2026): each at the
- * occurrence the screen showed, even early or after the fact. If one of them
- * changed meanwhile, nothing: better to record nothing than to tick the next
- * one, which would shift the whole series.
+ * What a gesture done on `le` ticks among `rows` (decision of 14/12/2026): each
+ * at the occurrence the screen showed (`occurrenceDatee`). If one of
+ * them changed meanwhile, nothing: better to record nothing than to tick the
+ * next one, which would shift the whole series.
  */
-export function soinsACocher(
+export function vuesACocher(
   rows: readonly EcheanceRow[],
   envoyes: readonly SoinEnvoye[],
   le: PlainDate,
@@ -538,7 +557,7 @@ export function soinsACocher(
 
   const soins = envoyes.flatMap(({ echeanceId, limite }) => {
     const row = rows.find(r => r.id === echeanceId);
-    const occurrence = row?.soin && occurrenceACocher(row, today, true);
+    const occurrence = row && occurrenceDatee(row, today);
 
     return occurrence && toISO(occurrence) === limite
       ? [{ id: echeanceId, occurrence }]
@@ -546,8 +565,23 @@ export function soinsACocher(
   });
 
   return soins.length < envoyes.length
-    ? { erreur: "Un soin a changé entre-temps : recharge la page." }
+    ? { erreur: "Une échéance a changé entre-temps : recharge la page." }
     : { soins };
+}
+
+/** The same, from the home page's « Fait »: a pet's followed care only. */
+export function soinsACocher(
+  rows: readonly EcheanceRow[],
+  envoyes: readonly SoinEnvoye[],
+  le: PlainDate,
+  today: PlainDate,
+): ReturnType<typeof vuesACocher> {
+  return vuesACocher(
+    rows.filter(row => row.soin !== undefined),
+    envoyes,
+    le,
+    today,
+  );
 }
 
 /**

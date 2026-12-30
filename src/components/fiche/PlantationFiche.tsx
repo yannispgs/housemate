@@ -1,15 +1,16 @@
 "use client";
 
 /**
- * En pot ou en terre, l'emplacement et les températures tolérées d'une
- * plante, sur sa fiche (SPEC § 12.2, § 12.4) : lus d'un coup d'œil sur la
- * frise, modifiables avec le même crayon que le titre. Sans seuil de dégâts
- * au gel, la veille gel ne la suit pas.
- * ⚠️ Provisoire : pas encore dessiné dans Claude Design.
+ * In a pot or in the ground, the location and the temperatures a plant bears,
+ * on its fiche (SPEC § 12.2, § 12.4): read at a glance on the frieze, editable
+ * with the same pencil as the title. Without a frost damage threshold, the
+ * frost watch does not follow it.
+ * ⚠️ Provisional: not yet drawn in Claude Design.
  */
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { Plantation } from "@/lib/data/plantes";
+import { tenterMessage } from "@/lib/ui/envoi";
 import { seuilsDe } from "@/lib/ui/frise-seuils";
 import { situer } from "../../../app/_actions/fiche";
 import { BOUTON, BOUTON_SECONDAIRE } from "../forms/Champ";
@@ -18,7 +19,7 @@ import { PencilIcon } from "../icons";
 import { Panel, SectionLabel } from "../Screen";
 import { FriseSeuils, TitreTemperatures } from "./FriseSeuils";
 
-/** Un champ texte du formulaire ; vide s'il manque (ou n'est pas du texte). */
+/** A text field of the form; empty if it is missing (or not text). */
 const texte = (valeur: FormDataEntryValue | null) =>
   typeof valeur === "string" ? valeur : "";
 
@@ -59,14 +60,16 @@ export function PlantationFiche({
             event.preventDefault();
             const champs = new FormData(event.currentTarget);
             demarrer(async () => {
-              const probleme = await situer(ficheId, {
-                potOuTerre: texte(champs.get("potOuTerre")),
-                emplacement: texte(champs.get("emplacement")),
-                seuilDegats: texte(champs.get("seuilDegats")),
-                seuilMort: texte(champs.get("seuilMort")),
-                seuilDegatsChaleur: texte(champs.get("seuilDegatsChaleur")),
-                seuilMortChaleur: texte(champs.get("seuilMortChaleur")),
-              });
+              const probleme = await tenterMessage(() =>
+                situer(ficheId, {
+                  potOuTerre: texte(champs.get("potOuTerre")),
+                  emplacement: texte(champs.get("emplacement")),
+                  seuilDegats: texte(champs.get("seuilDegats")),
+                  seuilMort: texte(champs.get("seuilMort")),
+                  seuilDegatsChaleur: texte(champs.get("seuilDegatsChaleur")),
+                  seuilMortChaleur: texte(champs.get("seuilMortChaleur")),
+                }),
+              );
 
               if (probleme === null) {
                 setEdition(false);

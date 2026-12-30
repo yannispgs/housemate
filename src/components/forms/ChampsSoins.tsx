@@ -23,6 +23,7 @@ import {
   soinsProposes,
 } from "@/lib/domain/soins";
 import { Champ, DATE, LISTE, NOMBRE } from "./Champ";
+import { useJourOuverture } from "./jour";
 
 /** One care's fields, as typed: an emptied number must stay empty. */
 interface Saisie {
@@ -152,7 +153,6 @@ export function ChampsSoins({
   espece,
   suivis = [],
   echeances = [],
-  aujourdhui,
   erreurs = {},
 }: Readonly<{
   espece: string | null;
@@ -160,10 +160,9 @@ export function ChampsSoins({
   suivis?: readonly SoinSuivi[];
   /** The fiche's échéances that carry a care, or that one may take over. */
   echeances?: readonly EcheanceSoin[];
-  /** YYYY-MM-DD, in Paris. */
-  aujourdhui: string;
   erreurs?: Readonly<Record<string, string>>;
 }>) {
+  const aujourdhui = useJourOuverture();
   const proposes = soinsProposes(espece);
   const depart = ({ cle, every }: ModeleSoin): Saisie => {
     const suivi = suivis.find(s => s.cle === cle);

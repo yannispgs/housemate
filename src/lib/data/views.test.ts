@@ -1223,7 +1223,7 @@ describe("pets' care (14/12/2026)", () => {
     ];
     const limite = "2026-10-13";
     const change = {
-      erreur: "Un soin a changé entre-temps : recharge la page.",
+      erreur: "Une échéance a changé entre-temps : recharge la page.",
     };
     const cocher = (ids: string[], vue = limite, le = "2026-10-01") =>
       soinsACocher(

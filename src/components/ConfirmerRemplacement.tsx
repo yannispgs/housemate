@@ -1,30 +1,29 @@
 "use client";
 
 /**
- * « Fait » sur un consommable (SPEC § 5.3) : avant d'enregistrer, la date du
- * remplacement (aujourd'hui, modifiable) et, au compteur, le kilométrage —
- * facultatif, laissé vide, l'estimation n'étant qu'une indication. Pas
- * d'« Annuler » après coup : cette étape évite l'erreur de doigt.
- * ⚠️ Provisoire : pas encore dessiné dans Claude Design.
+ * « Fait » on a consumable (SPEC § 5.3): before saving, the date it was
+ * replaced (today, editable) and, with a counter, the mileage — optional, left
+ * empty, the estimate being only a hint. No « Annuler » afterwards: this step
+ * prevents the slip of the finger.
+ * ⚠️ Provisional: not yet drawn in Claude Design.
  */
 import { useState } from "react";
 import type { RemplacementView } from "@/lib/ui/deadline";
 import { BOUTON, BOUTON_SECONDAIRE, CHAMP, Champ } from "./forms/Champ";
+import { useJourOuverture } from "./forms/jour";
 
 const KM = new Intl.NumberFormat("fr-FR");
 
 export function ConfirmerRemplacement({
   remplacement,
-  aujourdhui,
   onConfirm,
   onClose,
 }: Readonly<{
   remplacement: RemplacementView;
-  /** AAAA-MM-JJ. */
-  aujourdhui: string;
   onConfirm: (le: string, compteur: string) => Promise<string | null>;
   onClose: () => void;
 }>) {
+  const aujourdhui = useJourOuverture();
   const [le, setLe] = useState(aujourdhui);
   const [compteur, setCompteur] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);

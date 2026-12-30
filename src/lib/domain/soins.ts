@@ -89,6 +89,58 @@ export function soinsProposes(espece: string | null): readonly ModeleSoin[] {
   return connue === undefined ? [] : SOINS_PAR_ESPECE[connue];
 }
 
+/** A care's notice, in days: an appointment to make, a product to buy. */
+const PREAVIS_JOURS: Readonly<Record<CleSoin, number>> = {
+  vaccin: 30,
+  griffes: 3,
+  vermifuge: 7,
+  antiparasitaire: 3,
+};
+
+const JOURS_PAR_UNITE: Readonly<Record<Duration["unit"], number>> = {
+  day: 1,
+  week: 7,
+  month: 30,
+  year: 365,
+};
+
+/** Half an interval, in whole days. */
+const moitie = ({ count, unit }: Duration) =>
+  Math.floor((count * JOURS_PAR_UNITE[unit]) / 2);
+
+/**
+ * A care's notice at this interval: its own, but never more than half the
+ * interval. Beyond, a care repeated every three weeks would warn again on the
+ * very day it was done.
+ */
+export function preavisSoin(cle: CleSoin, every: Duration): number {
+  return Math.min(PREAVIS_JOURS[cle], moitie(every));
+}
+
+/**
+ * The notice of a care already followed, once its interval is `every`: it
+ * follows the interval, unless it was chosen by hand on the échéance the care
+ * took over. That one is kept, within half the interval.
+ */
+export function preavisSoinSuivi(
+  cle: CleSoin,
+  every: Duration,
+  avant: {
+    /** The interval until now; `null`: not counted from the last time. */
+    readonly every: Duration | null;
+    readonly jours: number | null;
+  },
+): number {
+  const automatique =
+    avant.jours === null ||
+    avant.jours === PREAVIS_JOURS[cle] ||
+    (avant.every !== null && avant.jours === preavisSoin(cle, avant.every));
+
+  return automatique
+    ? preavisSoin(cle, every)
+    : Math.min(avant.jours, moitie(every));
+}
+
 const RYTHMES: Readonly<
   Record<Duration["unit"], readonly [un: string, plusieurs: string]>
 > = {

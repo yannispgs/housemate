@@ -1,14 +1,13 @@
 "use client";
 
 /**
- * Ajouter une garantie : la fiche de l'objet, sa fin de garantie (dérivée de
- * la date d'achat) et, facultative, sa facture. ⚠️ Provisoire : pas encore
- * dessiné dans Claude Design.
+ * Add a warranty: the object's fiche, its end of warranty (derived from the
+ * purchase date) and, optional, its invoice. ⚠️ Provisional: not yet drawn in
+ * Claude Design.
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useRef, useState } from "react";
-import { ETAT_AJOUT } from "@/lib/data/ajout-etat";
+import { useEffect, useRef, useState } from "react";
 import { ajouterGarantie } from "../../../app/_actions/ajout";
 import {
   BOUTON,
@@ -21,21 +20,25 @@ import {
 } from "../forms/Champ";
 import { ChampMarque } from "../forms/ChampMarque";
 import { ChoixCategorie } from "../forms/ChoixCategorie";
-import { useEnvoi } from "../forms/envoi";
+import { ErreurFormulaire } from "../forms/ErreurFormulaire";
+import { useAjout } from "../forms/envoi";
 import { envoyerPieceJointe } from "../forms/fichier";
+import { useJourCourant } from "../forms/jour";
 
 export function GarantieForm({
-  aujourdhui,
+  aujourdhui: rendu,
   categories,
   marques,
 }: Readonly<{
   aujourdhui: string;
   categories: readonly string[];
-  /** Les marques déjà saisies par le foyer, proposées à la saisie. */
+  /** The brands the household already entered, offered while typing. */
   marques: readonly string[];
 }>) {
-  const [etat, agir, enCours] = useActionState(ajouterGarantie, ETAT_AJOUT);
-  const envoyer = useEnvoi(agir);
+  const { etat, erreurs, enCours, envoyer } = useAjout(ajouterGarantie);
+  const aujourdhui = useJourCourant(rendu);
+  // `null`: untouched, it follows the current day.
+  const [achat, setAchat] = useState<string | null>(null);
   const facture = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const [envoi, setEnvoi] = useState<
@@ -43,9 +46,8 @@ export function GarantieForm({
     | { statut: "en cours" }
     | { statut: "echec"; message: string }
   >({ statut: "aucun" });
-  const erreurs = etat.etape === "saisie" ? (etat.erreurs ?? {}) : {};
 
-  // La garantie créée, on joint la facture, puis on ouvre la fiche.
+  // The warranty created, the invoice is attached, then the fiche opens.
   useEffect(() => {
     if (etat.etape !== "creee") {
       return;
@@ -105,7 +107,8 @@ export function GarantieForm({
           name="dateAchat"
           type="date"
           className={DATE}
-          defaultValue={aujourdhui}
+          value={achat ?? aujourdhui}
+          onChange={event => setAchat(event.target.value)}
           max={aujourdhui}
           required
         />
@@ -151,6 +154,7 @@ export function GarantieForm({
         />
       </Champ>
 
+      <ErreurFormulaire erreur={erreurs.formulaire} />
       <button
         type="submit"
         className={BOUTON}

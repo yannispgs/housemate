@@ -1,10 +1,10 @@
 "use client";
 
 /**
- * Ses délais d'anniversaire (SPEC § 4.1, décisions du 28/10/2026) : le
- * préavis et l'importance de « cadeau » et de « sans cadeau », pour soi seul.
- * Les rappels déjà créés suivent, sauf ceux réglés à la main. ⚠️ Provisoire :
- * pas encore dessiné dans Claude Design.
+ * One's birthday notices (SPEC § 4.1, decisions of 28/10/2026): the notice and
+ * the importance of « cadeau » and of « sans cadeau », for oneself only. The
+ * reminders already created follow, except those set by hand. ⚠️ Provisional:
+ * not yet drawn in Claude Design.
  */
 import { useState, useTransition } from "react";
 import {
@@ -16,7 +16,9 @@ import {
   UNITES_PREAVIS,
 } from "@/lib/data/anniversaires";
 import { IMPORTANCE_LABELS, IMPORTANCES } from "@/lib/ui/deadline";
+import { tenterChamps } from "@/lib/ui/envoi";
 import { BOUTON, Champ, LISTE, NOMBRE } from "./forms/Champ";
+import { ErreurFormulaire } from "./forms/ErreurFormulaire";
 import { Panel } from "./Screen";
 
 const PANEL_LABEL =
@@ -28,8 +30,8 @@ export function AnniversairesPanel({
 }: Readonly<{
   reglages: ReglagesAnniversaires;
   /**
-   * Server action ; rend les erreurs par champ, ou `null`. Elle-même `null`
-   * en démonstration (rien n'est enregistré).
+   * Server action; returns the errors by field, or `null`. Itself `null` in
+   * demo (nothing is saved).
    */
   regler:
     | ((
@@ -55,7 +57,8 @@ export function AnniversairesPanel({
             ),
           );
           demarrer(async () => {
-            const probleme = regler === null ? null : await regler(champs);
+            const probleme =
+              regler === null ? null : await tenterChamps(() => regler(champs));
             setErreurs(probleme ?? {});
             setEnregistre(probleme === null);
           });
@@ -123,6 +126,7 @@ export function AnniversairesPanel({
           Pour toi seulement. Tes rappels déjà choisis suivent, sauf ceux que tu
           as réglés à la main.
         </span>
+        <ErreurFormulaire erreur={erreurs.formulaire} />
         <span className="flex items-center gap-3">
           <button type="submit" className={BOUTON} disabled={enCours}>
             Enregistrer

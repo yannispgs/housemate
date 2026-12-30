@@ -1,13 +1,14 @@
 "use client";
 
 /**
- * Supprimer ou archiver une fiche (décision du foyer du 07/12/2026) : un seul
- * bouton, selon la fiche. Vide, elle se supprime ; avec des données, elle
- * s'archive (SPEC § 4.5) et se restaure. Chaque geste définitif passe par
- * une confirmation. ⚠️ Provisoire : pas encore dessiné dans Claude Design.
+ * Delete or archive a fiche (household decision of 07/12/2026): a single
+ * button, depending on the fiche. Empty, it is deleted; with data, it is
+ * archived (SPEC § 4.5) and can be restored. Every final action goes through a
+ * confirmation. ⚠️ Provisional: not yet drawn in Claude Design.
  */
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { tenterMessage } from "@/lib/ui/envoi";
 import { archiver, restaurer, supprimer } from "../../../app/_actions/fiche";
 import { Panel } from "../Screen";
 
@@ -23,7 +24,7 @@ const JOUR = new Intl.DateTimeFormat("fr-FR", {
   year: "numeric",
 });
 
-/** La date d'archivage, lue dans le navigateur seulement (CONVENTIONS § 12). */
+/** The archiving date, read in the browser only (CONVENTIONS § 12). */
 function useJour(instant: string | null): string {
   const [jour, setJour] = useState("");
 
@@ -46,7 +47,7 @@ function Confirmation({
   question: string;
   detail: string;
   action: string;
-  /** Rouge pour ce qui ne se rattrape pas ; l'archivage se restaure. */
+  /** Red for what cannot be undone; archiving can be restored. */
   definitif: boolean;
   enCours: boolean;
   onCancel: () => void;
@@ -54,7 +55,7 @@ function Confirmation({
 }>) {
   const annuler = useRef<HTMLButtonElement>(null);
 
-  // Le bouton qui l'a ouverte disparaît : le focus passe à « Annuler ».
+  // The button that opened it disappears: the focus moves to « Annuler ».
   useEffect(() => annuler.current?.focus(), []);
 
   return (
@@ -87,7 +88,7 @@ function Confirmation({
 
 type Geste = "supprimer" | "archiver";
 
-/** Vide, elle se supprime ; sinon elle s'archive, si ce n'est déjà fait. */
+/** Empty, it is deleted; otherwise archived, unless it already is. */
 function gesteDe(vide: boolean, archivee: boolean): Geste | null {
   if (vide) {
     return "supprimer";
@@ -97,8 +98,8 @@ function gesteDe(vide: boolean, archivee: boolean): Geste | null {
 }
 
 /**
- * Le pied de la fiche : « Supprimer la fiche » si elle est vide, « Archiver
- * la fiche » sinon ; archivée, « Restaurer ».
+ * The foot of the fiche: « Supprimer la fiche » if it is empty, « Archiver la
+ * fiche » otherwise; archived, « Restaurer ».
  */
 export function FinDeFiche({
   ficheId,
@@ -109,7 +110,7 @@ export function FinDeFiche({
   ficheId: string;
   titre: string;
   vide: boolean;
-  /** Instant ISO de l'archivage, ou `null` pour une fiche active. */
+  /** ISO instant of the archiving, or `null` for an active fiche. */
   archiveeLe: string | null;
 }>) {
   const router = useRouter();
@@ -126,13 +127,7 @@ export function FinDeFiche({
   ) =>
     demarrer(async () => {
       setErreur(null);
-      let probleme: string | null;
-
-      try {
-        probleme = await action(ficheId);
-      } catch {
-        probleme = "Pas de réseau, ou le serveur ne répond pas. Réessaie.";
-      }
+      const probleme = await tenterMessage(() => action(ficheId));
 
       setOuvert(false);
 
@@ -140,7 +135,7 @@ export function FinDeFiche({
         apres();
       } else {
         setErreur(probleme);
-        // Une donnée a pu s'y rattacher entre-temps : le bouton suit.
+        // Data may have been attached to it meanwhile: the button follows.
         router.refresh();
       }
     });

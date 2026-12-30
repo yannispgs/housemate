@@ -14,6 +14,7 @@ import { fromISO, toISO } from "@/lib/domain/plain-date";
 import { prochainSoin, soinEloigne } from "@/lib/domain/soins";
 import type { SoinsView } from "@/lib/ui/deadline";
 import { BOUTON, BOUTON_SECONDAIRE, Champ, DATE, LIBELLE } from "./forms/Champ";
+import { useJourOuverture } from "./forms/jour";
 import { dateLongue } from "./NoterIntervention";
 
 /** Each animal's next time, on one line when it is the same for all. */
@@ -67,19 +68,17 @@ function ProchaineFois({
 
 export function ConfirmerSoin({
   soins,
-  aujourdhui,
   onConfirm,
   onClose,
 }: Readonly<{
   soins: SoinsView;
-  /** YYYY-MM-DD. */
-  aujourdhui: string;
   onConfirm: (
     soins: readonly SoinEnvoye[],
     le: string,
   ) => Promise<string | null>;
   onClose: () => void;
 }>) {
+  const aujourdhui = useJourOuverture();
   const [le, setLe] = useState(aujourdhui);
   // The ones unticked: all start ticked, even if the list changes meanwhile.
   const [exclus, setExclus] = useState<readonly string[]>([]);

@@ -1,17 +1,18 @@
 "use client";
 
 /**
- * Le titre d'une fiche, renommable sur place (SPEC § 4.2, décision du
- * 25/10/2026) : le crayon ouvre le champ, Entrée ou ✓ enregistre, Échap
- * annule. ⚠️ Provisoire : pas encore dessiné dans Claude Design.
+ * A fiche's title, renamed in place (SPEC § 4.2, decision of 25/10/2026): the
+ * pencil opens the field, Enter or ✓ saves, Escape cancels. ⚠️ Provisional: not
+ * yet drawn in Claude Design.
  */
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { tenterMessage } from "@/lib/ui/envoi";
 import { renommer } from "../../../app/_actions/fiche";
 import { CHAMP } from "../forms/Champ";
 import { CheckIcon, PencilIcon } from "../icons";
 
-/** Un bouton-icône de la fiche, de 44 px pour le doigt. */
+/** An icon button of the fiche, 44 px for the finger. */
 export const ICONE =
   "inline-flex size-11 flex-none cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-ink-muted hover:bg-grid hover:text-ink disabled:opacity-60";
 
@@ -26,7 +27,7 @@ export function TitreFiche({
   const router = useRouter();
   const champ = useRef<HTMLInputElement>(null);
 
-  // Le champ s'ouvre sur le crayon : on y place le curseur.
+  // The field opens from the pencil: the cursor goes there.
   useEffect(() => {
     if (edition) {
       champ.current?.focus();
@@ -57,10 +58,10 @@ export function TitreFiche({
     );
   }
 
-  // Pas de <form> : le titre est dans un <h1>, qui n'en accepte pas.
+  // No <form>: the title is in an <h1>, which does not accept one.
   const enregistrer = () =>
     demarrer(async () => {
-      const probleme = await renommer(ficheId, brouillon);
+      const probleme = await tenterMessage(() => renommer(ficheId, brouillon));
 
       if (probleme === null) {
         fermer();

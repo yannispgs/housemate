@@ -8,7 +8,6 @@
  * ⚠️ Provisional: not yet drawn in Claude Design.
  */
 import { useState } from "react";
-import { aujourdhuiAParis } from "@/lib/data/today";
 import { PERIODE_PAR_DEFAUT, type Periode } from "@/lib/domain/kilometrage";
 import { fromISO, toISO } from "@/lib/domain/plain-date";
 import {
@@ -22,6 +21,7 @@ import {
 import { peser } from "../../../app/_actions/pesees";
 import { ChoixPeriode } from "../ChoixPeriode";
 import { BOUTON, BOUTON_SECONDAIRE, CHAMP, Champ, DATE } from "../forms/Champ";
+import { useJourOuverture } from "../forms/jour";
 import { Modale } from "../Modale";
 import { dateLongue } from "../NoterIntervention";
 import { Panel, SectionLabel } from "../Screen";
@@ -34,9 +34,7 @@ function Formulaire({
   ficheId,
   fermer,
 }: Readonly<{ ficheId: string; fermer: () => void }>) {
-  // The day at opening, not the page's: a PWA left open overnight would keep
-  // the day before. Only shown on a click: no hydration mismatch.
-  const [aujourdhui] = useState(() => toISO(aujourdhuiAParis()));
+  const aujourdhui = useJourOuverture();
   const [le, setLe] = useState(aujourdhui);
   const [poids, setPoids] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);

@@ -1,13 +1,14 @@
 "use client";
 
 /**
- * La section « Veille gel » des réglages (SPEC § 12.8, décisions du 26/10 et
- * du 19/11/2026) : une marge mesurée par emplacement, Dehors et Véranda, celle
- * en vigueur et celle que la veille propose après assez de nuits froides. Rien
- * ne change sans « Appliquer ».
- * ⚠️ Provisoire : pas encore dessinée dans Claude Design.
+ * The « Veille gel » section of the settings (SPEC § 12.8, decisions of 26/10
+ * and 19/11/2026): one measured margin per location, outside and veranda, the
+ * one in force and the one the watch proposes after enough cold nights.
+ * Nothing changes without « Appliquer ».
+ * ⚠️ Provisional: not yet drawn in Claude Design.
  */
 import { useState, useTransition } from "react";
+import { tenterMessage } from "@/lib/ui/envoi";
 import type { MarginLocationView, MarginView } from "@/lib/ui/frost";
 import { CheckIcon } from "./icons";
 import { Panel } from "./Screen";
@@ -63,7 +64,7 @@ function Marge({
               demarrer(async () => {
                 setErreur(null);
                 const probleme = appliquer
-                  ? await appliquer(proposition.id)
+                  ? await tenterMessage(() => appliquer(proposition.id))
                   : null;
 
                 if (probleme === null) {
@@ -89,7 +90,7 @@ export function VeilleGelPanel({
   appliquer,
 }: Readonly<{
   marge: MarginView;
-  /** Server action ; absente en démo. */
+  /** Server action; absent in demo. */
   appliquer?: Appliquer;
 }>) {
   return (
