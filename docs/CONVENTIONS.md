@@ -125,7 +125,11 @@ official docs of each tool (Next.js in `node_modules/next/dist/docs/`).
 - `SonarCloud issues` job fails a PR carrying any unresolved Sonar issue.
 - release-please owns `CHANGELOG.md` and the version (tags `vX.Y.Z`; pre-1.0,
   breaking bumps the minor); Claude merges its release PR, as soon as a visible
-  change or a security fix is ready, and never while production is in use.
+  change or a security fix is ready, and never while production is in use. Its
+  required checks do not start by themselves on release-please's commits: close
+  and reopen the PR, again after each rewrite of its branch.
+- A revert is titled `fix: …` or `revert: …`: any other type cuts no release, and
+  production would stay broken.
 - Vercel deploys a preview per PR, and production **on releases only**;
   functions in `fra1`. `ignoreCommand` (`vercel.json`) skips every commit of
   `main` but the merge of the release PR, told by the change to

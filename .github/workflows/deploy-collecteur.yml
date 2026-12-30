@@ -36,6 +36,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The whole history, to find the last release.
+          fetch-depth: 0
+      - name: Go back to the last release
+        # For a manual run: main may be ahead of production, with migrations
+        # not applied there yet. On a release, this is already its commit.
+        run: git checkout --detach "$(git log -1 --first-parent --format=%H -- .release-please-manifest.json)"
       - name: Set up Node & dependencies
         uses: ./.github/actions/setup
       - name: Deploy
