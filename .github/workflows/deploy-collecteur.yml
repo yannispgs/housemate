@@ -1,22 +1,22 @@
 name: Deploy weather collector
 
-# Deploys the Cloudflare Worker in workers/collecteur/ on every merge to main
-# that touches it, so that what runs in production is always the reviewed code
-# — never something deployed by hand from a working copy.
+# Deploys the Cloudflare Worker in workers/collecteur/ with every release, like
+# the app (vercel.json), so that what runs in production is always the reviewed
+# code — never something deployed by hand from a working copy. Only the release
+# PR changes the manifest below.
 #
 # Code only. The Worker's secrets (database URL, SwitchBot credentials, the
 # household's coordinates) are set once with `wrangler secret put` from a
 # trusted machine and never pass through GitHub. Database migrations are not
-# applied here either: apply them before merging a change that needs them.
+# applied here either: they follow the merge of the release PR.
 on:
   push:
     branches: [main]
     paths:
-      - "workers/collecteur/**"
-      - ".github/workflows/deploy-collecteur.yml"
+      - ".release-please-manifest.json"
   workflow_dispatch: {}
 
-# One deployment at a time; a newer merge waits instead of racing.
+# One deployment at a time; a newer release waits instead of racing.
 concurrency:
   group: deploy-collecteur
   cancel-in-progress: false
