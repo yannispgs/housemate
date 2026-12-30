@@ -481,3 +481,8 @@ server's.
 - _2026-12-29_ — ⚠️ **`.github/` leaves `CODEOWNERS`** (§8, owner):
   workflows and composite actions no longer wait for his review, so that
   action updates merge without him. The list itself stays guarded.
+- _2026-12-30_ — ⚠️ **Production deploys on releases only** (§10, owner), no
+  longer on every merge: fewer pages left open on an old version. The weather
+  collector and the migrations follow, Dependabot's production updates become
+  `fix(deps)` so that they cut a release, and Claude merges the release PR
+  (`.release-please-manifest.json` leaves `CODEOWNERS`).

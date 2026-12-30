@@ -28,7 +28,6 @@
 /vercel.json @yannispgs
 /workers/collecteur/wrangler.jsonc @yannispgs
 /release-please-config.json @yannispgs
-/.release-please-manifest.json @yannispgs
 
 # What the CI checks and how strictly: lint, types, test suites, coverage,
 # and the local Neon stand-in the integration tests run against.
