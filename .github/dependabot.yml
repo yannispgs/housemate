@@ -17,11 +17,19 @@ updates:
       default-days: 7
     open-pull-requests-limit: 5
     labels: ["configuration"]
+    # Production only moves with a release, and chore cuts none
+    # (release-please): what ships to users is a fix.
     commit-message:
-      prefix: chore
+      prefix: fix
+      prefix-development: chore
       include: scope
+    # Development dependencies apart, so that each PR carries the right prefix.
     groups:
-      minor-and-patch:
+      production-minor-and-patch:
+        dependency-type: production
+        update-types: [minor, patch]
+      development-minor-and-patch:
+        dependency-type: development
         update-types: [minor, patch]
         # Each gets its own PR, which stays red until finished by hand, instead
         # of blocking the others: the e2e jobs run in a Playwright image of the

@@ -95,7 +95,7 @@ official docs of each tool (Next.js in `node_modules/next/dist/docs/`).
 - Before each merge: every check green on an up-to-date branch, a read-only
   subagent review with its findings fixed, the full e2e suite green on the
   last commit, captures when the owner asked to see the change, nobody using
-  production. No approval, no bypass. One merge at a time, waiting for the production deploy.
+  production when it is a release. No approval, no bypass. One merge at a time.
 - PR title in Conventional Commits, in English. Description in French, from
   the user's point of view by screen (« Aucun changement visible » if
   internal), ending with a « Plan de test » (manual scenarios, expected
@@ -124,8 +124,26 @@ official docs of each tool (Next.js in `node_modules/next/dist/docs/`).
 - Every `uses:` pinned to a full commit SHA with the version in a comment.
 - `SonarCloud issues` job fails a PR carrying any unresolved Sonar issue.
 - release-please owns `CHANGELOG.md` and the version (tags `vX.Y.Z`; pre-1.0,
-  breaking bumps the minor); the owner merges its release PR.
-- Vercel deploys (preview per PR, production on `main`), functions in `fra1`.
+  breaking bumps the minor); Claude merges its release PR, as soon as a visible
+  change or a security fix is ready, and never while production is in use. Its
+  required checks do not start by themselves on release-please's commits: close
+  and reopen the PR, again after each rewrite of its branch.
+- A revert is titled `fix: …` or `revert: …`: any other type cuts no release, and
+  production would stay broken.
+- Vercel deploys a preview per PR, and production **on releases only**;
+  functions in `fra1`. `ignoreCommand` (`vercel.json`) skips every commit of
+  `main` but the merge of the release PR, told by the change to
+  `.release-please-manifest.json`: never edit that file by hand. A skipped
+  build shows as « Canceled ». The weather collector follows the same file.
+- ⚠️ After a release, merge nothing until production serves its commit: Vercel
+  only builds the newest commit waiting on a branch, so a merge landing too
+  early makes it skip the release, silently. To catch up: « Redeploy » in
+  Vercel, « Use project's Ignore Build Step » unchecked.
+- Production migrations follow the merge of the release PR, not of each PR:
+  every file added under `db/migrations/` since the previous tag. One the
+  running app cannot live with waits for the end of the deployment. Rolling the
+  app back does not undo them: check first that the older app works with the
+  current database.
 - Production `www.house-mate.app` (apex 308 → www); never move it (PWA
   origin). Previews `pr-<n>.preview.house-mate.app`, DNS-only wildcard at
   Cloudflare, domain attached/removed by `pr-preview-domain.yml`.
