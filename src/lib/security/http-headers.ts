@@ -52,6 +52,9 @@ export function staticSecurityHeaders(): HttpHeader[] {
     { key: "X-Frame-Options", value: "DENY" },
     { key: "X-Content-Type-Options", value: "nosniff" },
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+    // A private app: search engines must not list it, sign-in page included.
+    // No robots.txt ban on top: a crawler kept out would never read this.
+    { key: "X-Robots-Tag", value: "noindex" },
     {
       key: "Strict-Transport-Security",
       value: `max-age=${HSTS_MAX_AGE}; includeSubDomains`,

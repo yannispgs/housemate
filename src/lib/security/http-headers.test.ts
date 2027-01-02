@@ -17,6 +17,13 @@ describe("staticSecurityHeaders", () => {
     expect(headers["X-Content-Type-Options"]).toBe("nosniff");
     expect(headers["Permissions-Policy"]).toContain("camera=(), ");
   });
+
+  it("keeps the app out of search engines", () => {
+    expect(staticSecurityHeaders()).toContainEqual({
+      key: "X-Robots-Tag",
+      value: "noindex",
+    });
+  });
 });
 
 describe("contentSecurityPolicy", () => {
