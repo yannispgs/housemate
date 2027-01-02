@@ -78,12 +78,10 @@ export type Refus = {
 };
 
 export type ResultatAutorisation =
-  | { readonly ok: true; readonly cle: string; readonly url: string }
-  | Refus;
+  { readonly ok: true; readonly cle: string; readonly url: string } | Refus;
 
 export type ResultatConfirmation =
-  | { readonly ok: true; readonly id: string }
-  | Refus;
+  { readonly ok: true; readonly id: string } | Refus;
 
 const ficheId = z.uuid();
 /** Absent: the file is attached to the fiche alone. */

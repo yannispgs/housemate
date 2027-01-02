@@ -6,26 +6,24 @@ import { fromISO } from "@/lib/domain/plain-date";
 
 describe("jeuFictif — le foyer fictif des previews", () => {
   // Any day must give valid data: end of month, 29 February, New Year's Eve.
-  it.each([
-    "2026-10-15",
-    "2027-01-31",
-    "2028-02-29",
-    "2026-12-31",
-  ])("se construit le %s", jour => {
-    const jeu = jeuFictif(fromISO(jour));
-    const echeances = [
-      ...jeu.fiches.flatMap(f => f.echeances),
-      ...jeu.garanties.map(g => g.garantie.echeance),
-      ...jeu.echeances,
-    ];
+  it.each(["2026-10-15", "2027-01-31", "2028-02-29", "2026-12-31"])(
+    "se construit le %s",
+    jour => {
+      const jeu = jeuFictif(fromISO(jour));
+      const echeances = [
+        ...jeu.fiches.flatMap(f => f.echeances),
+        ...jeu.garanties.map(g => g.garantie.echeance),
+        ...jeu.echeances,
+      ];
 
-    expect(jeu.fiches.length + jeu.garanties.length).toBe(16);
-    expect(echeances).toHaveLength(20);
-    // Each recurrence reads back, as in the database.
-    for (const e of echeances) {
-      expect(parseRecurrence(e.recurrence)).not.toBeNull();
-    }
-  });
+      expect(jeu.fiches.length + jeu.garanties.length).toBe(16);
+      expect(echeances).toHaveLength(20);
+      // Each recurrence reads back, as in the database.
+      for (const e of echeances) {
+        expect(parseRecurrence(e.recurrence)).not.toBeNull();
+      }
+    },
+  );
 
   it("date tout à partir du jour de remplissage", () => {
     const jeu = jeuFictif(fromISO("2026-10-15"));

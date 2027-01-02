@@ -214,11 +214,7 @@ export function graduations(e: Echelle): number[] {
 
 /** Ce qu'une zone de la frise veut dire. */
 export type Sorte =
-  | "mort"
-  | "degats-froid"
-  | "supporte"
-  | "degats-chaleur"
-  | "inconnu";
+  "mort" | "degats-froid" | "supporte" | "degats-chaleur" | "inconnu";
 
 /** Un morceau de frise, de `de` à `a` °C, et ce qu'il dit. */
 export interface Zone {

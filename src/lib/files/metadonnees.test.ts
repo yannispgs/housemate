@@ -211,69 +211,68 @@ function jpegNettoye(octets: Uint8Array): Uint8Array {
 /* Real photos                                                              */
 /* ------------------------------------------------------------------------ */
 
-describe.each([
-  "jpeg",
-  "png",
-  "webp",
-] as const)("une vraie photo %s", format => {
-  it("⚠️ perd position GPS, EXIF et XMP, garde ses pixels et ne grossit pas", async () => {
-    const source = await photo(format);
-    const avant = await sharp(source).metadata();
-    expect(avant.exif).toBeDefined();
-    expect(avant.xmp).toBeDefined();
-    expect(contientTexte(source, SECRET)).toBe(true);
+describe.each(["jpeg", "png", "webp"] as const)(
+  "une vraie photo %s",
+  format => {
+    it("⚠️ perd position GPS, EXIF et XMP, garde ses pixels et ne grossit pas", async () => {
+      const source = await photo(format);
+      const avant = await sharp(source).metadata();
+      expect(avant.exif).toBeDefined();
+      expect(avant.xmp).toBeDefined();
+      expect(contientTexte(source, SECRET)).toBe(true);
 
-    const propre = nettoyer(format, source) as Uint8Array;
-    const apres = await sharp(propre).metadata();
+      const propre = nettoyer(format, source) as Uint8Array;
+      const apres = await sharp(propre).metadata();
 
-    expect(apres.exif).toBeUndefined();
-    expect(apres.xmp).toBeUndefined();
-    expect(contientTexte(propre, SECRET)).toBe(false);
-    expect(apres.width).toBe(LARGEUR);
-    expect(apres.height).toBe(HAUTEUR);
-    expect(propre.length).toBeLessThan(source.length);
-    expect((await decode(propre)).equals(await decode(source))).toBe(true);
-  });
+      expect(apres.exif).toBeUndefined();
+      expect(apres.xmp).toBeUndefined();
+      expect(contientTexte(propre, SECRET)).toBe(false);
+      expect(apres.width).toBe(LARGEUR);
+      expect(apres.height).toBe(HAUTEUR);
+      expect(propre.length).toBeLessThan(source.length);
+      expect((await decode(propre)).equals(await decode(source))).toBe(true);
+    });
 
-  it("⚠️ garde l'orientation, et elle seule, pour que la photo ne soit pas couchée", async () => {
-    const source = await photo(format, { orientation: 6 });
-    const propre = nettoyer(format, source) as Uint8Array;
-    const apres = await sharp(propre).metadata();
+    it("⚠️ garde l'orientation, et elle seule, pour que la photo ne soit pas couchée", async () => {
+      const source = await photo(format, { orientation: 6 });
+      const propre = nettoyer(format, source) as Uint8Array;
+      const apres = await sharp(propre).metadata();
 
-    expect((await sharp(source).metadata()).orientation).toBe(6);
-    expect(apres.orientation).toBe(6);
-    // Only the entry of the orientation: no GPS, no copyright.
-    expect(apres.exif?.length).toBeLessThanOrEqual(40);
-    expect(contientTexte(propre, SECRET)).toBe(false);
-    expect(propre.length).toBeLessThanOrEqual(source.length);
-    expect((await decode(propre)).equals(await decode(source))).toBe(true);
-  });
+      expect((await sharp(source).metadata()).orientation).toBe(6);
+      expect(apres.orientation).toBe(6);
+      // Only the entry of the orientation: no GPS, no copyright.
+      expect(apres.exif?.length).toBeLessThanOrEqual(40);
+      expect(contientTexte(propre, SECRET)).toBe(false);
+      expect(propre.length).toBeLessThanOrEqual(source.length);
+      expect((await decode(propre)).equals(await decode(source))).toBe(true);
+    });
 
-  it("garde la transparence et le profil de couleur", async () => {
-    const source = await photo(format, { canaux: 4, profil: true });
-    const propre = nettoyer(format, source) as Uint8Array;
-    const apres = await sharp(propre).metadata();
+    it("garde la transparence et le profil de couleur", async () => {
+      const source = await photo(format, { canaux: 4, profil: true });
+      const propre = nettoyer(format, source) as Uint8Array;
+      const apres = await sharp(propre).metadata();
 
-    // JPEG has no alpha channel: sharp drops it itself.
-    expect(apres.hasAlpha).toBe(format !== "jpeg");
-    expect(apres.icc).toBeDefined();
-    expect((await decode(propre)).equals(await decode(source))).toBe(true);
-  });
+      // JPEG has no alpha channel: sharp drops it itself.
+      expect(apres.hasAlpha).toBe(format !== "jpeg");
+      expect(apres.icc).toBeDefined();
+      expect((await decode(propre)).equals(await decode(source))).toBe(true);
+    });
 
-  it("refuse chacune de ses moitiés tronquées, sans jamais lever", async () => {
-    const source = await photo(format, { orientation: 3 });
+    it("refuse chacune de ses moitiés tronquées, sans jamais lever", async () => {
+      const source = await photo(format, { orientation: 3 });
 
-    for (let longueur = 0; longueur < source.length; longueur++) {
-      expect(nettoyer(format, source.subarray(0, longueur))).toBeNull();
-    }
-  });
+      for (let longueur = 0; longueur < source.length; longueur++) {
+        expect(nettoyer(format, source.subarray(0, longueur))).toBeNull();
+      }
+    });
 
-  it("est inchangé par un deuxième nettoyage", async () => {
-    const un = nettoyer(format, await photo(format, { orientation: 8 }));
+    it("est inchangé par un deuxième nettoyage", async () => {
+      const un = nettoyer(format, await photo(format, { orientation: 8 }));
 
-    expect(nettoyer(format, un as Uint8Array)).toEqual(un);
-  });
-});
+      expect(nettoyer(format, un as Uint8Array)).toEqual(un);
+    });
+  },
+);
 
 describe("une photo JPEG progressive réelle", () => {
   it("garde tous ses balayages, tables comprises", async () => {
@@ -455,14 +454,15 @@ describe("JPEG", () => {
     );
   });
 
-  it.each([
-    0xdc, 0xdd,
-  ])("⚠️ refuse un segment %i qui porte plus que ses deux octets", marqueur => {
-    const trop = seg(marqueur, [0, 4, ...ascii(SECRET)]);
+  it.each([0xdc, 0xdd])(
+    "⚠️ refuse un segment %i qui porte plus que ses deux octets",
+    marqueur => {
+      const trop = seg(marqueur, [0, 4, ...ascii(SECRET)]);
 
-    expect(nettoyer("jpeg", jpeg(trop))).toBeNull();
-    expect(nettoyer("jpeg", jpeg(seg(marqueur, [4])))).toBeNull();
-  });
+      expect(nettoyer("jpeg", jpeg(trop))).toBeNull();
+      expect(nettoyer("jpeg", jpeg(seg(marqueur, [4])))).toBeNull();
+    },
+  );
 
   describe("l'orientation", () => {
     it("revient dans un EXIF minimal juste après l'en-tête JFIF", () => {
@@ -487,17 +487,18 @@ describe("JPEG", () => {
       ).toEqual(cat(SOI, EXIF_MINIMAL(3), DQT, JFIF_SANS_MINIATURE, ...IMAGE));
     });
 
-    it.each([
-      2, 3, 4, 5, 6, 7, 8,
-    ])("garde l'orientation %i, en grand ou petit boutiste", valeur => {
-      for (const ordre of ["II", "MM"] as const) {
-        const source = jpeg(exifJpeg(tiff([ORIENTATION(valeur)], { ordre })));
+    it.each([2, 3, 4, 5, 6, 7, 8])(
+      "garde l'orientation %i, en grand ou petit boutiste",
+      valeur => {
+        for (const ordre of ["II", "MM"] as const) {
+          const source = jpeg(exifJpeg(tiff([ORIENTATION(valeur)], { ordre })));
 
-        expect(jpegNettoye(source)).toEqual(
-          cat(SOI, EXIF_MINIMAL(valeur), ...IMAGE),
-        );
-      }
-    });
+          expect(jpegNettoye(source)).toEqual(
+            cat(SOI, EXIF_MINIMAL(valeur), ...IMAGE),
+          );
+        }
+      },
+    );
 
     it("la trouve parmi d'autres entrées, après un décalage, et ne grossit jamais", () => {
       const bloc = tiff(
@@ -1006,54 +1007,53 @@ function hasard(graine: number): () => number {
 }
 
 describe("une entrée hostile", () => {
-  it.each([
-    "jpeg",
-    "png",
-    "webp",
-  ] as const)("⚠️ %s abîmé au hasard : jamais d'exception, jamais plus gros, et stable", async format => {
-    const aleatoire = hasard(42);
-    const anomalies: string[] = [];
-    const sources = [
-      await photo(format, { orientation: 6 }),
-      await photo(format, { canaux: 4, profil: true }),
-    ];
+  it.each(["jpeg", "png", "webp"] as const)(
+    "⚠️ %s abîmé au hasard : jamais d'exception, jamais plus gros, et stable",
+    async format => {
+      const aleatoire = hasard(42);
+      const anomalies: string[] = [];
+      const sources = [
+        await photo(format, { orientation: 6 }),
+        await photo(format, { canaux: 4, profil: true }),
+      ];
 
-    for (const source of sources) {
-      for (let essai = 0; essai < 600; essai++) {
-        const abime = Uint8Array.from(source);
-        const coups = 1 + Math.floor(aleatoire() * 4);
+      for (const source of sources) {
+        for (let essai = 0; essai < 600; essai++) {
+          const abime = Uint8Array.from(source);
+          const coups = 1 + Math.floor(aleatoire() * 4);
 
-        for (let c = 0; c < coups; c++) {
-          const position = Math.floor(aleatoire() * abime.length);
-          // Favour the headers, where the lengths are.
-          const proche = Math.floor(aleatoire() * 64);
-          abime[aleatoire() < 0.5 ? position : proche] = Math.floor(
-            aleatoire() * 256,
-          );
-        }
+          for (let c = 0; c < coups; c++) {
+            const position = Math.floor(aleatoire() * abime.length);
+            // Favour the headers, where the lengths are.
+            const proche = Math.floor(aleatoire() * 64);
+            abime[aleatoire() < 0.5 ? position : proche] = Math.floor(
+              aleatoire() * 256,
+            );
+          }
 
-        const entree =
-          aleatoire() < 0.2
-            ? abime.subarray(0, Math.floor(aleatoire() * abime.length))
-            : abime;
-        const sortie = nettoyer(format, entree);
+          const entree =
+            aleatoire() < 0.2
+              ? abime.subarray(0, Math.floor(aleatoire() * abime.length))
+              : abime;
+          const sortie = nettoyer(format, entree);
 
-        if (sortie !== null) {
-          const encore = nettoyer(format, sortie);
+          if (sortie !== null) {
+            const encore = nettoyer(format, sortie);
 
-          if (
-            sortie.length > entree.length ||
-            encore === null ||
-            !Buffer.from(sortie).equals(encore)
-          ) {
-            anomalies.push(Buffer.from(entree).toString("hex"));
+            if (
+              sortie.length > entree.length ||
+              encore === null ||
+              !Buffer.from(sortie).equals(encore)
+            ) {
+              anomalies.push(Buffer.from(entree).toString("hex"));
+            }
           }
         }
       }
-    }
 
-    expect(anomalies).toEqual([]);
-  });
+      expect(anomalies).toEqual([]);
+    },
+  );
 
   it("traite des octets quelconques sans exception", () => {
     const aleatoire = hasard(7);

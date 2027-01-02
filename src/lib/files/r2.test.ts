@@ -54,14 +54,12 @@ describe("r2Config", () => {
 });
 
 describe("verifierFichier", () => {
-  it.each([
-    "image/jpeg",
-    "image/png",
-    "image/webp",
-    "application/pdf",
-  ])("accepte %s", type => {
-    expect(verifierFichier({ type, size: 1000 })).toEqual({ ok: true, type });
-  });
+  it.each(["image/jpeg", "image/png", "image/webp", "application/pdf"])(
+    "accepte %s",
+    type => {
+      expect(verifierFichier({ type, size: 1000 })).toEqual({ ok: true, type });
+    },
+  );
 
   it.each([
     [{ type: "text/html", size: 10 }, /photos .* et les PDF/],
@@ -348,26 +346,27 @@ describe("creerStockage", () => {
     ["supprimer", s => s.supprimer("a/b.pdf")],
   ];
 
-  it.each(
-    OPERATIONS,
-  )("⚠️ %s : trois essais au plus, dans un délai de 20 s pour l'ensemble", async (_nom, operation) => {
-    const delai = vi.spyOn(AbortSignal, "timeout");
-    const appels = stub(() => new Response("occupé", { status: 503 }));
+  it.each(OPERATIONS)(
+    "⚠️ %s : trois essais au plus, dans un délai de 20 s pour l'ensemble",
+    async (_nom, operation) => {
+      const delai = vi.spyOn(AbortSignal, "timeout");
+      const appels = stub(() => new Response("occupé", { status: 503 }));
 
-    await expect(
-      sansAttendre(() => operation(creerStockage(CONFIG))),
-    ).rejects.toThrow(/HTTP 503/);
-    expect(appels()).toHaveLength(3);
-    expect(delai).toHaveBeenCalledExactlyOnceWith(20_000);
+      await expect(
+        sansAttendre(() => operation(creerStockage(CONFIG))),
+      ).rejects.toThrow(/HTTP 503/);
+      expect(appels()).toHaveLength(3);
+      expect(delai).toHaveBeenCalledExactlyOnceWith(20_000);
 
-    const signal = delai.mock.results[0]?.value;
+      const signal = delai.mock.results[0]?.value;
 
-    for (const [, init] of vi.mocked(fetch).mock.calls) {
-      expect(init?.signal).toBe(signal);
-    }
+      for (const [, init] of vi.mocked(fetch).mock.calls) {
+        expect(init?.signal).toBe(signal);
+      }
 
-    delai.mockRestore();
-  });
+      delai.mockRestore();
+    },
+  );
 
   /** A connection cut `coupures` times, then an empty answer. */
   function stubCoupe(coupures: number) {
@@ -382,32 +381,34 @@ describe("creerStockage", () => {
     return fetchMock;
   }
 
-  it.each(
-    OPERATIONS,
-  )("⚠️ %s : reprend la même demande après une connexion coupée", async (_nom, operation) => {
-    const appels = stubCoupe(1);
-    await sansAttendre(() => operation(creerStockage(CONFIG)));
+  it.each(OPERATIONS)(
+    "⚠️ %s : reprend la même demande après une connexion coupée",
+    async (_nom, operation) => {
+      const appels = stubCoupe(1);
+      await sansAttendre(() => operation(creerStockage(CONFIG)));
 
-    expect(appels).toHaveBeenCalledTimes(2);
+      expect(appels).toHaveBeenCalledTimes(2);
 
-    const [premier, second] = appels.mock.calls;
+      const [premier, second] = appels.mock.calls;
 
-    expect(second?.[0]).toBe(premier?.[0]);
-    expect(second?.[1]?.method).toBe(premier?.[1]?.method);
-    expect(second?.[1]?.body).toBe(premier?.[1]?.body);
-    expect(second?.[1]?.signal).toBe(premier?.[1]?.signal);
-  });
+      expect(second?.[0]).toBe(premier?.[0]);
+      expect(second?.[1]?.method).toBe(premier?.[1]?.method);
+      expect(second?.[1]?.body).toBe(premier?.[1]?.body);
+      expect(second?.[1]?.signal).toBe(premier?.[1]?.signal);
+    },
+  );
 
-  it.each(
-    OPERATIONS,
-  )("%s : rend l'erreur après trois connexions coupées", async (_nom, operation) => {
-    const appels = stubCoupe(3);
+  it.each(OPERATIONS)(
+    "%s : rend l'erreur après trois connexions coupées",
+    async (_nom, operation) => {
+      const appels = stubCoupe(3);
 
-    await expect(
-      sansAttendre(() => operation(creerStockage(CONFIG))),
-    ).rejects.toThrow(/ECONNRESET/);
-    expect(appels).toHaveBeenCalledTimes(3);
-  });
+      await expect(
+        sansAttendre(() => operation(creerStockage(CONFIG))),
+      ).rejects.toThrow(/ECONNRESET/);
+      expect(appels).toHaveBeenCalledTimes(3);
+    },
+  );
 
   it("réussit au deuxième essai, sans réessayer un refus", async () => {
     const statuts = [429, 200];
@@ -594,17 +595,20 @@ describe("creerStockage", () => {
     ["abc.jpg", "photo.jpeg", "photo.jpeg"],
     // Converted to JPEG before being sent.
     ["abc.jpg", "capture.png", "capture.jpg"],
-  ])("⚠️ enregistre %s nommé « %s » sous ce nom", async (fichier, nom, attendu) => {
-    stub();
-    const lien = new URL(
-      await creerStockage(CONFIG).lienDeLecture(`fiches/f/${fichier}`, nom),
-    );
+  ])(
+    "⚠️ enregistre %s nommé « %s » sous ce nom",
+    async (fichier, nom, attendu) => {
+      stub();
+      const lien = new URL(
+        await creerStockage(CONFIG).lienDeLecture(`fiches/f/${fichier}`, nom),
+      );
 
-    expect(lien.pathname).toBe(
-      `/housemate-previews/attente/ouvertures/abc/${attendu}`,
-    );
-    expect(lien.searchParams.get("response-content-disposition")).toBe(
-      `inline; filename*=UTF-8''${attendu}`,
-    );
-  });
+      expect(lien.pathname).toBe(
+        `/housemate-previews/attente/ouvertures/abc/${attendu}`,
+      );
+      expect(lien.searchParams.get("response-content-disposition")).toBe(
+        `inline; filename*=UTF-8''${attendu}`,
+      );
+    },
+  );
 });
