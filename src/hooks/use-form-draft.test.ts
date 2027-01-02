@@ -40,7 +40,7 @@ describe("forgetEveryDraft", () => {
 
     forgetEveryDraft();
 
-    expect(storage.length).toBe(1);
+    expect(storage).toHaveLength(1);
     expect(storage.getItem("theme")).toBe("sombre");
   });
 

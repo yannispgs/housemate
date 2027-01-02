@@ -35,14 +35,14 @@ const COURBE = { largeur: 340, hauteur: 190, gauche: 48, bas: 20, haut: 10 };
 /** Closer to the right edge, a centred date would be cropped. */
 const DEMI_LIBELLE = 20;
 
-/** `le: null`: untouched, the weighing is of the day. */
+/** `le`: as shown, the day it opens when untouched. */
 interface Saisie {
-  le: string | null;
+  le: string;
   poids: string;
 }
 
 const CHAMPS: DraftFields<Saisie> = {
-  le: { label: "Pesé le", schema: z.string().nullable() },
+  le: { label: "Pesé le", schema: z.string(), suggested: true },
   poids: { label: "Poids", schema: z.string() },
 };
 
@@ -51,7 +51,7 @@ function Formulaire({
   fermer,
 }: Readonly<{ ficheId: string; fermer: () => void }>) {
   const aujourdhui = useJourOuverture();
-  const [date, setLe] = useState<string | null>(null);
+  const [date, setDate] = useState<string | null>(null);
   const le = date ?? aujourdhui;
   const [poids, setPoids] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
@@ -60,9 +60,9 @@ function Formulaire({
   const draft = useFormDraft<Saisie>({
     form: `pesee.${ficheId}`,
     fields: CHAMPS,
-    value: { le: date, poids },
+    value: { le, poids },
     onResume: saisie => {
-      setLe(saisie.le);
+      setDate(saisie.le);
       setPoids(saisie.poids);
     },
   });
@@ -101,7 +101,7 @@ function Formulaire({
           type="date"
           value={le}
           max={aujourdhui}
-          onChange={event => setLe(event.target.value)}
+          onChange={event => setDate(event.target.value)}
           className={DATE}
           required
         />

@@ -57,7 +57,7 @@ export function BandeauMiseAJour({
     <output
       ref={mesurer}
       data-update-banner=""
-      className={`block flex-none bg-amber-600 pt-[env(safe-area-inset-top)] text-left text-white ${className}`}
+      className={`block flex-none bg-amber-700 pt-[env(safe-area-inset-top)] text-left text-white ${className}`}
     >
       <span className="mx-auto flex max-w-2xl flex-col gap-1.5 px-4 py-2 text-sm leading-5 break-words">
         <strong className="text-base leading-6">

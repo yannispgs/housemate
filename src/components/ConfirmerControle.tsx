@@ -21,14 +21,14 @@ import { useJourOuverture } from "./forms/jour";
 import { dateLongue, ZONE_DE_TEXTE } from "./NoterIntervention";
 import { SaisieReprise } from "./SaisieReprise";
 
-/** `le: null`: untouched, it was passed today. */
+/** `le`: as shown, the day it opens when untouched. */
 interface Saisie {
-  le: string | null;
+  le: string;
   defauts: string;
 }
 
 const CHAMPS: DraftFields<Saisie> = {
-  le: { label: "Passé le", schema: z.string().nullable() },
+  le: { label: "Passé le", schema: z.string(), suggested: true },
   defauts: { label: "Défauts relevés", schema: z.string() },
 };
 
@@ -49,7 +49,7 @@ export function ConfirmerControle({
   onClose: () => void;
 }>) {
   const aujourdhui = useJourOuverture();
-  const [date, setLe] = useState<string | null>(null);
+  const [date, setDate] = useState<string | null>(null);
   const le = date ?? aujourdhui;
   const [defauts, setDefauts] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
@@ -58,9 +58,9 @@ export function ConfirmerControle({
   const draft = useFormDraft<Saisie>({
     form: `controle.${echeanceId}.${limite}`,
     fields: CHAMPS,
-    value: { le: date, defauts },
+    value: { le, defauts },
     onResume: saisie => {
-      setLe(saisie.le);
+      setDate(saisie.le);
       setDefauts(saisie.defauts);
     },
   });
@@ -88,7 +88,7 @@ export function ConfirmerControle({
           type="date"
           value={le}
           max={aujourdhui}
-          onChange={event => setLe(event.target.value)}
+          onChange={event => setDate(event.target.value)}
           className={DATE}
           required
         />

@@ -104,8 +104,8 @@ describe("presentes", () => {
   });
 });
 
-describe("a date left to follow the current day", () => {
-  it("is not read at all, then is once typed", () => {
+describe("a date left on the current day", () => {
+  it("is not read alone, then is once typed", () => {
     const intact = ecran({
       date: { value: "2027-01-02", dataset: { intact: "" } },
     });
@@ -113,6 +113,23 @@ describe("a date left to follow the current day", () => {
 
     expect(lireSaisie(champs, intact).date).toBeUndefined();
     expect(lireSaisie(champs, tapee).date).toBe("2027-01-02");
+  });
+
+  it("⚠️ is kept as shown once anything else is typed", () => {
+    const date = { value: "2027-01-02", dataset: { intact: "" } };
+    const ouverture = lireSaisie(champs, ecran({ date, titre: { value: "" } }));
+    const lire = (titre: string, montree = date) =>
+      lireSaisie(
+        champs,
+        ecran({ date: montree, titre: { value: titre } }),
+        {},
+        ouverture,
+      ).date;
+
+    expect(lire("")).toBeUndefined();
+    expect(lire("Four")).toBe("2027-01-02");
+    // Nothing shown: nothing to keep.
+    expect(lire("Four", { ...date, value: "" })).toBeUndefined();
   });
 });
 

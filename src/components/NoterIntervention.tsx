@@ -94,9 +94,9 @@ function basculerDans(liste: readonly string[], id: string): readonly string[] {
   return liste.includes(id) ? liste.filter(x => x !== id) : [...liste, id];
 }
 
-/** `le: null`: untouched, it was done today. */
+/** `le`: as shown, the day it opens when untouched. */
 interface Saisie {
-  le: string | null;
+  le: string;
   compteur: string;
   cout: string;
   consommables: readonly string[];
@@ -123,7 +123,7 @@ function champs(options: OptionsIntervention): DraftFields<Saisie> {
     cochees.filter(c => offertes.includes(c));
 
   return {
-    le: { label: "Faite le", schema: texte.nullable() },
+    le: { label: "Faite le", schema: texte, suggested: true },
     compteur: { label: "Kilométrage", schema: texte },
     cout: { label: "Coût", schema: texte },
     consommables: {
@@ -153,7 +153,7 @@ function Formulaire({
   // would keep the day before. The form only shows on a tap, on the client: no
   // hydration mismatch.
   const [aujourdhui] = useState(() => toISO(aujourdhuiAParis()));
-  const [date, setLe] = useState<string | null>(null);
+  const [date, setDate] = useState<string | null>(null);
   const le = date ?? aujourdhui;
   const [compteur, setCompteur] = useState("");
   const [cout, setCout] = useState("");
@@ -184,7 +184,7 @@ function Formulaire({
     form: `intervention.${options.ficheId}`,
     fields: champs(options),
     value: {
-      le: date,
+      le,
       compteur,
       cout,
       consommables,
@@ -194,7 +194,7 @@ function Formulaire({
       defauts,
     },
     onResume: saisie => {
-      setLe(saisie.le);
+      setDate(saisie.le);
       setCompteur(saisie.compteur);
       setCout(saisie.cout);
       setConsommables(saisie.consommables);
@@ -250,7 +250,7 @@ function Formulaire({
           type="date"
           value={le}
           max={aujourdhui}
-          onChange={event => setLe(event.target.value)}
+          onChange={event => setDate(event.target.value)}
           className={CHAMP}
           required
         />

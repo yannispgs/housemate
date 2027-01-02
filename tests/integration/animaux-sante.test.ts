@@ -371,7 +371,8 @@ describe("une visite envoyée deux fois", () => {
   const deja = {
     ok: false,
     erreur:
-      "Cette visite est déjà enregistrée, telle que tu l'avais saisie d'abord. Recharge la page pour la voir.",
+      "Cette visite est déjà enregistrée, telle que tu l'avais saisie d'abord : ce que tu as changé depuis n'est pas gardé.",
+    dejaNotee: true,
   };
 
   it("⚠️ n'est notée qu'une fois, même si la première réponse s'est perdue", async () => {

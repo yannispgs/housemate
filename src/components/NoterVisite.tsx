@@ -17,7 +17,7 @@
  * ⚠️ Provisional: not yet drawn in Claude Design (a-dessiner.md).
  */
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useReducer, useState } from "react";
 import { z } from "zod";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import type { ChampsVisite } from "@/lib/data/saisie";
@@ -44,8 +44,8 @@ export interface OptionsVisite {
 const TITRE = "Noter une visite";
 
 interface Saisie {
-  /** `null`: untouched, the visit was today. */
-  le: string | null;
+  /** As shown: the day it opens when untouched. */
+  le: string;
   motif: string;
   /** Keys of `cleSoin`: a tick is that of one occurrence. */
   coches: readonly string[];
@@ -65,15 +65,15 @@ const texte = z.string();
 
 /** What a draft keeps; a care no longer offered is dropped, and said. */
 function champs(options: OptionsVisite): DraftFields<Saisie> {
-  const offerts = options.soins.map(cleSoin);
+  const offerts = new Set(options.soins.map(cleSoin));
 
   return {
-    le: { label: "Date de la visite", schema: texte.nullable() },
+    le: { label: "Date de la visite", schema: texte, suggested: true },
     motif: { label: "Motif", schema: texte },
     coches: {
       label: "Fait ce jour-là",
       schema: z.array(z.string()),
-      prune: coches => coches.filter(c => offerts.includes(c)),
+      prune: coches => coches.filter(c => offerts.has(c)),
     },
     cout: { label: "Coût", schema: texte },
     note: { label: "Note", schema: texte },
@@ -147,13 +147,15 @@ function Formulaire({
 }>) {
   const router = useRouter();
   const aujourdhui = useJourOuverture();
-  const [date, setLe] = useState<string | null>(null);
+  const [date, setDate] = useState<string | null>(null);
   const le = date ?? aujourdhui;
   const [motif, setMotif] = useState("");
   const [coches, setCoches] = useState<readonly string[]>([]);
   const [cout, setCout] = useState("");
   const [note, setNote] = useState("");
   const [fichier, setFichier] = useState<File | null>(null);
+  // « Effacer » empties the file field too, which only a new one does.
+  const [champFichier, renouveler] = useReducer((n: number) => n + 1, 0);
   const [nom, setNom] = useState("Ordonnance");
   // A file chosen before a reload is not there any more.
   const [aRechoisir, setARechoisir] = useState(false);
@@ -174,7 +176,7 @@ function Formulaire({
     form: notee ? null : `visite.${options.ficheId}`,
     fields: champs(options),
     value: {
-      le: date,
+      le,
       motif,
       coches,
       cout,
@@ -184,16 +186,25 @@ function Formulaire({
       envoyee,
     },
     onResume: saisie => {
-      setLe(saisie.le);
+      setDate(saisie.le);
       setMotif(saisie.motif);
       setCoches(saisie.coches);
       setCout(saisie.cout);
       setNote(saisie.note);
+      setFichier(null);
+      renouveler();
       setARechoisir(saisie.fichier);
       setNom(saisie.nom);
       setEnvoyee(saisie.envoyee);
     },
   });
+
+  /** The visit is saved: its draft and its id are done with. */
+  const cloreSaisie = () => {
+    draft.forget();
+    setNotee(true);
+    surEnregistree();
+  };
 
   /** The visit's id, saved now or at a previous attempt; `null`: refused. */
   const enregistrerVisite = async (): Promise<string | null> => {
@@ -219,12 +230,17 @@ function Formulaire({
     if (!resultat.ok) {
       setErreur(resultat.erreur);
 
+      // Saved already, its answer lost: only its file may still be sent.
+      if (resultat.dejaNotee) {
+        cloreSaisie();
+        setVisite(identifiant);
+        router.refresh();
+      }
+
       return null;
     }
 
-    draft.forget();
-    setNotee(true);
-    surEnregistree();
+    cloreSaisie();
 
     return resultat.interventionId;
   };
@@ -277,7 +293,7 @@ function Formulaire({
               type="date"
               value={le}
               max={aujourdhui}
-              onChange={event => setLe(event.target.value)}
+              onChange={event => setDate(event.target.value)}
               className={DATE}
               required
             />
@@ -343,7 +359,7 @@ function Formulaire({
         <output className="text-[14.5px] text-ink">
           {envoi
             ? "La visite est enregistrée. Envoi du fichier…"
-            : "La visite est enregistrée, mais pas son fichier. Tu peux renvoyer le fichier seul."}
+            : "La visite est enregistrée, mais sans fichier. Tu peux l'envoyer seul."}
         </output>
       )}
 
@@ -352,6 +368,7 @@ function Formulaire({
         aide="Une photo ou un PDF, 25 Mo au plus. La photo est réduite et nettoyée de sa position GPS avant l'envoi."
       >
         <input
+          key={champFichier}
           type="file"
           accept="image/jpeg,image/png,image/webp,application/pdf"
           onChange={event => {
@@ -398,7 +415,7 @@ function Formulaire({
           className={BOUTON}
           disabled={envoi || (visite === null ? le === "" : fichier === null)}
         >
-          {visite === null ? "Enregistrer" : "Renvoyer le fichier"}
+          {visite === null ? "Enregistrer" : "Envoyer le fichier"}
         </button>
       </div>
     </div>

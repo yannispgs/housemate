@@ -22,9 +22,9 @@ import { useJourOuverture } from "./forms/jour";
 import { dateLongue } from "./NoterIntervention";
 import { SaisieReprise } from "./SaisieReprise";
 
-/** `le: null`: untouched, it was done today. */
+/** `le`: as shown, the day it opens when untouched. */
 interface Saisie {
-  le: string | null;
+  le: string;
   exclus: readonly string[];
 }
 
@@ -93,7 +93,7 @@ export function ConfirmerSoin({
   onClose: () => void;
 }>) {
   const aujourdhui = useJourOuverture();
-  const [date, setLe] = useState<string | null>(null);
+  const [date, setDate] = useState<string | null>(null);
   const le = date ?? aujourdhui;
   // The ones unticked: all start ticked, even if the list changes meanwhile.
   const [exclus, setExclus] = useState<readonly string[]>([]);
@@ -110,7 +110,7 @@ export function ConfirmerSoin({
 
   // An animal no longer due is dropped from those unticked, and said.
   const champs: DraftFields<Saisie> = {
-    le: { label: "Fait le", schema: z.string().nullable() },
+    le: { label: "Fait le", schema: z.string(), suggested: true },
     exclus: {
       label: "Animaux décochés",
       schema: z.array(z.string()),
@@ -121,9 +121,9 @@ export function ConfirmerSoin({
   const draft = useFormDraft<Saisie>({
     form: `soin.${echeanceId}.${limite}`,
     fields: champs,
-    value: { le: date, exclus },
+    value: { le, exclus },
     onResume: saisie => {
-      setLe(saisie.le);
+      setDate(saisie.le);
       setExclus(saisie.exclus);
     },
   });
@@ -162,7 +162,7 @@ export function ConfirmerSoin({
           type="date"
           value={le}
           max={aujourdhui}
-          onChange={event => setLe(event.target.value)}
+          onChange={event => setDate(event.target.value)}
           className={DATE}
           required
         />

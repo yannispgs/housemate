@@ -24,7 +24,7 @@ export interface Controle {
   readonly value: string;
   readonly checked?: boolean;
   readonly files?: { readonly length: number } | null;
-  /** `data-intact`: a date left to follow the current day, not typed. */
+  /** `data-intact`: a date showing the current day, not typed. */
   readonly dataset?: Readonly<Record<string, string | undefined>>;
 }
 
@@ -60,26 +60,47 @@ export function champSaisi(
  * The form as it stands. A file is never read, only whether one was chosen; one
  * chosen before a reload stays asked for (`depart`, the values the form was
  * opened on again).
+ *
+ * `ouverture`: the form as it first opened. A date left as it was shown
+ * (`data-intact`) counts for nothing alone, but is kept as soon as anything else
+ * is typed: taken back the next day, it must not have moved.
  */
 export function lireSaisie(
   champs: ChampsSaisie,
   trouver: (nom: string) => Controle | null,
   depart: Saisie = {},
+  ouverture: Saisie | null = null,
 ): Saisie {
-  return Object.fromEntries(
-    Object.keys(champs).map(nom => {
+  const noms = Object.keys(champs);
+  const lue = Object.fromEntries(
+    noms.map(nom => {
       const controle = trouver(nom);
 
       return [nom, controle === null ? undefined : lire(controle, depart[nom])];
     }),
   );
+
+  if (ouverture === null || noms.every(nom => lue[nom] === ouverture[nom])) {
+    return lue;
+  }
+
+  return Object.fromEntries(
+    noms.map(nom => [nom, lue[nom] ?? dateMontree(trouver(nom))]),
+  );
+}
+
+/** An untouched date, as it is shown; `undefined` for none. */
+function dateMontree(controle: Controle | null): string | undefined {
+  return controle?.dataset?.intact === undefined
+    ? undefined
+    : controle.value || undefined;
 }
 
 function lire(
   controle: Controle,
   avant: string | undefined,
 ): string | undefined {
-  // Untouched, nothing is kept: it will open on the day it is taken back.
+  // Untouched, it says nothing by itself.
   if (controle.dataset?.intact !== undefined) {
     return undefined;
   }

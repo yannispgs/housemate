@@ -78,6 +78,13 @@
      --ink-critical, darkened to hold 4.5:1 on the surface (5.1 and 5.1). */
   --seuil-degats: #a14608;
   --seuil-mort: #b42e2e;
+
+  /* The « new version » banner takes room: `--update-h` is its height, measured
+     by the banner itself, which the full-screen overlays and the modals leave
+     free. `--encoche` is the notch still to clear under it: none once the
+     banner, topmost, has cleared it. */
+  --update-h: 0px;
+  --encoche: env(safe-area-inset-top);
 }
 
 /*
@@ -154,17 +161,6 @@
   --critical-tint: color-mix(in srgb, #f07a7a 22%, #2a2b2e);
   --seuil-degats: #f2a07c; /* 4.85:1 on the surface */
   --seuil-mort: #f59a9a; /* 4.79:1 */
-}
-
-/*
- * The « new version » banner takes room: `--update-h` is its height, measured by
- * the banner itself, which the full-screen overlays and the modals leave free.
- * `--encoche` is the notch still to clear under it: none once the banner,
- * topmost, has cleared it.
- */
-:root {
-  --update-h: 0px;
-  --encoche: env(safe-area-inset-top);
 }
 
 html:has([data-update-banner]) {

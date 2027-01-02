@@ -38,6 +38,7 @@ export function useSaisieFormulaire(formulaire: string, champs: ChampsSaisie) {
   const [close, setClose] = useState(false);
   const ouvert = useRef(depart.valeurs);
   ouvert.current = depart.valeurs;
+  const ouverture = useRef<Saisie | null>(null);
   const oublis = useRef(new Set<string>());
 
   const draft = useFormDraft<Record<string, string | undefined>>({
@@ -67,6 +68,7 @@ export function useSaisieFormulaire(formulaire: string, champs: ChampsSaisie) {
       champs,
       nom => racine.querySelector<HTMLInputElement>(`[name="${nom}"]`),
       ouvert.current,
+      ouverture.current,
     );
   }, [champs]);
 
@@ -74,6 +76,7 @@ export function useSaisieFormulaire(formulaire: string, champs: ChampsSaisie) {
     const lue = releve();
 
     if (lue !== null) {
+      ouverture.current ??= lue;
       setSaisie(lue);
     }
   }, [releve]);

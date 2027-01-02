@@ -19,14 +19,14 @@ import { SaisieReprise } from "./SaisieReprise";
 
 const KM = new Intl.NumberFormat("fr-FR");
 
-/** `le: null`: untouched, it was replaced today. */
+/** `le`: as shown, the day it opens when untouched. */
 interface Saisie {
-  le: string | null;
+  le: string;
   compteur: string;
 }
 
 const CHAMPS: DraftFields<Saisie> = {
-  le: { label: "Remplacé le", schema: z.string().nullable() },
+  le: { label: "Remplacé le", schema: z.string(), suggested: true },
   compteur: { label: "Kilométrage", schema: z.string() },
 };
 
@@ -40,7 +40,7 @@ export function ConfirmerRemplacement({
   onClose: () => void;
 }>) {
   const aujourdhui = useJourOuverture();
-  const [date, setLe] = useState<string | null>(null);
+  const [date, setDate] = useState<string | null>(null);
   const le = date ?? aujourdhui;
   const [compteur, setCompteur] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
@@ -49,9 +49,9 @@ export function ConfirmerRemplacement({
   const draft = useFormDraft<Saisie>({
     form: `remplacement.${remplacement.consommableId}`,
     fields: CHAMPS,
-    value: { le: date, compteur },
+    value: { le, compteur },
     onResume: saisie => {
-      setLe(saisie.le);
+      setDate(saisie.le);
       setCompteur(saisie.compteur);
     },
   });
@@ -79,7 +79,7 @@ export function ConfirmerRemplacement({
           type="date"
           value={le}
           max={aujourdhui}
-          onChange={event => setLe(event.target.value)}
+          onChange={event => setDate(event.target.value)}
           className={CHAMP}
           required
         />

@@ -15,7 +15,9 @@ const CHAT = "/fiches/00000000-0000-4000-8000-000000000020";
 
 /** A field by the start of its name: its help text is part of the label. */
 const champ = (dans: Page | Locator, nom: string) =>
-  dans.getByLabel(new RegExp(`^${nom.replace(/[()]/g, "\\$&")}`));
+  dans.getByLabel(
+    new RegExp(`^${nom.replace(/[\\^$.*+?()[\]{}|]/g, String.raw`\$&`)}`),
+  );
 
 const bouton = (dans: Page | Locator, nom: string) =>
   dans.getByRole("button", { name: nom, exact: true });
@@ -225,6 +227,26 @@ test.describe("saisie reprise sur une fiche", () => {
     await expect.poll(() => brouillons(page)).toEqual([]);
   });
 
+  test("une date laissée au jour ne bouge pas, reprise le lendemain @critical", async ({
+    page,
+  }) => {
+    const fenetre = page.getByRole("dialog");
+    const ouvrir = () => ouvrirPar(bouton(page, "Noter une pesée"), fenetre);
+
+    await page.clock.setFixedTime(new Date("2027-01-01T20:00:00Z"));
+    await page.goto(CHAT);
+    await ouvrir();
+    await champ(fenetre, "Poids (kg)").fill("4,2");
+    await expect.poll(() => brouillons(page)).not.toEqual([]);
+
+    await page.clock.setFixedTime(new Date("2027-01-02T07:00:00Z"));
+    await page.reload();
+    await ouvrir();
+    await expect(reprise(page)).toBeVisible();
+    await expect(champ(fenetre, "Poids (kg)")).toHaveValue("4,2");
+    await expect(champ(fenetre, "Pesé le")).toHaveValue("2027-01-01");
+  });
+
   test("une date laissée au jour n'est pas une saisie", async ({ page }) => {
     const fenetre = page.getByRole("dialog");
 
@@ -232,13 +254,6 @@ test.describe("saisie reprise sur une fiche", () => {
     await ouvrirPar(bouton(page, "Noter une pesée"), fenetre);
     await champ(fenetre, "Poids (kg)").fill("4,2");
     await expect.poll(() => brouillons(page)).not.toEqual([]);
-    const garde = await page.evaluate(() =>
-      Object.entries(localStorage)
-        .filter(([cle]) => cle.startsWith("housemate.draft."))
-        .map(([, valeur]) => JSON.parse(valeur as string)),
-    );
-
-    expect(JSON.stringify(garde)).not.toContain('"le"');
     await champ(fenetre, "Poids (kg)").fill("");
     await expect.poll(() => brouillons(page)).toEqual([]);
   });

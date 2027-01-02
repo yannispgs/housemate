@@ -59,10 +59,11 @@ export async function tenterAjout(
   } catch (error_) {
     try {
       unstable_rethrow(error_);
-    } catch (redirection) {
+    } catch (error__) {
+      // A redirection: the addition went through.
       enregistre();
 
-      throw redirection;
+      throw error__;
     }
 
     return { etape: "saisie", erreurs: { formulaire: AJOUT_INCERTAIN } };
