@@ -247,6 +247,38 @@ test.describe("saisie reprise sur une fiche", () => {
     await expect(champ(fenetre, "Pesé le")).toHaveValue("2027-01-01");
   });
 
+  test("une échéance cochée la veille n'est pas écartée sans le dire @critical", async ({
+    page,
+  }) => {
+    const fenetre = page.getByRole("dialog");
+    const ouvrir = () =>
+      ouvrirPar(bouton(page, "Noter une intervention"), fenetre);
+    const enregistrer = bouton(fenetre, "Enregistrer");
+    const avis = fenetre.getByText("à cocher seulement à la date du jour");
+
+    await page.clock.setFixedTime(new Date("2027-01-01T20:00:00Z"));
+    await page.goto(VOITURE);
+    await ouvrir();
+    const echeance = fenetre.getByRole("checkbox", {
+      name: "Pression des pneus",
+    });
+    await echeance.check();
+    await expect.poll(() => brouillons(page)).not.toEqual([]);
+
+    await page.clock.setFixedTime(new Date("2027-01-02T07:00:00Z"));
+    await page.reload();
+    await ouvrir();
+    await expect(champ(fenetre, "Faite le")).toHaveValue("2027-01-01");
+    await expect(echeance).toBeChecked();
+    await expect(avis).toBeVisible();
+    await expect(enregistrer).toBeDisabled();
+
+    await champ(fenetre, "Faite le").fill("2027-01-02");
+    await expect(avis).toHaveCount(0);
+    await expect(echeance).toBeChecked();
+    await expect(enregistrer).toBeEnabled();
+  });
+
   test("une date laissée au jour n'est pas une saisie", async ({ page }) => {
     const fenetre = page.getByRole("dialog");
 

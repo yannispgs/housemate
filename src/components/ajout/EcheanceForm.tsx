@@ -193,6 +193,16 @@ function Formulaire({
     }
   }, []);
 
+  const choisirMotif = (choisi: Motif) => {
+    // The same field asks for the next time, or for the last one: a date given
+    // for one is never offered for the other.
+    if ((choisi === "sinceCompletion") !== (motif === "sinceCompletion")) {
+      setDate(null);
+    }
+
+    setMotif(choisi);
+  };
+
   return (
     <form
       ref={formulaire}
@@ -216,7 +226,7 @@ function Formulaire({
         <select
           name="motif"
           value={motif}
-          onChange={event => setMotif(event.target.value as Motif)}
+          onChange={event => choisirMotif(event.target.value as Motif)}
           className={LISTE}
         >
           {MOTIFS.map(([valeur, libelle]) => (

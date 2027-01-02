@@ -128,6 +128,19 @@ test.describe("saisie reprise", () => {
     await expect(champ(page, "Kilomètres")).toHaveValue("15000");
   });
 
+  test("une date reprise ne devient pas celle de la dernière fois", async ({
+    page,
+  }) => {
+    await ouvrir(page, "/ajouter?type=echeance");
+    await champ(page, "Quoi").fill("Détartrer la bouilloire");
+    await recharger(page);
+    await expect(champ(page, "Quoi")).toHaveValue("Détartrer la bouilloire");
+    await expect(page.locator("[name='date']")).not.toHaveValue("");
+
+    await page.locator("[name='motif']").selectOption("sinceCompletion");
+    await expect(page.locator("[name='date']")).toHaveValue("");
+  });
+
   test("le fichier est à choisir de nouveau", async ({ page }) => {
     await ouvrir(page, "/ajouter?type=garantie");
     await champ(page, "Objet").fill("Lave-linge");

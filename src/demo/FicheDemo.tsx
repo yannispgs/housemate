@@ -165,6 +165,13 @@ export function FicheDemo({ id }: Readonly<{ id: string }>) {
               ],
               echeances: [
                 {
+                  id: "00000000-0000-4000-8000-0000000000e1",
+                  titre: "Pression des pneus",
+                  occurrence: "2026-10-15",
+                  controle: false,
+                  dernier: null,
+                },
+                {
                   id: identifiant(101),
                   titre: "Contrôle technique",
                   occurrence: "2026-10-02",

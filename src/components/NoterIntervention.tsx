@@ -167,7 +167,14 @@ function Formulaire({
   // An échéance is ticked on today's date only, save a technical inspection
   // (interventionValide).
   const duJour = le === aujourdhui;
-  const proposees = options.echeances.filter(e => duJour || e.controle);
+  // Ticked, then the date changed (or taken back the next day): it stays in
+  // sight, and holds the save rather than being left out unsaid.
+  const refusees = options.echeances.filter(
+    e => !duJour && !e.controle && echeances.includes(cleEcheance(e)),
+  );
+  const proposees = options.echeances.filter(
+    e => duJour || e.controle || refusees.includes(e),
+  );
   const cachees = options.echeances.length - proposees.length;
 
   const ajouterLibre = () => {
@@ -322,6 +329,15 @@ function Formulaire({
             )}
           </div>
         ))}
+        {refusees.length > 0 && (
+          <span
+            role="alert"
+            className="py-2 text-[13px] font-semibold text-ink-critical"
+          >
+            {refusees.map(e => `« ${e.titre} »`).join(", ")} : à cocher
+            seulement à la date du jour. Mets la date d'aujourd'hui, ou décoche.
+          </span>
+        )}
         {cachees > 0 && (
           <span className="py-2 text-[12.5px] text-ink-secondary">
             {proposees.length > 0
@@ -408,7 +424,7 @@ function Formulaire({
           type="button"
           onClick={enregistrer}
           className={BOUTON}
-          disabled={envoi || le === ""}
+          disabled={envoi || le === "" || refusees.length > 0}
         >
           Enregistrer
         </button>

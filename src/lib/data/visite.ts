@@ -128,7 +128,7 @@ async function visiteDejaNotee(
     : {
         ok: false,
         erreur:
-          "Cette visite est déjà enregistrée, telle que tu l'avais saisie d'abord : ce que tu as changé depuis n'est pas gardé.",
+          "Cette visite est déjà enregistrée, telle que tu l'avais envoyée la première fois.",
         dejaNotee: true,
       };
 }
