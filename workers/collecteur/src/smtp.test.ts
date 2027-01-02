@@ -104,29 +104,29 @@ describe("deliver", () => {
     expect(events).toEqual(["tls", "close"]);
   });
 
-  it.each([
-    "QUIT",
-    "close",
-  ])("tient le message pour envoyé une fois accepté, même si %s échoue", async step => {
-    const { connection, sent } = fakeConnection([...HAPPY]);
-    const cut = () => Promise.reject(new Error("connexion coupée"));
-    const { send } = connection;
+  it.each(["QUIT", "close"])(
+    "tient le message pour envoyé une fois accepté, même si %s échoue",
+    async step => {
+      const { connection, sent } = fakeConnection([...HAPPY]);
+      const cut = () => Promise.reject(new Error("connexion coupée"));
+      const { send } = connection;
 
-    if (step === "close") {
-      connection.close = cut;
-    } else {
-      connection.send = line => (line === "QUIT" ? cut() : send(line));
-    }
+      if (step === "close") {
+        connection.close = cut;
+      } else {
+        connection.send = line => (line === "QUIT" ? cut() : send(line));
+      }
 
-    await deliver(
-      connection,
-      { login: "l", key: "k" },
-      { from: "a@b.fr", to: "c@d.fr" },
-      "Subject: x\r\n\r\ncorps",
-    );
+      await deliver(
+        connection,
+        { login: "l", key: "k" },
+        { from: "a@b.fr", to: "c@d.fr" },
+        "Subject: x\r\n\r\ncorps",
+      );
 
-    expect(sent).toContain("Subject: x\r\n\r\ncorps\r\n.");
-  });
+      expect(sent).toContain("Subject: x\r\n\r\ncorps\r\n.");
+    },
+  );
 
   it("s'arrête à la première réponse refusée, en le disant, et ferme", async () => {
     const replies = [...HAPPY];

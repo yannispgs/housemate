@@ -25,11 +25,7 @@ import {
 } from "@/lib/domain/recurrence";
 
 export type OccurrenceState =
-  | "dormante"
-  | "preavis"
-  | "due"
-  | "tolerance"
-  | "retard";
+  "dormante" | "preavis" | "due" | "tolerance" | "retard";
 
 export interface OccurrenceInputs {
   readonly recurrence: ScheduledRecurrence;
