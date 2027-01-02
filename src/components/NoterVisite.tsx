@@ -10,20 +10,29 @@
  * The visit is saved first, then its file is sent: if the upload fails, the
  * visit stays saved, and only the file is sent again.
  *
+ * What is typed is kept on the phone until the visit is saved or cancelled,
+ * with the id it was sent under: sent again after a reload, a visit whose answer
+ * was lost is not noted twice. The file is never kept.
+ *
  * ⚠️ Provisional: not yet drawn in Claude Design (a-dessiner.md).
  */
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { z } from "zod";
+import { useFormDraft } from "@/hooks/use-form-draft";
 import type { ChampsVisite } from "@/lib/data/saisie";
 import type { ResultatVisite, SoinPropose } from "@/lib/data/visite";
 import { fromISO } from "@/lib/domain/plain-date";
 import { prochainSoin } from "@/lib/domain/soins";
 import { HORS_LIGNE } from "@/lib/ui/envoi";
+import type { DraftFields } from "@/lib/ui/form-draft";
+import { FichierARechoisir } from "./forms/Brouillon";
 import { BOUTON, BOUTON_SECONDAIRE, CHAMP, Champ, DATE } from "./forms/Champ";
 import { envoyerPieceJointe } from "./forms/fichier";
 import { useJourOuverture } from "./forms/jour";
 import { Modale } from "./Modale";
 import { dateLongue, ZONE_DE_TEXTE } from "./NoterIntervention";
+import { SaisieReprise } from "./SaisieReprise";
 
 export interface OptionsVisite {
   readonly ficheId: string;
@@ -33,6 +42,46 @@ export interface OptionsVisite {
 }
 
 const TITRE = "Noter une visite";
+
+interface Saisie {
+  /** `null`: untouched, the visit was today. */
+  le: string | null;
+  motif: string;
+  /** Keys of `cleSoin`: a tick is that of one occurrence. */
+  coches: readonly string[];
+  cout: string;
+  note: string;
+  /** A file had been chosen: it is asked for again. */
+  fichier: boolean;
+  nom: string;
+  /** The id it was sent under, empty while it never was. */
+  envoyee: string;
+}
+
+/** A ticked care as it is held: done since, its next one is another. */
+const cleSoin = (soin: SoinPropose) => `${soin.echeanceId}@${soin.limite}`;
+
+const texte = z.string();
+
+/** What a draft keeps; a care no longer offered is dropped, and said. */
+function champs(options: OptionsVisite): DraftFields<Saisie> {
+  const offerts = options.soins.map(cleSoin);
+
+  return {
+    le: { label: "Date de la visite", schema: texte.nullable() },
+    motif: { label: "Motif", schema: texte },
+    coches: {
+      label: "Fait ce jour-là",
+      schema: z.array(z.string()),
+      prune: coches => coches.filter(c => offerts.includes(c)),
+    },
+    cout: { label: "Coût", schema: texte },
+    note: { label: "Note", schema: texte },
+    fichier: { label: "Ordonnance ou facture", schema: z.boolean() },
+    nom: { label: "Nom du fichier", schema: texte },
+    envoyee: { label: "Visite", schema: texte },
+  };
+}
 
 function Soin({
   soin,
@@ -98,22 +147,53 @@ function Formulaire({
 }>) {
   const router = useRouter();
   const aujourdhui = useJourOuverture();
-  const [le, setLe] = useState(aujourdhui);
+  const [date, setLe] = useState<string | null>(null);
+  const le = date ?? aujourdhui;
   const [motif, setMotif] = useState("");
   const [coches, setCoches] = useState<readonly string[]>([]);
   const [cout, setCout] = useState("");
   const [note, setNote] = useState("");
   const [fichier, setFichier] = useState<File | null>(null);
   const [nom, setNom] = useState("Ordonnance");
+  // A file chosen before a reload is not there any more.
+  const [aRechoisir, setARechoisir] = useState(false);
+  const [envoyee, setEnvoyee] = useState("");
+  // Saved: the draft is done with.
+  const [notee, setNotee] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   // The visit once saved: only its file remains to be sent.
   const [visite, setVisite] = useState<string | null>(null);
 
-  const basculer = (id: string) => {
+  const basculer = (cle: string) => {
     setCoches(
-      coches.includes(id) ? coches.filter(c => c !== id) : [...coches, id],
+      coches.includes(cle) ? coches.filter(c => c !== cle) : [...coches, cle],
     );
   };
+
+  const draft = useFormDraft<Saisie>({
+    form: notee ? null : `visite.${options.ficheId}`,
+    fields: champs(options),
+    value: {
+      le: date,
+      motif,
+      coches,
+      cout,
+      note,
+      fichier: fichier !== null || aRechoisir,
+      nom,
+      envoyee,
+    },
+    onResume: saisie => {
+      setLe(saisie.le);
+      setMotif(saisie.motif);
+      setCoches(saisie.coches);
+      setCout(saisie.cout);
+      setNote(saisie.note);
+      setARechoisir(saisie.fichier);
+      setNom(saisie.nom);
+      setEnvoyee(saisie.envoyee);
+    },
+  });
 
   /** The visit's id, saved now or at a previous attempt; `null`: refused. */
   const enregistrerVisite = async (): Promise<string | null> => {
@@ -121,13 +201,16 @@ function Formulaire({
       return visite;
     }
 
+    const identifiant = envoyee || idVisite;
+    // Kept from now on: the answer may never come.
+    setEnvoyee(identifiant);
     const resultat = await options.noter({
-      id: idVisite,
+      id: identifiant,
       ficheId: options.ficheId,
       le,
       motif,
       soins: options.soins
-        .filter(s => coches.includes(s.echeanceId))
+        .filter(s => coches.includes(cleSoin(s)))
         .map(s => ({ echeanceId: s.echeanceId, limite: s.limite })),
       cout,
       note,
@@ -139,6 +222,8 @@ function Formulaire({
       return null;
     }
 
+    draft.forget();
+    setNotee(true);
     surEnregistree();
 
     return resultat.interventionId;
@@ -184,6 +269,7 @@ function Formulaire({
   return (
     <div className="flex max-h-[85dvh] flex-col gap-3 overflow-y-auto rounded-[18px] bg-surface p-[18px]">
       <h2 className="m-0 font-display text-[18px] text-ink">{TITRE}</h2>
+      <SaisieReprise draft={draft} />
       {visite === null ? (
         <>
           <Champ libelle="Date de la visite">
@@ -223,8 +309,8 @@ function Formulaire({
                   key={soin.echeanceId}
                   soin={soin}
                   le={le}
-                  coche={coches.includes(soin.echeanceId)}
-                  basculer={() => basculer(soin.echeanceId)}
+                  coche={coches.includes(cleSoin(soin))}
+                  basculer={() => basculer(cleSoin(soin))}
                 />
               ))}
             </fieldset>
@@ -268,10 +354,14 @@ function Formulaire({
         <input
           type="file"
           accept="image/jpeg,image/png,image/webp,application/pdf"
-          onChange={event => setFichier(event.target.files?.[0] ?? null)}
+          onChange={event => {
+            setFichier(event.target.files?.[0] ?? null);
+            setARechoisir(false);
+          }}
           disabled={envoi}
           className="min-h-11 text-[14px] text-ink"
         />
+        {aRechoisir && <FichierARechoisir />}
       </Champ>
       {fichier !== null && (
         <Champ libelle="Nom du fichier">
@@ -293,7 +383,10 @@ function Formulaire({
       <div className="grid grid-cols-2 gap-2.5">
         <button
           type="button"
-          onClick={fermer}
+          onClick={() => {
+            draft.forget();
+            fermer();
+          }}
           className={BOUTON_SECONDAIRE}
           disabled={envoi}
         >

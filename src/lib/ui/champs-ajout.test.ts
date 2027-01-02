@@ -12,7 +12,7 @@ import {
 describe("the add forms' drafted fields", () => {
   it("covers the warranty, its file included", () => {
     expect(Object.keys(CHAMPS_GARANTIE)).toContain(FACTURE);
-    expect(CHAMPS_GARANTIE.dateAchat?.suggested).toBe(true);
+    expect(CHAMPS_GARANTIE.dateAchat).toBeDefined();
   });
 
   it("covers every reminder an échéance may have", () => {

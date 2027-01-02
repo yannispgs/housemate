@@ -65,7 +65,7 @@ test.describe("saisie reprise", () => {
     const effacer = reprise(page).getByRole("button", { name: "Effacer" });
     await effacer.click();
     const fenetre = page.getByRole("dialog");
-    await fenetre.getByRole("button", { name: "Annuler" }).click();
+    await fenetre.getByRole("button", { name: "Garder" }).click();
     await expect(champ(page, "Nom")).toHaveValue("Four");
 
     await effacer.click();

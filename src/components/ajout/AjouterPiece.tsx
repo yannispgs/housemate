@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import { z } from "zod";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import type { DraftFields } from "@/lib/ui/form-draft";
-import { COCHE, champSaisi } from "@/lib/ui/saisie-formulaire";
+import { COCHE } from "@/lib/ui/saisie-formulaire";
 import { FichierARechoisir } from "../forms/Brouillon";
 import { BOUTON_SECONDAIRE, CHAMP, Champ } from "../forms/Champ";
 import { envoyerPieceJointe } from "../forms/fichier";

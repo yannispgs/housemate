@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   type Controle,
   champSaisi,
+  champsOublies,
   lireSaisie,
   presentes,
 } from "@/lib/ui/saisie-formulaire";
@@ -100,5 +101,28 @@ describe("presentes", () => {
       titre: "Four",
       motif: "",
     });
+  });
+});
+
+describe("a date left to follow the current day", () => {
+  it("is not read at all, then is once typed", () => {
+    const intact = ecran({
+      date: { value: "2027-01-02", dataset: { intact: "" } },
+    });
+    const tapee = ecran({ date: { value: "2027-01-02", dataset: {} } });
+
+    expect(lireSaisie(champs, intact).date).toBeUndefined();
+    expect(lireSaisie(champs, tapee).date).toBe("2027-01-02");
+  });
+});
+
+describe("champsOublies", () => {
+  it("names the fields no declaration covers, once each", () => {
+    expect(
+      champsOublies(["titre", "nouveau", "nouveau", "technique"], champs, [
+        "technique",
+      ]),
+    ).toEqual(["nouveau"]);
+    expect(champsOublies(["titre", "motif"], champs)).toEqual([]);
   });
 });

@@ -10,6 +10,7 @@ import {
 import { useFormDraft } from "@/hooks/use-form-draft";
 import {
   type ChampsSaisie,
+  champsOublies,
   lireSaisie,
   presentes,
   type Saisie,
@@ -37,6 +38,7 @@ export function useSaisieFormulaire(formulaire: string, champs: ChampsSaisie) {
   const [close, setClose] = useState(false);
   const ouvert = useRef(depart.valeurs);
   ouvert.current = depart.valeurs;
+  const oublis = useRef(new Set<string>());
 
   const draft = useFormDraft<Record<string, string | undefined>>({
     form: saisie === null || close ? null : formulaire,
@@ -51,21 +53,30 @@ export function useSaisieFormulaire(formulaire: string, champs: ChampsSaisie) {
     },
   });
 
-  const lire = useCallback(() => {
+  /** The named fields as they are on screen, `null` without a form. */
+  const releve = useCallback(() => {
     const racine = zone.current;
 
     if (racine === null) {
-      return;
+      return null;
     }
 
-    setSaisie(
-      lireSaisie(
-        champs,
-        nom => racine.querySelector<HTMLInputElement>(`[name="${nom}"]`),
-        ouvert.current,
-      ),
+    signalerOublis(racine, champs, oublis.current);
+
+    return lireSaisie(
+      champs,
+      nom => racine.querySelector<HTMLInputElement>(`[name="${nom}"]`),
+      ouvert.current,
     );
   }, [champs]);
+
+  const lire = useCallback(() => {
+    const lue = releve();
+
+    if (lue !== null) {
+      setSaisie(lue);
+    }
+  }, [releve]);
 
   // What the form opens on: everything is measured against it.
   useLayoutEffect(lire, [lire]);
@@ -93,11 +104,46 @@ export function useSaisieFormulaire(formulaire: string, champs: ChampsSaisie) {
     };
   }, [lire]);
 
-  /** The form was saved: the draft goes, and nothing more is kept. */
+  /** Saved or cancelled: the draft goes, and nothing more is kept. */
   const enregistre = () => {
     draft.forget();
     setClose(true);
   };
 
-  return { zone, depart, draft, prete: saisie !== null, enregistre };
+  /**
+   * For a form which stays open once saved. To call as it is sent; what it
+   * returns, once saved: what was typed in between is still kept.
+   */
+  const envoi = () => {
+    const envoye = releve();
+
+    return () => draft.saved(envoye ?? {});
+  };
+
+  return { zone, depart, draft, prete: saisie !== null, enregistre, envoi };
+}
+
+/**
+ * Marks the zone with the named fields its declaration misses, which a reload
+ * would lose: the e2e fail on it.
+ */
+function signalerOublis(
+  racine: HTMLElement,
+  champs: ChampsSaisie,
+  oublis: Set<string>,
+) {
+  const noms = Array.from(
+    racine.querySelectorAll<HTMLInputElement>(
+      "input[name], select[name], textarea[name]",
+    ),
+    controle => controle.name,
+  );
+
+  for (const nom of champsOublies(noms, champs)) {
+    oublis.add(nom);
+  }
+
+  if (oublis.size > 0) {
+    racine.dataset.saisieOubli = [...oublis].join(" ");
+  }
 }

@@ -13,8 +13,11 @@
  * the « new version » banner is therefore drawn inside it too, at the top of
  * the screen, the modal moving down to leave it room (globals.css).
  */
-import { type ReactNode, useEffect, useRef } from "react";
+import { createContext, type ReactNode, useEffect, useRef } from "react";
 import { BandeauMiseAJour } from "./BandeauMiseAJour";
+
+/** Whether one is inside a modal: a confirmation is then asked in place. */
+export const DansUneModale = createContext(false);
 
 export function Modale({
   titre,
@@ -90,7 +93,9 @@ export function Modale({
       className={`m-auto border-0 bg-transparent p-0 outline-none backdrop:bg-black/40 ${className}`}
     >
       <BandeauMiseAJour className="fixed inset-x-0 top-0" />
-      {children(() => ref.current?.close())}
+      <DansUneModale value={true}>
+        {children(() => ref.current?.close())}
+      </DansUneModale>
     </dialog>
   );
 }

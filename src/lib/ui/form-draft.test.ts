@@ -426,3 +426,54 @@ describe("draftId", () => {
     expect(draftId().safeParse(3).success).toBe(false);
   });
 });
+
+describe("a field whose value may point at something deleted", () => {
+  const fields: DraftFields<Sheet> = {
+    ...FIELDS,
+    cells: {
+      ...FIELDS.cells,
+      prune: cells =>
+        Object.fromEntries(
+          Object.entries(cells).filter(([cell]) => cell !== "gone"),
+        ),
+    },
+  };
+
+  it("takes back what is left, and says the rest was dropped", () => {
+    const storage = memoryStorage();
+
+    writeDraft(
+      storage,
+      KEY,
+      fields,
+      BASELINE,
+      { ...BASELINE, cells: { here: 1, gone: 2 } },
+      NOW,
+    );
+
+    expect(readDraft(storage, KEY, fields, BASELINE, NOW)).toEqual({
+      value: { ...BASELINE, cells: { here: 1 } },
+      lost: ["Cases"],
+      changed: false,
+    });
+  });
+
+  it("resumes nothing when nothing is left, but still says it", () => {
+    const storage = memoryStorage();
+
+    writeDraft(
+      storage,
+      KEY,
+      fields,
+      BASELINE,
+      { ...BASELINE, cells: { gone: 2 } },
+      NOW,
+    );
+
+    expect(readDraft(storage, KEY, fields, BASELINE, NOW)).toEqual({
+      value: BASELINE,
+      lost: ["Cases"],
+      changed: false,
+    });
+  });
+});

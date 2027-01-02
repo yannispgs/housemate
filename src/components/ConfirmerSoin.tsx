@@ -6,16 +6,27 @@
  * it, which ones got it. The next time is announced before saving
  * (SPEC § 3.3). No « Annuler » afterwards: this step prevents the slip of the
  * finger, as for a technical inspection. A date far from the due one warns,
- * without blocking.
+ * without blocking. What is chosen is kept on the phone until confirmed or
+ * cancelled.
  */
 import { useState } from "react";
+import { z } from "zod";
+import { useFormDraft } from "@/hooks/use-form-draft";
 import type { SoinEnvoye } from "@/lib/data/views";
 import { fromISO, toISO } from "@/lib/domain/plain-date";
 import { prochainSoin, soinEloigne } from "@/lib/domain/soins";
 import type { SoinsView } from "@/lib/ui/deadline";
+import type { DraftFields } from "@/lib/ui/form-draft";
 import { BOUTON, BOUTON_SECONDAIRE, Champ, DATE, LIBELLE } from "./forms/Champ";
 import { useJourOuverture } from "./forms/jour";
 import { dateLongue } from "./NoterIntervention";
+import { SaisieReprise } from "./SaisieReprise";
+
+/** `le: null`: untouched, it was done today. */
+interface Saisie {
+  le: string | null;
+  exclus: readonly string[];
+}
 
 /** Each animal's next time, on one line when it is the same for all. */
 function ProchaineFois({
@@ -67,10 +78,13 @@ function ProchaineFois({
 }
 
 export function ConfirmerSoin({
+  echeanceId,
   soins,
   onConfirm,
   onClose,
 }: Readonly<{
+  /** The draft is that of this échéance, for its due date. */
+  echeanceId: string;
   soins: SoinsView;
   onConfirm: (
     soins: readonly SoinEnvoye[],
@@ -79,7 +93,8 @@ export function ConfirmerSoin({
   onClose: () => void;
 }>) {
   const aujourdhui = useJourOuverture();
-  const [le, setLe] = useState(aujourdhui);
+  const [date, setLe] = useState<string | null>(null);
+  const le = date ?? aujourdhui;
   // The ones unticked: all start ticked, even if the list changes meanwhile.
   const [exclus, setExclus] = useState<readonly string[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -93,6 +108,26 @@ export function ConfirmerSoin({
   // All of them share the due date: the card groups them by it.
   const limite = soins.animaux[0]?.limite;
 
+  // An animal no longer due is dropped from those unticked, and said.
+  const champs: DraftFields<Saisie> = {
+    le: { label: "Fait le", schema: z.string().nullable() },
+    exclus: {
+      label: "Animaux décochés",
+      schema: z.array(z.string()),
+      prune: ids =>
+        ids.filter(id => soins.animaux.some(a => a.echeanceId === id)),
+    },
+  };
+  const draft = useFormDraft<Saisie>({
+    form: `soin.${echeanceId}.${limite}`,
+    fields: champs,
+    value: { le: date, exclus },
+    onResume: saisie => {
+      setLe(saisie.le);
+      setExclus(saisie.exclus);
+    },
+  });
+
   const basculer = (id: string) =>
     setExclus(ids =>
       ids.includes(id) ? ids.filter(other => other !== id) : [...ids, id],
@@ -105,13 +140,20 @@ export function ConfirmerSoin({
       retenus.map(({ echeanceId, limite }) => ({ echeanceId, limite })),
       le,
     )
-      .then(message => setErreur(message))
+      .then(message => {
+        if (message === null) {
+          draft.forget();
+        }
+
+        setErreur(message);
+      })
       .catch(() => setErreur("L'enregistrement a échoué. Réessaie."))
       .finally(() => setEnvoi(false));
   };
 
   return (
     <div className="flex flex-col gap-3 rounded-[14px] border border-border p-3.5">
+      <SaisieReprise draft={draft} />
       <Champ
         libelle="Fait le"
         erreur={futur ? "La date ne peut pas être dans le futur." : undefined}
@@ -166,7 +208,10 @@ export function ConfirmerSoin({
       <div className="grid grid-cols-2 gap-2.5">
         <button
           type="button"
-          onClick={onClose}
+          onClick={() => {
+            draft.forget();
+            onClose();
+          }}
           className={BOUTON_SECONDAIRE}
           disabled={envoi}
         >

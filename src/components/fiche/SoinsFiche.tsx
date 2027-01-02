@@ -3,7 +3,8 @@
 /**
  * A pet's regular care, on its fiche (decisions of 14/12/2026): how often,
  * when next and when last, editable with the same pencil as the infos. The
- * échéances follow: a care unticked stops, ticked again it comes back.
+ * échéances follow: a care unticked stops, ticked again it comes back. What is
+ * typed is kept on the phone until saved or cancelled.
  * ⚠️ Provisional: not yet drawn in Claude Design.
  */
 import { useRouter } from "next/navigation";
@@ -17,8 +18,10 @@ import {
   type SoinSuivi,
   soinsProposes,
 } from "@/lib/domain/soins";
+import { CHAMPS_SOINS } from "@/lib/ui/champs-fiche";
 import { tenterChamps } from "@/lib/ui/envoi";
 import { suivreSoins } from "../../../app/_actions/soins";
+import { Brouillon, type Reprise } from "../forms/Brouillon";
 import { BOUTON, BOUTON_SECONDAIRE } from "../forms/Champ";
 import { ChampsSoins } from "../forms/ChampsSoins";
 import { PencilIcon } from "../icons";
@@ -109,6 +112,62 @@ export function SoinsFiche({
       : "Aucun soin n'est proposé pour cette espèce.";
   };
 
+  const formulaire = ({ valeurs, enregistre }: Reprise) => (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={event => {
+        event.preventDefault();
+        const champs = Object.fromEntries(
+          [...new FormData(event.currentTarget).entries()].filter(
+            (e): e is [string, string] => typeof e[1] === "string",
+          ),
+        );
+        demarrer(async () => {
+          const probleme = await tenterChamps(() =>
+            suivreSoins(ficheId, champs),
+          );
+
+          if (probleme === null) {
+            enregistre();
+            fermer();
+            router.refresh();
+          } else {
+            setErreurs(probleme);
+          }
+        });
+      }}
+    >
+      <ChampsSoins
+        key={espece}
+        espece={espece}
+        suivis={soins}
+        echeances={echeances}
+        valeurs={valeurs}
+        erreurs={erreurs}
+      />
+      {erreurs.formulaire && (
+        <span role="alert" className="text-[13px] text-ink-critical">
+          {erreurs.formulaire}
+        </span>
+      )}
+      <span className="flex gap-2">
+        <button
+          type="button"
+          className={BOUTON_SECONDAIRE}
+          onClick={() => {
+            enregistre();
+            fermer();
+          }}
+        >
+          Annuler
+        </button>
+        <button type="submit" className={BOUTON} disabled={enCours}>
+          Enregistrer
+        </button>
+      </span>
+    </form>
+  );
+
   return (
     <Panel className="gap-3 p-[18px]">
       <span className="flex items-center justify-between">
@@ -126,54 +185,9 @@ export function SoinsFiche({
       </span>
 
       {edition ? (
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={event => {
-            event.preventDefault();
-            const champs = Object.fromEntries(
-              [...new FormData(event.currentTarget).entries()].filter(
-                (e): e is [string, string] => typeof e[1] === "string",
-              ),
-            );
-            demarrer(async () => {
-              const probleme = await tenterChamps(() =>
-                suivreSoins(ficheId, champs),
-              );
-
-              if (probleme === null) {
-                fermer();
-                router.refresh();
-              } else {
-                setErreurs(probleme);
-              }
-            });
-          }}
-        >
-          <ChampsSoins
-            key={espece}
-            espece={espece}
-            suivis={soins}
-            echeances={echeances}
-            erreurs={erreurs}
-          />
-          {erreurs.formulaire && (
-            <span role="alert" className="text-[13px] text-ink-critical">
-              {erreurs.formulaire}
-            </span>
-          )}
-          <span className="flex gap-2">
-            <button
-              type="button"
-              className={BOUTON_SECONDAIRE}
-              onClick={fermer}
-            >
-              Annuler
-            </button>
-            <button type="submit" className={BOUTON} disabled={enCours}>
-              Enregistrer
-            </button>
-          </span>
-        </form>
+        <Brouillon formulaire={`soins.${ficheId}`} champs={CHAMPS_SOINS}>
+          {formulaire}
+        </Brouillon>
       ) : (
         <>
           {soins.length > 0 && (

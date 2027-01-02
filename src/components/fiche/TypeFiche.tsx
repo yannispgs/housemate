@@ -3,7 +3,8 @@
 /**
  * A fiche's subtitle — its type, its category — and the pencil that changes
  * them (household decision of 09/12/2026). Before saving, the window announces
- * what the old type stops. ⚠️ Provisional: not yet drawn in Claude Design.
+ * what the old type stops. What is chosen is kept on the phone until saved or
+ * cancelled. ⚠️ Provisional: not yet drawn in Claude Design.
  */
 import { useRouter } from "next/navigation";
 import {
@@ -15,8 +16,10 @@ import {
 import { createPortal } from "react-dom";
 import type { Nature } from "@/lib/data/views";
 import { NATURE_LABELS, NATURES } from "@/lib/data/views";
+import { CHAMPS_TYPE } from "@/lib/ui/champs-fiche";
 import { tenterMessage } from "@/lib/ui/envoi";
 import { reclasser } from "../../../app/_actions/fiche";
+import { Brouillon, type Reprise } from "../forms/Brouillon";
 import { BOUTON, BOUTON_SECONDAIRE, Champ, LISTE } from "../forms/Champ";
 import { ChoixCategorie } from "../forms/ChoixCategorie";
 import { PencilIcon } from "../icons";
@@ -29,19 +32,25 @@ function Formulaire({
   categorie,
   categories,
   consequences,
-  envoi: [enCours, demarrer],
+  transition: [enCours, demarrer],
   fermer,
-}: Readonly<{
-  ficheId: string;
-  nature: Nature;
-  categorie: string | null;
-  categories: readonly string[];
-  consequences: Readonly<Record<Nature, readonly string[]>>;
-  /** Held by the modal, which does not close while sending. */
-  envoi: readonly [boolean, TransitionStartFunction];
-  fermer: () => void;
-}>) {
-  const [choix, setChoix] = useState<Nature>(nature);
+  valeurs,
+  enregistre,
+}: Readonly<
+  {
+    ficheId: string;
+    nature: Nature;
+    categorie: string | null;
+    categories: readonly string[];
+    consequences: Readonly<Record<Nature, readonly string[]>>;
+    /** Held by the modal, which does not close while sending. */
+    transition: readonly [boolean, TransitionStartFunction];
+    fermer: () => void;
+  } & Reprise
+>) {
+  const [choix, setChoix] = useState<Nature>(
+    (valeurs.nature ?? nature) as Nature,
+  );
   const [erreur, setErreur] = useState<string | null>(null);
   const router = useRouter();
   const annonce = consequences[choix];
@@ -60,6 +69,7 @@ function Formulaire({
       );
 
       if (probleme === null) {
+        enregistre();
         fermer();
         router.refresh();
       } else {
@@ -69,15 +79,10 @@ function Formulaire({
   };
 
   return (
-    <form
-      onSubmit={enregistrer}
-      className="flex max-h-[85dvh] flex-col gap-3 overflow-y-auto rounded-[18px] bg-surface p-[18px]"
-    >
-      <h2 className="m-0 font-display text-[18px] text-ink">
-        Type et catégorie
-      </h2>
+    <form onSubmit={enregistrer} className="flex flex-col gap-3">
       <Champ libelle="Type">
         <select
+          name="nature"
           value={choix}
           onChange={event => setChoix(event.target.value as Nature)}
           className={LISTE}
@@ -89,7 +94,11 @@ function Formulaire({
           ))}
         </select>
       </Champ>
-      <ChoixCategorie categories={categories} initiale={categorie} />
+      <ChoixCategorie
+        categories={categories}
+        initiale={categorie}
+        saisie={valeurs.categorie}
+      />
 
       {annonce.length > 0 && (
         <div className="flex flex-col gap-1.5 rounded-xl bg-grid p-3">
@@ -112,7 +121,10 @@ function Formulaire({
       <div className="grid grid-cols-2 gap-2.5">
         <button
           type="button"
-          onClick={fermer}
+          onClick={() => {
+            enregistre();
+            fermer();
+          }}
           className={BOUTON_SECONDAIRE}
           disabled={enCours}
         >
@@ -146,7 +158,7 @@ export function TypeFiche({
   consequences: Readonly<Record<Nature, readonly string[]>>;
 }>) {
   const [ouvert, setOuvert] = useState(false);
-  const envoi = useTransition();
+  const transition = useTransition();
   const texte = [NATURE_LABELS[nature], categorie, ...details]
     .filter(Boolean)
     .join(" · ");
@@ -172,20 +184,30 @@ export function TypeFiche({
           <Modale
             titre="Type et catégorie"
             fermerEnDehors={false}
-            retenue={envoi[0]}
+            retenue={transition[0]}
             onClose={() => setOuvert(false)}
             className="w-[min(100%-32px,460px)]"
           >
             {fermer => (
-              <Formulaire
-                ficheId={ficheId}
-                nature={nature}
-                categorie={categorie}
-                categories={categories}
-                consequences={consequences}
-                envoi={envoi}
-                fermer={fermer}
-              />
+              <div className="flex max-h-[85dvh] flex-col gap-3 overflow-y-auto rounded-[18px] bg-surface p-[18px]">
+                <h2 className="m-0 font-display text-[18px] text-ink">
+                  Type et catégorie
+                </h2>
+                <Brouillon formulaire={`type.${ficheId}`} champs={CHAMPS_TYPE}>
+                  {reprise => (
+                    <Formulaire
+                      ficheId={ficheId}
+                      nature={nature}
+                      categorie={categorie}
+                      categories={categories}
+                      consequences={consequences}
+                      transition={transition}
+                      fermer={fermer}
+                      {...reprise}
+                    />
+                  )}
+                </Brouillon>
+              </div>
             )}
           </Modale>,
           document.body,

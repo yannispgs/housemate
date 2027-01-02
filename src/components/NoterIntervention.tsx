@@ -1,39 +1,43 @@
 "use client";
 
 /**
- * « Noter une intervention » depuis le carnet d'entretien (SPEC § 5.3,
- * décisions du 23/10/2026) : la date, le kilométrage si la fiche a un
- * compteur, ce qui a été fait — les consommables du plan et les échéances
- * liées à cocher, et des lignes libres pour ce qui est hors plan —, puis le
- * coût de l'ensemble. Tout s'enregistre d'un coup.
+ * « Noter une intervention » from the maintenance log (SPEC § 5.3, decisions of
+ * 23/10/2026): the date, the mileage if the fiche has a counter, what was done
+ * — the plan's consumables and the linked échéances to tick, and free lines for
+ * what is off plan —, then the cost of the whole. Saved in one go. What is
+ * typed is kept on the phone until saved or cancelled.
  *
- * ⚠️ Provisoire : pas encore dessiné dans Claude Design (a-dessiner.md).
+ * ⚠️ Provisional: not yet drawn in Claude Design (a-dessiner.md).
  */
 import { useState } from "react";
+import { z } from "zod";
+import { useFormDraft } from "@/hooks/use-form-draft";
 import { prochainControle } from "@/lib/data/infos";
 import { type ChampsIntervention, champsIntervention } from "@/lib/data/saisie";
 import { aujourdhuiAParis } from "@/lib/data/today";
 import { fromISO, type PlainDate, toISO } from "@/lib/domain/plain-date";
+import type { DraftFields } from "@/lib/ui/form-draft";
 import { BOUTON, BOUTON_SECONDAIRE, CHAMP, Champ } from "./forms/Champ";
 import { Modale } from "./Modale";
+import { SaisieReprise } from "./SaisieReprise";
 
-/** Ce que la fiche propose de cocher. */
+/** What the fiche offers to tick. */
 export interface OptionsIntervention {
   readonly ficheId: string;
-  /** La fiche a un compteur : le kilométrage est demandé. */
+  /** The fiche has a counter: the mileage is asked for. */
   readonly auCompteur: boolean;
   readonly consommables: readonly { id: string; intitule: string }[];
-  /** Les échéances liées qui ont une occurrence à cocher (AAAA-MM-JJ). */
+  /** The linked échéances with an occurrence to tick (YYYY-MM-DD). */
   readonly echeances: readonly {
     id: string;
     titre: string;
     occurrence: string;
     /**
-     * Un contrôle technique : il se note aussi à une date passée, avec ses
-     * défauts (décision du 12/12/2026).
+     * A technical inspection: it may also be noted on a past date, with its
+     * defects (decision of 12/12/2026).
      */
     controle: boolean;
-    /** La dernière fois qu'elle a été faite, AAAA-MM-JJ ; `null` : jamais. */
+    /** The last time it was done, YYYY-MM-DD; `null`: never. */
     dernier: string | null;
   }[];
   readonly noter: (champs: ChampsIntervention) => Promise<string | null>;
@@ -70,7 +74,7 @@ function Case({
   );
 }
 
-/** Comme un champ, mais sur plusieurs lignes : un rectangle, pas une pilule. */
+/** Like a field, but on several lines: a rectangle, not a pill. */
 export const ZONE_DE_TEXTE =
   "min-h-24 w-full min-w-0 resize-y rounded-[18px] border border-border bg-surface px-4 py-2.5 text-base leading-snug text-ink outline-none focus:border-brand-border";
 
@@ -90,6 +94,54 @@ function basculerDans(liste: readonly string[], id: string): readonly string[] {
   return liste.includes(id) ? liste.filter(x => x !== id) : [...liste, id];
 }
 
+/** `le: null`: untouched, it was done today. */
+interface Saisie {
+  le: string | null;
+  compteur: string;
+  cout: string;
+  consommables: readonly string[];
+  /** Keys of `cleEcheance`: a tick is that of one occurrence. */
+  echeances: readonly string[];
+  libres: readonly string[];
+  libre: string;
+  defauts: string;
+}
+
+/**
+ * A ticked échéance as it is held: done since by someone else, its next
+ * occurrence must not be ticked in its place.
+ */
+const cleEcheance = (e: OptionsIntervention["echeances"][number]) =>
+  `${e.id}@${e.occurrence}`;
+
+const texte = z.string();
+const liste = z.array(z.string());
+
+/** What a draft keeps; a line deleted since is dropped, and said. */
+function champs(options: OptionsIntervention): DraftFields<Saisie> {
+  const parmi = (offertes: readonly string[]) => (cochees: readonly string[]) =>
+    cochees.filter(c => offertes.includes(c));
+
+  return {
+    le: { label: "Faite le", schema: texte.nullable() },
+    compteur: { label: "Kilométrage", schema: texte },
+    cout: { label: "Coût", schema: texte },
+    consommables: {
+      label: "Consommables cochés",
+      schema: liste,
+      prune: parmi(options.consommables.map(c => c.id)),
+    },
+    echeances: {
+      label: "Échéances cochées",
+      schema: liste,
+      prune: parmi(options.echeances.map(cleEcheance)),
+    },
+    libres: { label: "Lignes ajoutées", schema: liste },
+    libre: { label: "Autre chose (hors plan)", schema: texte },
+    defauts: { label: "Défauts relevés", schema: texte },
+  };
+}
+
 function Formulaire({
   options,
   fermer,
@@ -97,11 +149,12 @@ function Formulaire({
   options: OptionsIntervention;
   fermer: () => void;
 }>) {
-  // Le jour à l'ouverture, pas celui du rendu de la page : une PWA restée
-  // ouverte la nuit garderait la veille. Le formulaire ne s'affiche qu'au
-  // clic, côté client : pas d'écart d'hydratation.
+  // The day it opens, not that of the page's render: a PWA left open overnight
+  // would keep the day before. The form only shows on a tap, on the client: no
+  // hydration mismatch.
   const [aujourdhui] = useState(() => toISO(aujourdhuiAParis()));
-  const [le, setLe] = useState(aujourdhui);
+  const [date, setLe] = useState<string | null>(null);
+  const le = date ?? aujourdhui;
   const [compteur, setCompteur] = useState("");
   const [cout, setCout] = useState("");
   const [consommables, setConsommables] = useState<readonly string[]>([]);
@@ -111,7 +164,7 @@ function Formulaire({
   const [defauts, setDefauts] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
   const [envoi, setEnvoi] = useState(false);
-  // Une échéance ne se coche qu'à la date du jour, sauf un contrôle technique
+  // An échéance is ticked on today's date only, save a technical inspection
   // (interventionValide).
   const duJour = le === aujourdhui;
   const proposees = options.echeances.filter(e => duJour || e.controle);
@@ -120,12 +173,37 @@ function Formulaire({
   const ajouterLibre = () => {
     const ligne = libre.trim();
 
-    // Deux fois la même ligne ne dit rien de plus.
+    // The same line twice says nothing more.
     if (ligne !== "" && !libres.includes(ligne)) {
       setLibres([...libres, ligne]);
       setLibre("");
     }
   };
+
+  const draft = useFormDraft<Saisie>({
+    form: `intervention.${options.ficheId}`,
+    fields: champs(options),
+    value: {
+      le: date,
+      compteur,
+      cout,
+      consommables,
+      echeances,
+      libres,
+      libre,
+      defauts,
+    },
+    onResume: saisie => {
+      setLe(saisie.le);
+      setCompteur(saisie.compteur);
+      setCout(saisie.cout);
+      setConsommables(saisie.consommables);
+      setEcheances(saisie.echeances);
+      setLibres(saisie.libres);
+      setLibre(saisie.libre);
+      setDefauts(saisie.defauts);
+    },
+  });
 
   const enregistrer = () => {
     setEnvoi(true);
@@ -140,7 +218,9 @@ function Formulaire({
           cout,
           consommables,
           proposees: options.echeances,
-          cochees: echeances,
+          cochees: options.echeances
+            .filter(e => echeances.includes(cleEcheance(e)))
+            .map(e => e.id),
           controles: options.echeances.filter(e => e.controle).map(e => e.id),
           defauts,
           libres,
@@ -149,6 +229,7 @@ function Formulaire({
       )
       .then(message => {
         if (message === null) {
+          draft.forget();
           fermer();
         } else {
           setErreur(message);
@@ -163,6 +244,7 @@ function Formulaire({
       <h2 className="m-0 font-display text-[18px] text-ink">
         Noter une intervention
       </h2>
+      <SaisieReprise draft={draft} />
       <Champ libelle="Faite le">
         <input
           type="date"
@@ -207,12 +289,14 @@ function Formulaire({
             <Case
               libelle={e.titre}
               detail="échéance"
-              coche={echeances.includes(e.id)}
-              basculer={() => setEcheances(basculerDans(echeances, e.id))}
+              coche={echeances.includes(cleEcheance(e))}
+              basculer={() =>
+                setEcheances(basculerDans(echeances, cleEcheance(e)))
+              }
             />
-            {e.controle && echeances.includes(e.id) && le !== "" && (
+            {e.controle && echeances.includes(cleEcheance(e)) && le !== "" && (
               <div className="flex flex-col gap-2 pb-2 pl-8">
-                {/* La conséquence avant l'envoi (SPEC § 3.3). */}
+                {/* The consequence before sending (SPEC § 3.3). */}
                 <span className="text-[13.5px] text-ink">
                   Prochain contrôle technique :{" "}
                   {dateLongue(
@@ -311,7 +395,10 @@ function Formulaire({
       <div className="grid grid-cols-2 gap-2.5">
         <button
           type="button"
-          onClick={fermer}
+          onClick={() => {
+            draft.forget();
+            fermer();
+          }}
           className={BOUTON_SECONDAIRE}
           disabled={envoi}
         >

@@ -145,6 +145,8 @@ function Formulaire({
   const aujourdhui = useJourCourant(rendu);
   // `null`: untouched, it follows the current day.
   const [date, setDate] = useState<string | null>(valeurs.date ?? null);
+  const [mois, setMois] = useState<string | null>(valeurs.mois ?? null);
+  const [annee, setAnnee] = useState<string | null>(valeurs.annee ?? null);
   const [motif, setMotif] = useState((valeurs.motif ?? "once") as Motif);
   // Linked to a fiche, the échéance inherits its category (§ 5.4).
   const [ficheId, setFicheId] = useState(valeurs.ficheId ?? "");
@@ -323,6 +325,7 @@ function Formulaire({
             type="date"
             className={DATE}
             value={date ?? (motif === "sinceCompletion" ? "" : aujourdhui)}
+            data-intact={date === null ? "" : undefined}
             onChange={event => setDate(event.target.value)}
             max={motif === "sinceCompletion" ? aujourdhui : undefined}
             required={motif !== "sinceCompletion"}
@@ -340,7 +343,9 @@ function Formulaire({
               <select
                 key="mois"
                 name="mois"
-                defaultValue={valeurs.mois ?? Number(aujourdhui.slice(5, 7))}
+                value={mois ?? Number(aujourdhui.slice(5, 7))}
+                data-intact={mois === null ? "" : undefined}
+                onChange={event => setMois(event.target.value)}
                 className={LISTE}
                 aria-label="Mois"
               >
@@ -371,7 +376,9 @@ function Formulaire({
                 type="number"
                 inputMode="numeric"
                 min={anneeCourante}
-                defaultValue={valeurs.annee ?? anneeCourante}
+                value={annee ?? anneeCourante}
+                data-intact={annee === null ? "" : undefined}
+                onChange={event => setAnnee(event.target.value)}
                 className={CHAMP}
                 style={{ width: "6.5rem", flex: "none" }}
                 aria-label="Année"

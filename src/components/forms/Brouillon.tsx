@@ -1,10 +1,10 @@
 "use client";
 
 /**
- * Keeps what is typed in an add form on the phone, so that a reload — the « new
- * version » banner asks for one — costs nothing. The form is drawn from the
- * values handed to it, and anew when they change: a draft taken back, or
- * « Effacer ».
+ * Keeps what is typed in a form whose fields hold their own state, so that a
+ * reload — the « new version » banner asks for one — costs nothing. The form is
+ * drawn from the values handed to it, and anew when they change: a draft taken
+ * back, or « Effacer ».
  */
 import { Fragment, type ReactNode } from "react";
 import { useSaisieFormulaire } from "@/hooks/use-saisie-formulaire";
@@ -14,8 +14,13 @@ import { SaisieReprise } from "../SaisieReprise";
 export interface Reprise {
   /** The values to open the fields on; a name absent keeps its own default. */
   readonly valeurs: Readonly<Record<string, string>>;
-  /** To call once the addition is saved. */
+  /** To call once saved, or cancelled. */
   readonly enregistre: () => void;
+  /**
+   * For a form which stays open once saved: call it as the form is sent, then
+   * what it returns once saved.
+   */
+  readonly envoi: () => () => void;
 }
 
 export function Brouillon({
@@ -29,7 +34,7 @@ export function Brouillon({
   champs: ChampsSaisie;
   children: (reprise: Reprise) => ReactNode;
 }>) {
-  const { zone, depart, draft, prete, enregistre } = useSaisieFormulaire(
+  const { zone, depart, draft, prete, enregistre, envoi } = useSaisieFormulaire(
     formulaire,
     champs,
   );
@@ -43,7 +48,7 @@ export function Brouillon({
     >
       <SaisieReprise draft={draft} />
       <Fragment key={depart.version}>
-        {children({ valeurs: depart.valeurs, enregistre })}
+        {children({ valeurs: depart.valeurs, enregistre, envoi })}
       </Fragment>
     </div>
   );

@@ -24,6 +24,8 @@ export interface Controle {
   readonly value: string;
   readonly checked?: boolean;
   readonly files?: { readonly length: number } | null;
+  /** `data-intact`: a date left to follow the current day, not typed. */
+  readonly dataset?: Readonly<Record<string, string | undefined>>;
 }
 
 /** A ticked box, or a chosen file. */
@@ -73,7 +75,15 @@ export function lireSaisie(
   );
 }
 
-function lire(controle: Controle, avant: string | undefined): string {
+function lire(
+  controle: Controle,
+  avant: string | undefined,
+): string | undefined {
+  // Untouched, nothing is kept: it will open on the day it is taken back.
+  if (controle.dataset?.intact !== undefined) {
+    return undefined;
+  }
+
   if (controle.type === "checkbox") {
     return controle.checked ? COCHE : "";
   }
@@ -91,5 +101,19 @@ export function presentes(saisie: Saisie): Record<string, string> {
     Object.entries(saisie).filter(
       (entree): entree is [string, string] => entree[1] !== undefined,
     ),
+  );
+}
+
+/**
+ * The named fields of a form which no declaration covers, hence would be lost
+ * by a reload. `exclus`: technical fields not meant to be kept.
+ */
+export function champsOublies(
+  noms: readonly string[],
+  champs: ChampsSaisie,
+  exclus: readonly string[] = [],
+): string[] {
+  return [...new Set(noms)].filter(
+    nom => !Object.hasOwn(champs, nom) && !exclus.includes(nom),
   );
 }

@@ -23,6 +23,11 @@ export interface DraftField<T> {
    * kept as shown as soon as anything else is, and never said to have changed.
    */
   suggested?: true;
+  /**
+   * The part of a taken back value which still exists: a ticked line deleted
+   * since is dropped, and said.
+   */
+  prune?: (value: T) => T;
 }
 
 /** Every field of a form's value, optional ones included. */
@@ -155,12 +160,17 @@ export function readDraft<V extends object>(
     }
 
     const current = baseline[name as keyof V];
+    const taken = field?.prune ? field.prune(parsed.data) : parsed.data;
 
-    if (isSame(parsed.data, current)) {
+    if (!isSame(taken, parsed.data)) {
+      lost.push(entry.label);
+    }
+
+    if (isSame(taken, current)) {
       continue;
     }
 
-    value[name as keyof V] = parsed.data;
+    value[name as keyof V] = taken;
     resumed = true;
     changed ||= !field?.suggested && !isSame(entry.base, current);
   }

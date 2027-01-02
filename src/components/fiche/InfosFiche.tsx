@@ -4,16 +4,19 @@
  * A fiche's basic infos (SPEC § 4.1, decisions of 27/10/2026): read at a
  * glance, editable with the same pencil as the plantation. The attributes that
  * are not its nature's (old ones, or from elsewhere) stay visible, read-only.
+ * What is typed is kept on the phone until saved or cancelled.
  * ⚠️ Provisional: not yet drawn in Claude Design.
  */
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { valeurAffichee } from "@/lib/data/fiche-vue";
 import type { Attribut } from "@/lib/data/saisie";
 import type { Nature } from "@/lib/data/views";
 import type { PlainDate } from "@/lib/domain/plain-date";
+import { champsInfos } from "@/lib/ui/champs-fiche";
 import { tenterChamps } from "@/lib/ui/envoi";
 import { renseigner } from "../../../app/_actions/fiche";
+import { Brouillon, type Reprise } from "../forms/Brouillon";
 import { BOUTON, BOUTON_SECONDAIRE } from "../forms/Champ";
 import { ChampsInfos } from "../forms/ChampsInfos";
 import { PencilIcon } from "../icons";
@@ -64,6 +67,7 @@ export function InfosFiche({
   const [erreurs, setErreurs] = useState<Readonly<Record<string, string>>>({});
   const [enCours, demarrer] = useTransition();
   const router = useRouter();
+  const champs = useMemo(() => champsInfos(nature), [nature]);
 
   const lecture =
     infos.length > 0 ? (
@@ -76,6 +80,60 @@ export function InfosFiche({
     setEdition(false);
     setErreurs({});
   };
+
+  const formulaire = ({ valeurs: saisies, enregistre }: Reprise) => (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={event => {
+        event.preventDefault();
+        const envoyes = Object.fromEntries(
+          [...new FormData(event.currentTarget).entries()].filter(
+            (e): e is [string, string] => typeof e[1] === "string",
+          ),
+        );
+        demarrer(async () => {
+          const probleme = await tenterChamps(() =>
+            renseigner(ficheId, envoyes),
+          );
+
+          if (probleme === null) {
+            enregistre();
+            fermer();
+            router.refresh();
+          } else {
+            setErreurs(probleme);
+          }
+        });
+      }}
+    >
+      <ChampsInfos
+        nature={nature}
+        valeurs={{ ...valeurs, ...saisies }}
+        erreurs={erreurs}
+        marques={marques}
+      />
+      {erreurs.formulaire && (
+        <span role="alert" className="text-[13px] text-ink-critical">
+          {erreurs.formulaire}
+        </span>
+      )}
+      <span className="flex gap-2">
+        <button
+          type="button"
+          className={BOUTON_SECONDAIRE}
+          onClick={() => {
+            enregistre();
+            fermer();
+          }}
+        >
+          Annuler
+        </button>
+        <button type="submit" className={BOUTON} disabled={enCours}>
+          Enregistrer
+        </button>
+      </span>
+    </form>
+  );
 
   return (
     <Panel className="gap-3 p-[18px]">
@@ -94,53 +152,9 @@ export function InfosFiche({
       </span>
 
       {edition ? (
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={event => {
-            event.preventDefault();
-            const champs = Object.fromEntries(
-              [...new FormData(event.currentTarget).entries()].filter(
-                (e): e is [string, string] => typeof e[1] === "string",
-              ),
-            );
-            demarrer(async () => {
-              const probleme = await tenterChamps(() =>
-                renseigner(ficheId, champs),
-              );
-
-              if (probleme === null) {
-                fermer();
-                router.refresh();
-              } else {
-                setErreurs(probleme);
-              }
-            });
-          }}
-        >
-          <ChampsInfos
-            nature={nature}
-            valeurs={valeurs}
-            erreurs={erreurs}
-            marques={marques}
-          />
-          {erreurs.formulaire && (
-            <span role="alert" className="text-[13px] text-ink-critical">
-              {erreurs.formulaire}
-            </span>
-          )}
-          <span className="flex gap-2">
-            <button
-              type="button"
-              className={BOUTON_SECONDAIRE}
-              onClick={fermer}
-            >
-              Annuler
-            </button>
-            <button type="submit" className={BOUTON} disabled={enCours}>
-              Enregistrer
-            </button>
-          </span>
-        </form>
+        <Brouillon formulaire={`infos.${ficheId}`} champs={champs}>
+          {formulaire}
+        </Brouillon>
       ) : (
         lecture
       )}

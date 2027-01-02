@@ -2,15 +2,24 @@
 
 /**
  * A fiche's title, renamed in place (SPEC § 4.2, decision of 25/10/2026): the
- * pencil opens the field, Enter or ✓ saves, Escape cancels. ⚠️ Provisional: not
- * yet drawn in Claude Design.
+ * pencil opens the field, Enter or ✓ saves, Escape cancels. What is typed is
+ * kept on the phone across a reload. ⚠️ Provisional: not yet drawn in Claude
+ * Design.
  */
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { z } from "zod";
+import { useFormDraft } from "@/hooks/use-form-draft";
 import { tenterMessage } from "@/lib/ui/envoi";
+import type { DraftFields } from "@/lib/ui/form-draft";
 import { renommer } from "../../../app/_actions/fiche";
 import { CHAMP } from "../forms/Champ";
 import { CheckIcon, PencilIcon } from "../icons";
+import { SaisieReprise } from "../SaisieReprise";
+
+const CHAMPS: DraftFields<{ titre: string }> = {
+  titre: { label: "Nom", schema: z.string() },
+};
 
 /** An icon button of the fiche, 44 px for the finger. */
 export const ICONE =
@@ -27,6 +36,13 @@ export function TitreFiche({
   const router = useRouter();
   const champ = useRef<HTMLInputElement>(null);
 
+  const draft = useFormDraft({
+    form: edition ? `titre.${ficheId}` : null,
+    fields: CHAMPS,
+    value: { titre: brouillon },
+    onResume: saisie => setBrouillon(saisie.titre),
+  });
+
   // The field opens from the pencil: the cursor goes there.
   useEffect(() => {
     if (edition) {
@@ -34,7 +50,9 @@ export function TitreFiche({
     }
   }, [edition]);
 
+  // Saved or cancelled: nothing is kept.
   const fermer = () => {
+    draft.forget();
     setEdition(false);
     setErreur(null);
   };
@@ -100,6 +118,8 @@ export function TitreFiche({
           <CheckIcon size={20} />
         </button>
       </span>
+      {/* In a heading: no dialog. */}
+      <SaisieReprise draft={draft} enLigne />
       {erreur && (
         <span className="text-[13px] font-normal text-ink-critical">
           {erreur}

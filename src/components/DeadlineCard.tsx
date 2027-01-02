@@ -540,6 +540,7 @@ export function DeadlineCard({
 
           {confirmation && deadline.controle && onControl && (
             <ConfirmerControle
+              echeanceId={deadline.id}
               dernier={deadline.controle.dernier}
               limite={deadline.controle.limite}
               onConfirm={(le, note) =>
@@ -557,6 +558,7 @@ export function DeadlineCard({
 
           {confirmation && deadline.soins && onCare && (
             <ConfirmerSoin
+              echeanceId={deadline.id}
               soins={deadline.soins}
               onConfirm={(soins, le) =>
                 onCare(soins, le).then(erreur => {

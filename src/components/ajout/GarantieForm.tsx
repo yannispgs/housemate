@@ -146,6 +146,7 @@ function Formulaire({
           type="date"
           className={DATE}
           value={achat ?? aujourdhui}
+          data-intact={achat === null ? "" : undefined}
           onChange={event => setAchat(event.target.value)}
           max={aujourdhui}
           required
