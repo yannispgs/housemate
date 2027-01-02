@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.5.0](https://github.com/yannispgs/housemate/compare/v0.4.0...v0.5.0) (2027-01-02)
+
+
+### Features
+
+* **demo:** three made-up fiches to try the forms of a fiche ([d810415](https://github.com/yannispgs/housemate/commit/d8104159d49c8fdddae7930ef245ae3b157015f1))
+* **drafts:** keep the fiche, modal and settings forms across a reload ([a76ffd0](https://github.com/yannispgs/housemate/commit/a76ffd0113165c92f72338851ca6c2aa89a98d93))
+* **drafts:** keep what is typed in the add forms across a reload ([13290ac](https://github.com/yannispgs/housemate/commit/13290ac3b7323edce4242c3482e63ff86527da4a))
+* **update-banner:** offer to reload after a release, and keep what was being typed ([f703dc3](https://github.com/yannispgs/housemate/commit/f703dc3fffab36eeeca51d7769f2bd893ac4d81e))
+* **update:** tell open pages when a new version is online ([9bd86db](https://github.com/yannispgs/housemate/commit/9bd86db9856da5312cb668420298bf05315f3d26))
+
+
+### Bug Fixes
+
+* **deps:** bump tar from 8.2.1 to 8.2.3 ([667f137](https://github.com/yannispgs/housemate/commit/667f137a528979c6351cf25aa5c0a99bfe000d03))
+* **deps:** bump tar from 8.2.1 to 8.2.3 ([3d6696e](https://github.com/yannispgs/housemate/commit/3d6696e48559194bc78ae90eedf0726739c379d9))
+* **deps:** bump ua-parser-js from 2.0.10 to 2.0.11 ([097fb75](https://github.com/yannispgs/housemate/commit/097fb75af42e091f647dedbca6a512e0c6b584d3))
+* **deps:** bump ua-parser-js from 2.0.10 to 2.0.11 ([49005ef](https://github.com/yannispgs/housemate/commit/49005efde74d93d2c3e6a7866386927cbeab0e53))
+* **drafts:** hold a save that would leave a ticked échéance out ([61e889c](https://github.com/yannispgs/housemate/commit/61e889cfa664a6c04c43915d7b22a3e57469249c))
+* **drafts:** keep the date a form showed, and recognise a visit already saved ([7b17f9c](https://github.com/yannispgs/housemate/commit/7b17f9c5b504a58e65cabae3a9a468e967107405))
+* **update:** let the banner take the height of its text ([b0d703f](https://github.com/yannispgs/housemate/commit/b0d703fa39bc79716e4e6e91844d3f92772c51df))
+
 ## [0.4.0](https://github.com/yannispgs/housemate/compare/v0.3.0...v0.4.0) (2026-12-30)
 
 
