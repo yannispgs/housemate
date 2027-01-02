@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-// Le vrai kit importe `next/headers`, qui n'existe que dans Next.
+// The real kit imports `next/headers`, which only exists in Next.
 const getSession = vi.fn();
 vi.mock("@/lib/auth/server", () => ({
   neonAuth: () => ({ getSession }),
@@ -23,22 +23,22 @@ afterEach(() => {
   getSession.mockReset();
 });
 
-describe("accès aux données côté serveur", () => {
-  it("exige l'adresse de la base", async () => {
+describe("server-side data access", () => {
+  it("requires the database address", async () => {
     vi.stubEnv("DATABASE_URL", "");
     const server = await load();
 
     expect(() => server.baseApp()).toThrow(/DATABASE_URL/);
   });
 
-  it("ouvre la base une seule fois", async () => {
+  it("opens the database only once", async () => {
     vi.stubEnv("DATABASE_URL", "postgres://app@127.0.0.1:1/base");
     const server = await load();
 
     expect(server.baseApp()).toBe(server.baseApp());
   });
 
-  it("agit au nom du compte de la session", async () => {
+  it("acts in the name of the session's account", async () => {
     vi.stubEnv("DATABASE_URL", "postgres://app@127.0.0.1:1/base");
     getSession.mockResolvedValue({ data: { user: { id: "compte-1" } } });
     const server = await load();
@@ -48,7 +48,7 @@ describe("accès aux données côté serveur", () => {
     );
   });
 
-  it("⚠️ refuse d'agir sans session", async () => {
+  it("⚠️ refuses to act without a session", async () => {
     getSession.mockResolvedValue({ data: null });
     const server = await load();
 
@@ -56,23 +56,29 @@ describe("accès aux données côté serveur", () => {
   });
 });
 
-describe("foyerConnecte", () => {
-  it("ne dit rien sans session (page de connexion)", async () => {
+describe("contexteConnecte", () => {
+  it("says nothing without a session (sign-in page)", async () => {
     getSession.mockResolvedValue({ data: null });
     commeMembre.mockClear();
     const server = await load();
 
-    expect(await server.foyerConnecte()).toBe("");
+    expect(await server.contexteConnecte()).toEqual({
+      compte: undefined,
+      foyer: "",
+    });
     expect(commeMembre).not.toHaveBeenCalled();
   });
 
-  it("lit le nom du foyer au nom du compte connecté", async () => {
+  it("names the account, and its household", async () => {
     vi.stubEnv("DATABASE_URL", "postgres://app@127.0.0.1:1/base");
     getSession.mockResolvedValue({ data: { user: { id: "compte-1" } } });
     commeMembre.mockResolvedValueOnce("Foyer Dulong");
     const server = await load();
 
-    expect(await server.foyerConnecte()).toBe("Foyer · Dulong");
+    expect(await server.contexteConnecte()).toEqual({
+      compte: "compte-1",
+      foyer: "Foyer · Dulong",
+    });
     expect(commeMembre).toHaveBeenLastCalledWith(
       expect.anything(),
       "compte-1",
@@ -80,14 +86,17 @@ describe("foyerConnecte", () => {
     );
   });
 
-  it("⚠️ ne fait jamais tomber la page si la base ne répond pas", async () => {
+  it("⚠️ never brings the page down when the database is silent", async () => {
     vi.stubEnv("DATABASE_URL", "postgres://app@127.0.0.1:1/base");
     getSession.mockResolvedValue({ data: { user: { id: "compte-1" } } });
     commeMembre.mockRejectedValueOnce(new Error("base injoignable"));
     const signale = vi.spyOn(console, "error").mockImplementation(() => {});
     const server = await load();
 
-    expect(await server.foyerConnecte()).toBe("");
+    expect(await server.contexteConnecte()).toEqual({
+      compte: "compte-1",
+      foyer: "",
+    });
     expect(signale).toHaveBeenCalled();
     signale.mockRestore();
   });

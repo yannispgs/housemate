@@ -1,23 +1,30 @@
 "use client";
 
 /**
- * Ajouter une échéance : un rappel, ou un entretien (décision du
- * 12/12/2026). La bascule en tête choisit le formulaire ; le rappel reste
- * celui d'avant.
+ * Add an échéance: a reminder, or a maintenance (decision of 12/12/2026). The
+ * toggle at the top chooses the form; the reminder's is the former one.
  */
 import { useState } from "react";
+import { z } from "zod";
+import { useFormDraft } from "@/hooks/use-form-draft";
+import type { DraftFields } from "@/lib/ui/form-draft";
 import { EcheanceForm } from "./EcheanceForm";
 import { EntretienForm, type FicheEntretenue } from "./EntretienForm";
 
-/** Ce qu'on ajoute : un rappel, ou un entretien à suivre. */
+/** What is added: a reminder, or a maintenance to follow. */
 export type Sorte = "rappel" | "entretien";
+
+/** The toggle is kept with the drafts: a reload lands on the same form. */
+const CHAMPS_SORTE: DraftFields<{ sorte: Sorte }> = {
+  sorte: { label: "Sorte d'échéance", schema: z.enum(["rappel", "entretien"]) },
+};
 
 const LIBELLES: Readonly<Record<Sorte, string>> = {
   rappel: "Rappel",
   entretien: "Entretien",
 };
 
-/** Le choix Rappel / Entretien, puis le formulaire qui va avec. */
+/** The Rappel / Entretien choice, then the matching form. */
 export function SorteEcheance({
   sorte: depart,
   fiches,
@@ -28,14 +35,20 @@ export function SorteEcheance({
 }: Readonly<{
   sorte: Sorte;
   fiches: readonly { readonly id: string; readonly titre: string }[];
-  /** Les véhicules et équipements : ceux qui ont un carnet d'entretien. */
+  /** Vehicles and equipments: those with a maintenance log. */
   entretenues: readonly FicheEntretenue[];
-  /** La fiche choisie d'avance, depuis son carnet. */
+  /** The fiche chosen in advance, from its log. */
   ficheId?: string;
   aujourdhui: string;
   categories: readonly string[];
 }>) {
   const [sorte, setSorte] = useState<Sorte>(depart);
+  useFormDraft({
+    form: `ajout.sorte.${depart}`,
+    fields: CHAMPS_SORTE,
+    value: { sorte },
+    onResume: repris => setSorte(repris.sorte),
+  });
 
   return (
     <div className="flex flex-col gap-4">

@@ -153,6 +153,7 @@ export function ChampsSoins({
   espece,
   suivis = [],
   echeances = [],
+  valeurs = {},
   erreurs = {},
 }: Readonly<{
   espece: string | null;
@@ -160,6 +161,8 @@ export function ChampsSoins({
   suivis?: readonly SoinSuivi[];
   /** The fiche's échéances that carry a care, or that one may take over. */
   echeances?: readonly EcheanceSoin[];
+  /** What had been typed, taken back from a draft, by field name. */
+  valeurs?: Readonly<Record<string, string>>;
   erreurs?: Readonly<Record<string, string>>;
 }>) {
   const aujourdhui = useJourOuverture();
@@ -169,10 +172,13 @@ export function ChampsSoins({
     const { count, unit } = suivi?.every ?? every;
 
     return {
-      suivi: suivi !== undefined,
-      nombre: String(count),
-      unite: unit,
-      dernier: "",
+      suivi:
+        valeurs[`${cle}Suivi`] === undefined
+          ? suivi !== undefined
+          : valeurs[`${cle}Suivi`] === "on",
+      nombre: valeurs[`${cle}Nombre`] ?? String(count),
+      unite: (valeurs[`${cle}Unite`] as Duration["unit"] | undefined) ?? unit,
+      dernier: valeurs[`${cle}Dernier`] ?? "",
     };
   };
   const [saisies, setSaisies] = useState<Partial<Record<CleSoin, Saisie>>>({});

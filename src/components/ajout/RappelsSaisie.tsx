@@ -1,12 +1,12 @@
 "use client";
 
 /**
- * Les rappels d'une échéance, ajoutés à la main (§ 6) : un mois avant pour ne
- * pas l'oublier, puis la veille… Chacun tient sur une ligne : son délai, son
- * unité, ses canaux en icônes (enveloppe, téléphone) et la croix pour le
- * retirer. Les champs sont numérotés dans l'ordre affiché (`rappel0Nombre`…) :
- * le formulaire arrive à plat, deux champs du même nom n'en feraient qu'un.
- * ⚠️ Provisoire : pas encore dessiné dans Claude Design.
+ * An échéance's reminders, added by hand (§ 6): a month before so as not to
+ * forget it, then the day before… Each fits on a line: its delay, its unit, its
+ * channels as icons (envelope, phone) and the cross removing it. The fields are
+ * numbered in the order shown (`rappel0Nombre`…): the form arrives flat, two
+ * fields of the same name would make one. ⚠️ Provisional: not yet drawn in
+ * Claude Design.
  */
 import { type ComponentType, useRef, useState } from "react";
 import { RAPPELS_MAX } from "@/lib/data/saisie";
@@ -14,8 +14,8 @@ import { BOUTON_SECONDAIRE, LIBELLE, LISTE, NOMBRE } from "../forms/Champ";
 import { CloseIcon, MailIcon, PhoneIcon } from "../icons";
 
 /**
- * Un canal, en pastille à cocher : pleine quand il est choisi. La case reste
- * dans la pastille, invisible, pour le clavier et les lecteurs d'écran.
+ * A channel, as a tickable pill: filled when chosen. The box stays inside the
+ * pill, invisible, for the keyboard and screen readers.
  */
 function Canal({
   name,
@@ -45,17 +45,35 @@ function Canal({
   );
 }
 
+/** How many reminders a draft holds: they are numbered without a gap. */
+function compter(valeurs: Readonly<Record<string, string>>): number {
+  let rang = 0;
+
+  while (valeurs[`rappel${rang}Nombre`] !== undefined) {
+    rang += 1;
+  }
+
+  return rang;
+}
+
 export function RappelsSaisie({
+  valeurs = {},
   erreurs,
   onLignes,
 }: Readonly<{
+  /** What had been typed, taken back from a draft, by field name. */
+  valeurs?: Readonly<Record<string, string>>;
   erreurs: Readonly<Record<string, string>>;
-  /** Un rappel ajouté ou retiré : les erreurs sont à recalculer. */
+  /** A reminder added or removed: the errors are to compute again. */
   onLignes: () => void;
 }>) {
-  // Une clé stable par rappel : en retirer un ne vide pas les suivants.
-  const suivant = useRef(0);
-  const [cles, setCles] = useState<readonly number[]>([]);
+  // The reminders taken back hold the first keys, each equal to its rank.
+  const [reprises] = useState(() => compter(valeurs));
+  // A stable key per reminder: removing one does not empty the following ones.
+  const suivant = useRef(reprises);
+  const [cles, setCles] = useState<readonly number[]>(() =>
+    Array.from({ length: reprises }, (_, rang) => rang),
+  );
 
   const ajouter = () => {
     setCles(actuelles => [...actuelles, suivant.current]);
@@ -81,16 +99,21 @@ export function RappelsSaisie({
               inputMode="numeric"
               min={0}
               required
+              defaultValue={
+                cle < reprises ? valeurs[`rappel${cle}Nombre`] : undefined
+              }
               className={NOMBRE}
-              // Quatre chiffres au plus : la ligne garde la place des canaux.
+              // Four digits at most: the line keeps room for the channels.
               style={{ width: "3.75rem", paddingInline: "0.5rem" }}
               aria-label={`Délai du rappel ${rang + 1}`}
             />
             <select
               name={`rappel${rang}Unite`}
-              defaultValue="day"
+              defaultValue={
+                (cle < reprises && valeurs[`rappel${cle}Unite`]) || "day"
+              }
               className={`${LISTE} flex-1`}
-              // Sans flèche dessinée : la marge réservée à droite est inutile.
+              // No arrow drawn: the room kept on the right is useless.
               style={{ paddingInline: "0.75rem" }}
               aria-label={`Unité du rappel ${rang + 1}, avant la date`}
             >
@@ -102,12 +125,13 @@ export function RappelsSaisie({
               name={`rappel${rang}Email`}
               libelle={`Rappel ${rang + 1} par e-mail`}
               Icone={MailIcon}
-              coche
+              coche={cle >= reprises || valeurs[`rappel${cle}Email`] === "on"}
             />
             <Canal
               name={`rappel${rang}Push`}
               libelle={`Rappel ${rang + 1} par notification`}
               Icone={PhoneIcon}
+              coche={cle < reprises && valeurs[`rappel${cle}Push`] === "on"}
             />
             <button
               type="button"

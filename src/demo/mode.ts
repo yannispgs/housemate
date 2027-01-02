@@ -1,9 +1,12 @@
+/** The account the drafts are kept under without authentication. */
+export const COMPTE_DEMO = "demo";
+
 /**
- * Les données de démonstration ne s'affichent que SANS authentification
- * (`HOUSEMATE_AUTH=desactivee` : parcours e2e, développement local). Partout
- * ailleurs — previews comme prod — les écrans lisent la base, au nom de la
- * personne connectée. La désactivation étant refusée sur Vercel
- * (`src/lib/auth/mode.ts`), aucune preview ni la prod ne montre la démo.
+ * The demonstration data only shows WITHOUT authentication
+ * (`HOUSEMATE_AUTH=desactivee`: e2e journeys, local development). Everywhere
+ * else, previews as production, the screens read the database in the name of the
+ * signed-in person. Switching it off being refused on Vercel
+ * (`src/lib/auth/mode.ts`), no preview nor production ever shows the demo.
  */
 export function demoEnabled(): boolean {
   return process.env.HOUSEMATE_AUTH === "desactivee";

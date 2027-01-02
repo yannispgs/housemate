@@ -1,0 +1,95 @@
+/**
+ * An add form read as a flat record of its named fields, which is what a draft
+ * keeps (`form-draft.ts`) and what the form takes back as its opening values.
+ * Pure: the fields are found through a function handed in.
+ *
+ * Only the declared names are ever read, so nothing else (a code, a password)
+ * can be kept.
+ *
+ * A value is `undefined` when its field is not on screen, `""` when it is
+ * empty or unticked: an unticked box is not the same as a missing one, whose
+ * own default must apply again.
+ */
+import { z } from "zod";
+import type { DraftFields } from "@/lib/ui/form-draft";
+
+export type Saisie = Readonly<Record<string, string | undefined>>;
+
+/** What a form may keep, by field name. */
+export type ChampsSaisie = DraftFields<Record<string, string | undefined>>;
+
+/** What is read from a field: an input, a select or a text area. */
+export interface Controle {
+  readonly type: string;
+  readonly value: string;
+  readonly checked?: boolean;
+  readonly files?: { readonly length: number } | null;
+}
+
+/** A ticked box, or a chosen file. */
+export const COCHE = "on";
+
+/**
+ * One field of a form. `valeurs`: the only ones it can take back, otherwise it
+ * is reported as lost. `suggested`: the form opens on a value of its own, which
+ * moves with time or with the household's records.
+ */
+export function champSaisi(
+  label: string,
+  {
+    valeurs,
+    suggested,
+  }: { valeurs?: readonly string[]; suggested?: true } = {},
+): ChampsSaisie[string] {
+  return {
+    label,
+    schema: z
+      .custom<string>(
+        v =>
+          typeof v === "string" &&
+          (valeurs === undefined || valeurs.includes(v)),
+      )
+      .optional(),
+    ...(suggested && { suggested }),
+  };
+}
+
+/**
+ * The form as it stands. A file is never read, only whether one was chosen; one
+ * chosen before a reload stays asked for (`depart`, the values the form was
+ * opened on again).
+ */
+export function lireSaisie(
+  champs: ChampsSaisie,
+  trouver: (nom: string) => Controle | null,
+  depart: Saisie = {},
+): Saisie {
+  return Object.fromEntries(
+    Object.keys(champs).map(nom => {
+      const controle = trouver(nom);
+
+      return [nom, controle === null ? undefined : lire(controle, depart[nom])];
+    }),
+  );
+}
+
+function lire(controle: Controle, avant: string | undefined): string {
+  if (controle.type === "checkbox") {
+    return controle.checked ? COCHE : "";
+  }
+
+  if (controle.type === "file") {
+    return (controle.files?.length ?? 0) > 0 || avant === COCHE ? COCHE : "";
+  }
+
+  return controle.value;
+}
+
+/** The fields a form takes back: those which were on screen. */
+export function presentes(saisie: Saisie): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(saisie).filter(
+      (entree): entree is [string, string] => entree[1] !== undefined,
+    ),
+  );
+}

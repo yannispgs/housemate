@@ -4,10 +4,16 @@
  * Add an échéance, with the four common recurrences (household decision,
  * 2026-10-13). ⚠️ Provisional: not yet drawn in Claude Design.
  */
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { forgetDrafts } from "@/hooks/use-form-draft";
 import { erreursDesRappels, type Precision, SAISONS } from "@/lib/data/saisie";
 import { type Month, monthName } from "@/lib/domain/month";
 import { fromISO } from "@/lib/domain/plain-date";
+import {
+  champsEcheance,
+  type MOTIFS_ECHEANCE,
+  PRECISIONS,
+} from "@/lib/ui/champs-ajout";
 import {
   IMPORTANCE_LABELS,
   IMPORTANCES,
@@ -15,6 +21,7 @@ import {
   type Tenure,
 } from "@/lib/ui/deadline";
 import { ajouterEcheance } from "../../../app/_actions/ajout";
+import { Brouillon, type Reprise } from "../forms/Brouillon";
 import {
   BOUTON,
   CHAMP,
@@ -30,7 +37,7 @@ import { useAjout } from "../forms/envoi";
 import { useJourCourant } from "../forms/jour";
 import { RappelsSaisie } from "./RappelsSaisie";
 
-type Motif = "once" | "interval" | "annual" | "sinceCompletion";
+type Motif = (typeof MOTIFS_ECHEANCE)[number];
 
 const MOTIFS: readonly (readonly [Motif, string])[] = [
   ["once", "Une seule fois"],
@@ -93,27 +100,63 @@ const PRECISION_LIBELLE: Readonly<Record<Precision, string>> = {
 
 const MOIS = Array.from({ length: 12 }, (_, i) => i + 1);
 
-export function EcheanceForm({
+/** The fields of the form as the server action will get them. */
+const saisis = (formulaire: HTMLFormElement) =>
+  Object.fromEntries(
+    [...new FormData(formulaire).entries()].filter(
+      ([, valeur]) => typeof valeur === "string",
+    ),
+  );
+
+interface Props {
+  readonly fiches: readonly {
+    readonly id: string;
+    readonly titre: string;
+  }[];
+  readonly aujourdhui: string;
+  readonly categories: readonly string[];
+}
+
+export function EcheanceForm(props: Props) {
+  const champs = useMemo(
+    () => champsEcheance(props.fiches.map(f => f.id)),
+    [props.fiches],
+  );
+
+  return (
+    <Brouillon formulaire="ajout.echeance" champs={champs}>
+      {reprise => <Formulaire {...props} {...reprise} />}
+    </Brouillon>
+  );
+}
+
+function Formulaire({
   fiches,
   aujourdhui: rendu,
   categories,
-}: Readonly<{
-  fiches: readonly { readonly id: string; readonly titre: string }[];
-  aujourdhui: string;
-  categories: readonly string[];
-}>) {
-  const { erreurs, enCours, envoyer } = useAjout(ajouterEcheance);
+  valeurs,
+  enregistre,
+}: Props & Reprise) {
+  const { erreurs, enCours, envoyer } = useAjout(ajouterEcheance, () => {
+    enregistre();
+    // The « Rappel / Entretien » toggle is done with too.
+    forgetDrafts("ajout.sorte.");
+  });
   const aujourdhui = useJourCourant(rendu);
   // `null`: untouched, it follows the current day.
-  const [date, setDate] = useState<string | null>(null);
-  const [motif, setMotif] = useState<Motif>("once");
+  const [date, setDate] = useState<string | null>(valeurs.date ?? null);
+  const [motif, setMotif] = useState((valeurs.motif ?? "once") as Motif);
   // Linked to a fiche, the échéance inherits its category (§ 5.4).
-  const [ficheId, setFicheId] = useState("");
-  const [importance, setImportance] = useState<Importance>("normal");
-  const [tenue, setTenue] = useState<Tenure>("souple");
-  const [precision, setPrecision] = useState<Precision>("jour");
+  const [ficheId, setFicheId] = useState(valeurs.ficheId ?? "");
+  const [importance, setImportance] = useState(
+    (valeurs.importance ?? "normal") as Importance,
+  );
+  const [tenue, setTenue] = useState((valeurs.tenue ?? "souple") as Tenure);
+  const [precision, setPrecision] = useState(
+    (valeurs.precision ?? "jour") as Precision,
+  );
   // « Régulièrement », the first time after another delay (§ 3.4c).
-  const [premierSaut, setPremierSaut] = useState(false);
+  const [premierSaut, setPremierSaut] = useState(valeurs.premierSaut === "on");
   const avecPremierSaut = motif === "interval" && premierSaut;
   const repetee = motif === "interval" || motif === "sinceCompletion";
   // Only once or every year: a day, a month or a season.
@@ -135,13 +178,18 @@ export function EcheanceForm({
         return;
       }
 
-      const champs = Object.fromEntries(
-        [...new FormData(formulaire.current).entries()].filter(
-          ([, valeur]) => typeof valeur === "string",
-        ),
+      setDirect(
+        erreursDesRappels(saisis(formulaire.current), fromISO(aujourdhui)),
       );
-      setDirect(erreursDesRappels(champs, fromISO(aujourdhui)));
     }, 0);
+
+  // Reminders taken back from a draft: one already past shows at once.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only on opening.
+  useEffect(() => {
+    if (valeurs.rappel0Nombre !== undefined) {
+      recalculer();
+    }
+  }, []);
 
   return (
     <form
@@ -154,7 +202,13 @@ export function EcheanceForm({
       className="flex flex-col gap-4"
     >
       <Champ libelle="Quoi" erreur={erreurs.titre}>
-        <input name="titre" className={CHAMP} required maxLength={120} />
+        <input
+          name="titre"
+          defaultValue={valeurs.titre}
+          className={CHAMP}
+          required
+          maxLength={120}
+        />
       </Champ>
       <Champ libelle="Quand" erreur={erreurs.motif}>
         <select
@@ -181,13 +235,13 @@ export function EcheanceForm({
               type="number"
               inputMode="numeric"
               min={1}
-              defaultValue={1}
+              defaultValue={valeurs.nombre ?? 1}
               className={NOMBRE}
               aria-label="Nombre"
             />
             <select
               name="unite"
-              defaultValue="month"
+              defaultValue={valeurs.unite ?? "month"}
               className={`${LISTE} flex-1`}
               aria-label="Unité"
             >
@@ -224,12 +278,13 @@ export function EcheanceForm({
               type="number"
               inputMode="numeric"
               min={1}
+              defaultValue={valeurs.premierNombre}
               className={NOMBRE}
               aria-label="Première fois : nombre"
             />
             <select
               name="premierUnite"
-              defaultValue="year"
+              defaultValue={valeurs.premierUnite ?? "year"}
               className={`${LISTE} flex-1`}
               aria-label="Première fois : unité"
             >
@@ -250,7 +305,7 @@ export function EcheanceForm({
             onChange={event => setPrecision(event.target.value as Precision)}
             className={LISTE}
           >
-            {(["jour", "mois", "saison"] as const).map(valeur => (
+            {PRECISIONS.map(valeur => (
               <option key={valeur} value={valeur}>
                 {PRECISION_LIBELLE[valeur]}
               </option>
@@ -285,7 +340,7 @@ export function EcheanceForm({
               <select
                 key="mois"
                 name="mois"
-                defaultValue={Number(aujourdhui.slice(5, 7))}
+                defaultValue={valeurs.mois ?? Number(aujourdhui.slice(5, 7))}
                 className={LISTE}
                 aria-label="Mois"
               >
@@ -299,7 +354,7 @@ export function EcheanceForm({
               <select
                 key="saison"
                 name="saison"
-                defaultValue="printemps"
+                defaultValue={valeurs.saison ?? "printemps"}
                 className={LISTE}
                 aria-label="Saison"
               >
@@ -316,7 +371,7 @@ export function EcheanceForm({
                 type="number"
                 inputMode="numeric"
                 min={anneeCourante}
-                defaultValue={anneeCourante}
+                defaultValue={valeurs.annee ?? anneeCourante}
                 className={CHAMP}
                 style={{ width: "6.5rem", flex: "none" }}
                 aria-label="Année"
@@ -370,7 +425,7 @@ export function EcheanceForm({
             type="number"
             inputMode="numeric"
             min={0}
-            defaultValue={7}
+            defaultValue={valeurs.preavisJours ?? 7}
             className={CHAMP}
           />
         </Champ>
@@ -386,19 +441,27 @@ export function EcheanceForm({
               type="number"
               inputMode="numeric"
               min={0}
-              defaultValue={3}
+              defaultValue={valeurs.toleranceJours ?? 3}
               className={CHAMP}
             />
           </Champ>
         )}
       </Ligne>
-      <RappelsSaisie erreurs={direct ?? erreurs} onLignes={recalculer} />
+      <RappelsSaisie
+        valeurs={valeurs}
+        erreurs={direct ?? erreurs}
+        onLignes={recalculer}
+      />
       <Champ
         libelle="Notifications push"
         aide="Pour toi seulement : selon le tableau de Réglages, ou une exception pour cette échéance."
         erreur={erreurs.notifier}
       >
-        <select name="notifier" defaultValue="" className={LISTE}>
+        <select
+          name="notifier"
+          defaultValue={valeurs.notifier ?? ""}
+          className={LISTE}
+        >
           <option value="">Selon mes réglages</option>
           <option value="oui">Toujours me notifier</option>
           <option value="non">Ne jamais me notifier</option>
@@ -426,7 +489,11 @@ export function EcheanceForm({
         </Champ>
       )}
       {ficheId === "" && (
-        <ChoixCategorie categories={categories} erreur={erreurs.categorie} />
+        <ChoixCategorie
+          categories={categories}
+          saisie={valeurs.categorie}
+          erreur={erreurs.categorie}
+        />
       )}
       <ErreurFormulaire erreur={erreurs.formulaire} />
       <button type="submit" className={BOUTON} disabled={enCours || bloque}>
