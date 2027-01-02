@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * Choisir la catégorie — un thème (SPEC § 5.4) — dans la liste du foyer, ou
- * en créer une nouvelle : la liste s'enrichit à l'usage. ⚠️ Provisoire : pas
- * encore dessiné dans Claude Design.
+ * Choose the category — a theme (SPEC § 5.4) — in the household's list, or
+ * create a new one: the list grows with use. ⚠️ Provisional: not yet drawn in
+ * Claude Design.
  */
 import { useState } from "react";
 import { CHAMP, Champ, LISTE } from "./Champ";
@@ -13,21 +13,29 @@ const NOUVELLE = "__nouvelle__";
 export function ChoixCategorie({
   categories,
   initiale = null,
+  saisie,
   erreur,
 }: Readonly<{
   categories: readonly string[];
-  /** Celle de la fiche qu'on modifie ; `null` pour « Aucune ». */
+  /** That of the fiche being edited; `null` for « Aucune ». */
   initiale?: string | null;
+  /** What had been typed, taken back from a draft. */
+  saisie?: string;
   erreur?: string;
 }>) {
-  const [choix, setChoix] = useState(initiale ?? "");
-  const nouvelle = choix === NOUVELLE;
-  // Une catégorie écrite autrement que dans la liste (« cuisine ») reste
-  // choisie telle quelle.
+  // A category written otherwise than in the list (« cuisine ») stays chosen
+  // as it is.
   const proposees =
     initiale === null || categories.includes(initiale)
       ? categories
       : [initiale, ...categories];
+  // A name taken back that is not offered was typed as a new category.
+  const inedite =
+    saisie !== undefined && saisie !== "" && !proposees.includes(saisie);
+  const [choix, setChoix] = useState(
+    inedite ? NOUVELLE : (saisie ?? initiale ?? ""),
+  );
+  const nouvelle = choix === NOUVELLE;
 
   return (
     <Champ
@@ -36,7 +44,7 @@ export function ChoixCategorie({
       erreur={erreur}
     >
       <select
-        // Le champ texte porte la valeur quand on crée une catégorie.
+        // The text field carries the value when a category is being created.
         name={nouvelle ? undefined : "categorie"}
         value={choix}
         onChange={event => setChoix(event.target.value)}
@@ -53,6 +61,7 @@ export function ChoixCategorie({
       {nouvelle && (
         <input
           name="categorie"
+          defaultValue={inedite ? saisie : undefined}
           className={CHAMP}
           maxLength={120}
           placeholder="Nom de la catégorie"

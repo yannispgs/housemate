@@ -5,12 +5,15 @@
  * frieze alone; the pencil opens editing: tap cells to choose months and
  * volume, and each period so formed gets its interval. From a 14-day interval
  * a « Arroser » reminder is born on its own, and the form announces it before
- * saving.
+ * saving. The months and intervals chosen are kept on the phone until saved or
+ * cancelled.
  * ⚠️ Provisional: mockup approved by the owner (PR #69), not yet drawn in
  * Claude Design.
  */
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { z } from "zod";
+import { useFormDraft } from "@/hooks/use-form-draft";
 import {
   appelleUnRappel,
   type IntervalleArrosage,
@@ -26,26 +29,62 @@ import {
 } from "@/lib/domain/arrosage";
 import type { Month } from "@/lib/domain/month";
 import { tenterMessage } from "@/lib/ui/envoi";
+import type { DraftFields } from "@/lib/ui/form-draft";
 import { arroser } from "../../../app/_actions/fiche";
 import { BOUTON, BOUTON_SECONDAIRE, LISTE, NOMBRE } from "../forms/Champ";
 import { PencilIcon } from "../icons";
+import { SaisieReprise } from "../SaisieReprise";
 import { Panel, SectionLabel } from "../Screen";
 import { FriseMois } from "./FriseMois";
 
 const cle = (du: Month, volume: Volume) => `${volume}-${du}`;
 
+/** An interval as typed: an emptied number stays empty. */
+interface IntervalleSaisi {
+  readonly count: string;
+  readonly unit: IntervalleArrosage["unit"];
+}
+
+interface Saisie {
+  mois: readonly (Volume | null)[];
+  intervalles: Record<string, IntervalleSaisi>;
+}
+
+const CHAMPS: DraftFields<Saisie> = {
+  mois: {
+    label: "Mois arrosés",
+    schema: z.array(z.enum(VOLUMES).nullable()).length(12),
+  },
+  intervalles: {
+    label: "Intervalles",
+    schema: z.record(
+      z.string(),
+      z.object({ count: z.string(), unit: z.enum(["day", "week"]) }),
+    ),
+  },
+};
+
+/** The interval typed, as a number: `NaN` while the field is empty. */
+const lu = (saisi: IntervalleSaisi | undefined) =>
+  saisi && {
+    count: saisi.count === "" ? Number.NaN : Number(saisi.count),
+    unit: saisi.unit,
+  };
+
 /** One period and its interval, editable in place. */
 function LignePeriode({
   periode,
+  saisi,
   changer,
 }: Readonly<{
   periode: PeriodeArrosage;
-  changer: (every: IntervalleArrosage) => void;
+  /** What was typed, if anything was. */
+  saisi: IntervalleSaisi | undefined;
+  changer: (every: IntervalleSaisi) => void;
 }>) {
   const titre = `${libellePlage(periode)} · ${VOLUME_LABELS[periode.volume].toLowerCase()}`;
   const { every } = periode;
-  // The raw text is kept apart: an emptied field must stay empty.
-  const [saisie, setSaisie] = useState(String(every.count));
+  const nombre = saisi?.count ?? String(every.count);
   const probleme = problemeDePeriodes([periode]);
   const debut = every.count === 1 ? "Chaque" : "Tous les";
 
@@ -60,15 +99,8 @@ function LignePeriode({
           type="number"
           inputMode="numeric"
           min={1}
-          value={saisie}
-          onChange={e => {
-            setSaisie(e.target.value);
-            changer({
-              ...every,
-              count:
-                e.target.value === "" ? Number.NaN : Number(e.target.value),
-            });
-          }}
+          value={nombre}
+          onChange={e => changer({ count: e.target.value, unit: every.unit })}
           aria-label={`Intervalle, ${titre}`}
           className={NOMBRE}
         />
@@ -76,7 +108,7 @@ function LignePeriode({
           value={every.unit}
           onChange={e =>
             changer({
-              ...every,
+              count: nombre,
               unit: e.target.value as IntervalleArrosage["unit"],
             })
           }
@@ -107,24 +139,41 @@ export function ArrosageFiche({
   const depart = () => moisArroses(periodes);
   const intervallesDeDepart = () =>
     Object.fromEntries(
-      periodes.map(p => [cle(p.du, p.volume), p.every] as const),
+      periodes.map(
+        p =>
+          [
+            cle(p.du, p.volume),
+            { count: String(p.every.count), unit: p.every.unit },
+          ] as const,
+      ),
     );
   const [mois, setMois] = useState<readonly (Volume | null)[]>(depart);
   const [intervalles, setIntervalles] =
-    useState<Record<string, IntervalleArrosage>>(intervallesDeDepart);
+    useState<Record<string, IntervalleSaisi>>(intervallesDeDepart);
   const [edition, setEdition] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, demarrer] = useTransition();
   const router = useRouter();
 
-  const courantes = periodesDeMois(
-    mois,
-    (du, volume) => intervalles[cle(du, volume)],
+  const courantes = periodesDeMois(mois, (du, volume) =>
+    lu(intervalles[cle(du, volume)]),
   );
   const aucune = edition ? false : courantes.length === 0;
   const valides = problemeDePeriodes(courantes) === null;
 
+  const draft = useFormDraft<Saisie>({
+    form: edition ? `arrosage.${ficheId}` : null,
+    fields: CHAMPS,
+    value: { mois, intervalles },
+    onResume: saisie => {
+      setMois(saisie.mois);
+      setIntervalles(saisie.intervalles);
+    },
+  });
+
+  // « Annuler »: back to what the fiche has, and nothing is kept.
   const fermer = () => {
+    draft.forget();
     setMois(depart());
     setIntervalles(intervallesDeDepart());
     setErreur(null);
@@ -188,6 +237,7 @@ export function ArrosageFiche({
       )}
       {edition && (
         <>
+          <SaisieReprise draft={draft} />
           <span className="text-[13px] text-ink-secondary">
             Touche une case pour arroser ce mois-là ; touche-la de nouveau pour
             l'enlever.
@@ -197,6 +247,7 @@ export function ArrosageFiche({
               <LignePeriode
                 key={cle(p.du, p.volume)}
                 periode={p}
+                saisi={intervalles[cle(p.du, p.volume)]}
                 changer={every =>
                   setIntervalles({
                     ...intervalles,
@@ -228,6 +279,7 @@ export function ArrosageFiche({
                   );
 
                   if (probleme === null) {
+                    draft.forget();
                     setErreur(null);
                     setEdition(false);
                     router.refresh();

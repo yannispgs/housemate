@@ -6,6 +6,7 @@ import { GarantieForm } from "@/components/ajout/GarantieForm";
 import { SorteEcheance } from "@/components/ajout/SorteEcheance";
 import { Panel, Screen } from "@/components/Screen";
 import { demoEnabled } from "@/demo/mode";
+import { SAISIE_DEMO } from "@/demo/saisie";
 import {
   avecEntretien,
   categoriesProposees,
@@ -42,6 +43,37 @@ const CHOIX = [
   },
 ] as const;
 
+/** What the forms offer: the household's, or the demonstration's. */
+async function proposees() {
+  if (demoEnabled()) {
+    return SAISIE_DEMO;
+  }
+
+  const [lues, employees, saisies, places] = await enMonNom(tx =>
+    Promise.all([
+      listerFiches(tx),
+      listerCategories(tx),
+      listerMarques(tx),
+      listerEmplacements(tx),
+    ]),
+  );
+
+  return {
+    fiches: lues.map(f => ({ id: f.id, titre: f.titre })),
+    // Those that have a maintenance log (§ 5.3).
+    entretenues: lues
+      .filter(f => avecEntretien(f.nature))
+      .map(f => ({
+        id: f.id,
+        titre: f.titre,
+        vehicule: f.nature === "vehicule",
+      })),
+    categories: categoriesProposees(employees),
+    emplacements: emplacementsProposes(places),
+    marques: marquesConnues(saisies),
+  };
+}
+
 /**
  * ⚠️ Provisional screen: adding is not yet drawn in Claude Design
  * (`a-dessiner.md`, § 2.2 and 2.3). It reuses the redesign's elements.
@@ -52,18 +84,6 @@ export default async function Page({
   searchParams: Promise<{ type?: string; sorte?: string; fiche?: string }>;
 }>) {
   const { type, sorte, fiche } = await searchParams;
-
-  if (demoEnabled()) {
-    return (
-      <Screen title="Ajouter">
-        <Panel className="p-[18px]">
-          <p className="m-0 text-[14.5px] text-ink-secondary">
-            L'ajout demande une connexion : indisponible en démonstration.
-          </p>
-        </Panel>
-      </Screen>
-    );
-  }
 
   await connection();
   const aujourdhui = toISO(aujourdhuiAParis());
@@ -94,25 +114,8 @@ export default async function Page({
     );
   }
 
-  const [lues, employees, saisies, places] = await enMonNom(tx =>
-    Promise.all([
-      listerFiches(tx),
-      listerCategories(tx),
-      listerMarques(tx),
-      listerEmplacements(tx),
-    ]),
-  );
-  const fiches = lues.map(f => ({ id: f.id, titre: f.titre }));
-  // Those that have a maintenance log (§ 5.3).
-  const entretenues = lues
-    .filter(f => avecEntretien(f.nature))
-    .map(f => ({
-      id: f.id,
-      titre: f.titre,
-      vehicule: f.nature === "vehicule",
-    }));
-  const categories = categoriesProposees(employees);
-  const marques = marquesConnues(saisies);
+  const { fiches, entretenues, categories, emplacements, marques } =
+    await proposees();
 
   return (
     <Screen
@@ -142,7 +145,7 @@ export default async function Page({
         {choix.type === "fiche" && (
           <FicheForm
             categories={categories}
-            emplacements={emplacementsProposes(places)}
+            emplacements={emplacements}
             marques={marques}
           />
         )}

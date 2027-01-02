@@ -3,26 +3,26 @@
 @import "./frise.css";
 
 /*
- * Couche sémantique — le pont entre les jetons d'Organic et les composants.
+ * Semantic layer: the bridge between Organic's tokens and the components.
  *
- * Les maquettes Claude Design ne consomment JAMAIS `--color-*` directement :
- * elles écrivent `var(--page)`, `var(--brand)`, `var(--ink-primary)`. Ces
- * alias sont donc le contrat entre le design et le code, et leurs noms sont
- * imposés par les maquettes — ne pas les renommer.
+ * The Claude Design mockups NEVER use `--color-*` directly: they write
+ * `var(--page)`, `var(--brand)`, `var(--ink-primary)`. These aliases are thus
+ * the contract between design and code, and their names are set by the
+ * mockups: do not rename them.
  *
- * SOURCE : `design_handoff_housemate/README.md`, section « Rôles sémantiques
- * de l'application ». Les deux jeux de valeurs y sont donnés explicitement.
+ * SOURCE: `design_handoff_housemate/README.md`, section « Rôles sémantiques de
+ * l'application ». Both sets of values are given there explicitly.
  *
- * Le mode sombre est livré (Réglages : Clair, Sombre, Auto). Ses valeurs
- * sont celles du handoff, qui concordent désormais avec `valsTheme()` dans
- * `Ecran.dc.html`. En sombre, les titres passent en Young Serif : Caprasimo
- * s'épaissit trop sur fond sombre.
+ * The dark mode is shipped (Réglages: Clair, Sombre, Auto). Its values are the
+ * handoff's, which now agree with `valsTheme()` in `Ecran.dc.html`. In dark
+ * mode, titles switch to Young Serif: Caprasimo gets too heavy on a dark
+ * background.
  */
 
 @theme inline {
-  /* Polices : `font-display` (titres) et `font-text` (le reste). Pas
-     `--font-heading` ici : Tailwind émettrait `--font-heading:
-     var(--font-heading)`, une variable qui se référence elle-même. */
+  /* Fonts: `font-display` (titles) and `font-text` (the rest). Not
+     `--font-heading` here: Tailwind would emit `--font-heading:
+     var(--font-heading)`, a variable referring to itself. */
   --font-display: var(--font-heading);
   --font-text: var(--font-body);
 
@@ -68,24 +68,31 @@
   --brand-ink: var(--color-accent-700);
 
   --ink-critical: #d03b3b;
-  /* Texte posé sur un fond --ink-critical (bouton « Supprimer »). */
+  /* Text laid on an --ink-critical background (« Supprimer » button). */
   --on-critical: #fff;
   --ink-serious: #ec835a;
   --ink-warning: #fab219;
   --ink-good: #0ca30c;
   --critical-tint: color-mix(in srgb, #d03b3b 14%, var(--page));
-  /* Le texte des seuils de la frise des températures : --ink-serious et
-     --ink-critical, foncés pour tenir 4,5:1 sur la surface (5,1 et 5,1). */
+  /* The text of the thresholds on the temperature frieze: --ink-serious and
+     --ink-critical, darkened to hold 4.5:1 on the surface (5.1 and 5.1). */
   --seuil-degats: #a14608;
   --seuil-mort: #b42e2e;
+
+  /* The « new version » banner takes room: `--update-h` is its height, measured
+     by the banner itself, which the full-screen overlays and the modals leave
+     free. `--encoche` is the notch still to clear under it: none once the
+     banner, topmost, has cleared it. */
+  --update-h: 0px;
+  --encoche: env(safe-area-inset-top);
 }
 
 /*
- * Mode sombre — valeurs du handoff. La bascule manuelle doit gagner dans les
- * deux sens, d'où les deux portées.
+ * Dark mode: the handoff's values. The manual switch must win both ways, hence
+ * the two scopes.
  *
- * Le lissage de police est exigé par le handoff : sans lui, macOS épaissit le
- * texte clair sur fond sombre.
+ * The handoff requires font smoothing: without it, macOS thickens light text on
+ * a dark background.
  */
 @media (prefers-color-scheme: dark) {
   :root:where(:not([data-theme="light"])) {
@@ -94,7 +101,7 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
 
-    /* Titres en Young Serif : Caprasimo s'épaissit trop sur fond sombre. */
+    /* Titles in Young Serif: Caprasimo gets too heavy on a dark background. */
     --font-heading:
       var(--font-heading-dark-loaded), "Young Serif", Georgia, serif;
 
@@ -118,8 +125,8 @@
     --ink-warning: #f3c655;
     --ink-good: #5fcf7a;
     --critical-tint: color-mix(in srgb, #f07a7a 22%, #2a2b2e);
-    --seuil-degats: #f2a07c; /* 4,85:1 sur la surface */
-    --seuil-mort: #f59a9a; /* 4,79:1 */
+    --seuil-degats: #f2a07c; /* 4.85:1 on the surface */
+    --seuil-mort: #f59a9a; /* 4.79:1 */
   }
 }
 
@@ -152,19 +159,34 @@
   --ink-warning: #f3c655;
   --ink-good: #5fcf7a;
   --critical-tint: color-mix(in srgb, #f07a7a 22%, #2a2b2e);
-  --seuil-degats: #f2a07c; /* 4,85:1 sur la surface */
-  --seuil-mort: #f59a9a; /* 4,79:1 */
+  --seuil-degats: #f2a07c; /* 4.85:1 on the surface */
+  --seuil-mort: #f59a9a; /* 4.79:1 */
+}
+
+html:has([data-update-banner]) {
+  --encoche: 0px;
+}
+
+html:has([data-update-banner]) dialog:modal {
+  top: var(--update-h);
+  max-height: calc(100% - var(--update-h) - 1em - 6px);
+}
+
+/* A card which scrolls by itself stays within that room: one scroll, and its
+   last buttons in sight. */
+html:has([data-update-banner]) dialog:modal > .overflow-y-auto {
+  max-height: min(85dvh, calc(100dvh - var(--update-h) - 2em));
 }
 
 /*
- * Styles de base, DANS la couche `base` : hors couche, ils l'emporteraient sur
- * les utilitaires Tailwind, et un `h1` ou un bouton ne pourrait plus suivre la
- * maquette.
+ * Base styles, IN the `base` layer: outside a layer they would win over the
+ * Tailwind utilities, and an `h1` or a button could no longer follow the
+ * mockup.
  */
 @layer base {
-  /* Pas de flèches ±1 sur les champs numériques (owner, 12/12/2026) : on y
-     tape des kilomètres et des prix, jamais un pas d'une unité. Le clavier
-     numérique et la validation min/max restent. */
+  /* No ±1 arrows on number fields (owner, 12/12/2026): kilometres and prices
+     are typed there, never a step of one unit. The numeric keyboard and the
+     min/max validation stay. */
   input[type="number"] {
     appearance: textfield;
   }
@@ -202,7 +224,7 @@
     color: inherit;
   }
 
-  /* États d'interaction thématisés — jamais les défauts du navigateur. */
+  /* Themed interaction states, never the browser's defaults. */
   :focus {
     outline: none;
   }
@@ -218,9 +240,9 @@
 }
 
 /*
- * Cible tactile d'au moins 44 px (conventions § 7) sans changer la taille
- * VISIBLE : une zone invisible, centrée, déborde autour des petites commandes
- * de la maquette (pilules de 36 px, étiquettes cliquables, liens discrets).
+ * A touch target of at least 44 px (conventions § 7) without changing the
+ * VISIBLE size: an invisible, centred area overflows around the mockup's small
+ * controls (36 px pills, clickable tags, discreet links).
  */
 @layer utilities {
   .touch-target {
@@ -239,11 +261,11 @@
 }
 
 /*
- * Mobile, pendant la frappe : l'en-tête et la barre d'onglets s'effacent tant
- * qu'un champ qui ouvre le clavier a le focus (décision du foyer, 2026-10-21) ;
- * le clavier prend déjà plus de la moitié de l'écran. Sur bureau, ces deux
- * barres sont déjà masquées. Un appui commencé pendant la frappe les garde
- * effacées jusqu'au relâchement (`useAppuiEnSaisie`).
+ * Mobile, while typing: the header and the tab bar fade out as long as a field
+ * which opens the keyboard has the focus (household decision, 2026-10-21); the
+ * keyboard already takes more than half of the screen. On desktop, both bars
+ * are already hidden. A press started while typing keeps them hidden until it
+ * is released (`useAppuiEnSaisie`).
  */
 @layer utilities {
   [data-appui-en-saisie] .masque-en-saisie {

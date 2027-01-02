@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { demoEnabled } from "@/demo/mode";
 import { avecMarqueConnue, lireInfos } from "@/lib/data/infos";
 import {
   arrosageSaisie,
@@ -62,6 +63,11 @@ export async function renommer(
     return Object.values(saisie.erreurs)[0] ?? "Saisie invalide.";
   }
 
+  // Demonstration: nothing to write into.
+  if (demoEnabled()) {
+    return null;
+  }
+
   const fait = await enMonNom(async tx => {
     const renommee = await renommerFiche(tx, id.data, saisie.valeur.titre);
 
@@ -100,6 +106,11 @@ export async function reclasser(
 
   if (!saisie.ok) {
     return Object.values(saisie.erreurs)[0] ?? "Saisie invalide.";
+  }
+
+  // Demonstration: nothing to write into.
+  if (demoEnabled()) {
+    return null;
   }
 
   const { nature, categorie } = saisie.valeur;
@@ -159,6 +170,11 @@ export async function situer(
     return Object.values(saisie.erreurs)[0] ?? "Saisie invalide.";
   }
 
+  // Demonstration: nothing to write into.
+  if (demoEnabled()) {
+    return null;
+  }
+
   const fait = await enMonNom(async tx =>
     modifierPlante(tx, id.data, {
       pot: saisie.valeur.potOuTerre,
@@ -200,6 +216,11 @@ export async function arroser(
 
   if (!saisie.ok) {
     return Object.values(saisie.erreurs)[0] ?? "Saisie invalide.";
+  }
+
+  // Demonstration: nothing to write into.
+  if (demoEnabled()) {
+    return null;
   }
 
   const fait = await enMonNom(tx =>
@@ -283,6 +304,11 @@ export async function renseigner(
 
   if (!id.success) {
     return { formulaire: INTROUVABLE };
+  }
+
+  // Demonstration: nothing to write into.
+  if (demoEnabled()) {
+    return null;
   }
 
   const erreurs = await enMonNom(async tx => {

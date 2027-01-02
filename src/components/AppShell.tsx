@@ -1,21 +1,24 @@
 "use client";
 
 /**
- * Coquille de l'application (handoff de design, § « Chrome mobile » et
- * « Chrome bureau »).
+ * The application's shell (design handoff, § « Chrome mobile » and « Chrome
+ * bureau »).
  *
- * Mobile : l'en-tête (marque et toggle Échéances / Fiches, caché sur
- * Réglages, qui n'appartient à aucun des deux), le contenu qui défile, la barre d'onglets en bas. Bureau (`md` et plus) : un en-tête
- * horizontal qui porte aussi les onglets et les actions.
+ * Mobile: the header (brand and the Échéances / Fiches toggle, hidden on
+ * Réglages, which belongs to neither), the scrolling content, the tab bar at
+ * the bottom. Desktop (`md` and up): a horizontal header which also carries the
+ * tabs and the actions.
  *
- * Mobile, pendant la frappe, l'en-tête et la barre d'onglets s'effacent
- * (`.masque-en-saisie`, voir `globals.css`) pour laisser la place au clavier,
- * et le champ où l'on écrit reste en vue (`useChampVisible`). Un appui commencé
- * pendant la frappe les garde effacées jusqu'au relâchement (`useAppuiEnSaisie`).
+ * Mobile, while typing, the header and the tab bar fade out
+ * (`.masque-en-saisie`, see `globals.css`) to leave room to the keyboard, and
+ * the field being written stays in view (`useChampVisible`). A press started
+ * while typing keeps them hidden until it is released (`useAppuiEnSaisie`).
  *
- * Client component : l'onglet actif dépend du chemin courant. La barre d'état
- * et l'indicateur d'accueil de la maquette ne sont pas dessinés : ce sont les
- * zones sûres du système.
+ * The « new version » banner comes first, and stays while typing.
+ *
+ * Client component: the active tab depends on the current path. The mockup's
+ * status bar and home indicator are not drawn: they are the system's safe
+ * areas.
  */
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -27,6 +30,7 @@ import {
   isActive,
   SETTINGS,
 } from "@/lib/navigation";
+import { BandeauMiseAJour } from "./BandeauMiseAJour";
 import {
   CalendarIcon,
   ClockIcon,
@@ -47,7 +51,7 @@ function Brand() {
   );
 }
 
-/** Le toggle Échéances / Fiches : les deux destinations de même rang. */
+/** The Échéances / Fiches toggle: the two destinations of equal rank. */
 function DomainToggle({
   pathname,
   compact,
@@ -114,7 +118,7 @@ function TabBar({ pathname }: Readonly<{ pathname: string }>) {
         DEADLINE_TABS.map((entry, index) =>
           tab(entry.href, entry.label, TAB_ICONS[index] ?? CalendarIcon),
         )}
-      {/* Ajouter : l'écran d'ajout, provisoire (pas encore dessiné). */}
+      {/* Ajouter: the add screen, provisional (not drawn yet). */}
       <Link
         href="/ajouter"
         aria-current={pathname.startsWith("/ajouter") ? "page" : undefined}
@@ -198,7 +202,7 @@ export function AppShell({
   household,
   children,
 }: Readonly<{
-  /** « Foyer · … » dans l'en-tête du bureau ; vide tant qu'il n'est pas connu. */
+  /** « Foyer · … » in the desktop header; empty while it is not known. */
   household: string;
   children: ReactNode;
 }>) {
@@ -208,7 +212,8 @@ export function AppShell({
 
   return (
     <div className="shell flex h-dvh flex-col overflow-hidden bg-page text-ink">
-      <header className="masque-en-saisie flex flex-none items-start justify-between gap-3.5 px-[22px] pt-[max(env(safe-area-inset-top),14px)] pb-2.5 md:hidden">
+      <BandeauMiseAJour />
+      <header className="masque-en-saisie flex flex-none items-start justify-between gap-3.5 px-[22px] pt-[max(var(--encoche),14px)] pb-2.5 md:hidden">
         <Brand />
         {!isActive(SETTINGS.href, pathname) && (
           <DomainToggle pathname={pathname} compact={false} />

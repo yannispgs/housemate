@@ -7,7 +7,10 @@
  * 12/12/2026.
  */
 import { useState } from "react";
+import { forgetDrafts } from "@/hooks/use-form-draft";
+import { CHAMPS_ENTRETIEN } from "@/lib/ui/champs-ajout";
 import { ajouterEntretien } from "../../../app/_actions/ajout";
+import { Brouillon, type Reprise } from "../forms/Brouillon";
 import { BOUTON, CHAMP, Champ, DATE, LISTE, NOMBRE } from "../forms/Champ";
 import { ErreurFormulaire } from "../forms/ErreurFormulaire";
 import { useAjout } from "../forms/envoi";
@@ -21,26 +24,46 @@ export interface FicheEntretenue {
   readonly vehicule: boolean;
 }
 
+interface Props {
+  /** The household's vehicles and equipments. */
+  readonly fiches: readonly FicheEntretenue[];
+  /** The fiche chosen in advance, from its log. */
+  readonly ficheId?: string;
+  readonly aujourdhui: string;
+}
+
 /**
  * The form of maintenance to follow. The kilometres only appear for a vehicle.
  */
-export function EntretienForm({
+export function EntretienForm(props: Props) {
+  return (
+    // One draft per starting point: from a log, or from « Ajouter ».
+    <Brouillon
+      formulaire={`ajout.entretien.${props.ficheId || "libre"}`}
+      champs={CHAMPS_ENTRETIEN}
+    >
+      {reprise => <Formulaire {...props} {...reprise} />}
+    </Brouillon>
+  );
+}
+
+function Formulaire({
   fiches,
   ficheId = "",
   aujourdhui: rendu,
-}: Readonly<{
-  /** The household's vehicles and equipments. */
-  fiches: readonly FicheEntretenue[];
-  /** The fiche chosen in advance, from its log. */
-  ficheId?: string;
-  aujourdhui: string;
-}>) {
-  const { erreurs, enCours, envoyer } = useAjout(ajouterEntretien);
+  valeurs,
+  enregistre,
+}: Props & Reprise) {
+  const { erreurs, enCours, envoyer } = useAjout(ajouterEntretien, () => {
+    enregistre();
+    // The « Rappel / Entretien » toggle is done with too.
+    forgetDrafts("ajout.sorte.");
+  });
   const aujourdhui = useJourCourant(rendu);
   // Coming from a fiche missing from the list, nothing is chosen in advance:
   // the maintenance would silently go to another vehicle.
   const [choisie, setChoisie] = useState(
-    ficheId === "" ? (fiches[0]?.id ?? "") : ficheId,
+    valeurs.ficheId ?? (ficheId === "" ? (fiches[0]?.id ?? "") : ficheId),
   );
   const connue = fiches.find(f => f.id === choisie);
 
@@ -77,6 +100,7 @@ export function EntretienForm({
       <Champ libelle="Quoi" erreur={erreurs.intitule}>
         <input
           name="intitule"
+          defaultValue={valeurs.intitule}
           className={CHAMP}
           required
           maxLength={120}
@@ -91,6 +115,7 @@ export function EntretienForm({
               type="number"
               inputMode="numeric"
               min={1}
+              defaultValue={valeurs.dureeKm}
               className={`${NOMBRE} w-28`}
               aria-label="Kilomètres"
             />
@@ -120,12 +145,13 @@ export function EntretienForm({
             type="number"
             inputMode="numeric"
             min={1}
+            defaultValue={valeurs.dureeNombre}
             className={NOMBRE}
             aria-label="Nombre"
           />
           <select
             name="dureeUnite"
-            defaultValue="year"
+            defaultValue={valeurs.dureeUnite ?? "year"}
             className={`${LISTE} flex-1`}
             aria-label="Unité"
           >
@@ -139,7 +165,13 @@ export function EntretienForm({
         aide="Inconnu ? Laisse vide : le prochain s'annoncera dès le premier noté."
         erreur={erreurs.le}
       >
-        <input name="le" type="date" max={aujourdhui} className={DATE} />
+        <input
+          name="le"
+          type="date"
+          max={aujourdhui}
+          defaultValue={valeurs.le}
+          className={DATE}
+        />
       </Champ>
       {connue?.vehicule !== false && (
         <Champ
@@ -153,6 +185,7 @@ export function EntretienForm({
               type="number"
               inputMode="numeric"
               min={0}
+              defaultValue={valeurs.compteur}
               className={`${NOMBRE} w-28`}
               aria-label="Compteur"
             />
@@ -165,7 +198,11 @@ export function EntretienForm({
         aide="Ferme : à faire à temps, l'app insiste. Souple : pour mémoire."
         erreur={erreurs.tenue}
       >
-        <select name="tenue" defaultValue="" className={LISTE}>
+        <select
+          name="tenue"
+          defaultValue={valeurs.tenue ?? ""}
+          className={LISTE}
+        >
           <option value="">Comme la fiche</option>
           <option value="souple">Souple</option>
           <option value="ferme">Ferme</option>

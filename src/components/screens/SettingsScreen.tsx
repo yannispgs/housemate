@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * Réglages (handoff de design, § G) : l'apparence, les notifications, et les
- * réglages du foyer, dont les écrans de détail ne sont pas encore conçus.
+ * Réglages (design handoff, § G): the appearance, the notifications, and the
+ * household's settings, whose detail screens are not designed yet.
  */
 import Link from "next/link";
 import {
@@ -11,6 +11,7 @@ import {
   useEffect,
   useState,
 } from "react";
+import { forgetEveryDraft } from "@/hooks/use-form-draft";
 import type { MarginView } from "@/lib/ui/frost";
 import {
   dataThemeFor,
@@ -28,7 +29,7 @@ import { VeilleGelPanel } from "../VeilleGelPanel";
 const PANEL_LABEL =
   "text-[11.5px] leading-none font-semibold uppercase tracking-[.11em] text-ink-muted";
 
-/** Le mode mémorisé, et ce que le système préfère en ce moment. */
+/** The remembered mode, and what the system prefers right now. */
 function useAppearance() {
   const [mode, setMode] = useState<ThemeMode>("auto");
   const [systemDark, setSystemDark] = useState(false);
@@ -37,7 +38,7 @@ function useAppearance() {
     try {
       setMode(parseThemeMode(localStorage.getItem(THEME_STORAGE_KEY)));
     } catch {
-      // Stockage indisponible (navigation privée stricte) : on reste en auto.
+      // Storage unavailable (strict private browsing): stay in auto.
     }
 
     const query = matchMedia("(prefers-color-scheme: dark)");
@@ -61,7 +62,7 @@ function useAppearance() {
     try {
       localStorage.setItem(THEME_STORAGE_KEY, next);
     } catch {
-      // Le choix vaut pour cette visite, sans être mémorisé.
+      // The choice holds for this visit, without being remembered.
     }
   };
 
@@ -69,8 +70,8 @@ function useAppearance() {
 }
 
 /**
- * Se déconnecter, après confirmation : un appui par erreur obligerait à
- * redemander un code par e-mail.
+ * Sign out, after confirmation: a mistaken press would force asking for a new
+ * code by e-mail.
  */
 function SignOutPanel({ signOut }: Readonly<{ signOut: () => Promise<void> }>) {
   const [confirming, setConfirming] = useState(false);
@@ -90,7 +91,8 @@ function SignOutPanel({ signOut }: Readonly<{ signOut: () => Promise<void> }>) {
   }
 
   return (
-    <form action={signOut}>
+    // Signing out leaves nothing of what was being typed on the phone.
+    <form action={signOut} onSubmit={forgetEveryDraft}>
       <Panel className="gap-3 p-[18px]">
         <span className="text-[15px] leading-[1.3] text-ink">
           Se déconnecter de cet appareil ?
@@ -121,7 +123,7 @@ function SignOutPanel({ signOut }: Readonly<{ signOut: () => Promise<void> }>) {
 export interface SettingsRow {
   readonly title: string;
   readonly value: string;
-  /** La page de la ligne ; sans elle, la ligne n'ouvre encore rien. */
+  /** The row's page; without it, the row opens nothing yet. */
   readonly href?: string;
 }
 
@@ -137,14 +139,14 @@ export function SettingsScreen({
   anniversaires,
 }: Readonly<{
   rows: readonly SettingsRow[];
-  /** La section Notifications (`NotificationsPanel`). */
+  /** The Notifications section (`NotificationsPanel`). */
   notifications: ReactNode;
-  /** La marge de la veille gel ; absente hors d'un foyer. */
+  /** The frost watch margin; absent outside a household. */
   marge?: MarginView | null;
   appliquerMarge?: (proposition: string) => Promise<string | null>;
-  /** Ses délais d'anniversaire ; absents, la section n'est pas montrée. */
+  /** Their birthday delays; when absent, the section is not shown. */
   anniversaires?: ComponentProps<typeof AnniversairesPanel>;
-  /** Server action de déconnexion. */
+  /** The sign-out server action. */
   signOut: () => Promise<void>;
 }>) {
   const { mode, systemDark, choose } = useAppearance();
@@ -243,8 +245,8 @@ export function SettingsScreen({
           })}
         </Panel>
 
-        {/* ⚠️ Provisoire : la déconnexion n'est pas encore dessinée dans
-            Claude Design (a-dessiner.md). Ici en attendant sa maquette. */}
+        {/* ⚠️ Temporary: signing out is not drawn yet in Claude Design
+            (a-dessiner.md). Here while waiting for its mockup. */}
         <SignOutPanel signOut={signOut} />
       </div>
     </Screen>

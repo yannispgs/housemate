@@ -5,32 +5,32 @@ import { connection } from "next/server";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/AppShell";
 import { DEMO_HOUSEHOLD } from "@/demo/data";
-import { demoEnabled } from "@/demo/mode";
-import { foyerConnecte } from "@/lib/data/server";
+import { COMPTE_DEMO, demoEnabled } from "@/demo/mode";
+import { contexteConnecte } from "@/lib/data/server";
 import { NONCE_HEADER } from "@/lib/security/http-headers";
 import { THEME_BOOT_SCRIPT } from "@/lib/ui/theme";
 import "./globals.css";
 
 /*
- * Polices servies par l'app elle-même, depuis app/fonts/.
+ * Fonts served by the app itself, from app/fonts/.
  *
- * ⚠️ Deux raisons, et la première est une exigence du produit :
- * 1. Le § 13 promet que consultation et complétion marchent hors-ligne. Une
- *    police chargée depuis un CDN au runtime tomberait en repli dans la cave
- *    ou le garage, et toute la mise en page bougerait.
- * 2. Un CDN recevrait l'IP de chaque membre du foyer à chaque chargement, ce
- *    que le § 7 cherche précisément à éviter.
+ * ⚠️ Two reasons, the first being a product requirement:
+ * 1. § 13 promises that consulting and completing work offline. A font loaded
+ *    from a CDN at runtime would fall back in the cellar or the garage, and the
+ *    whole layout would shift.
+ * 2. A CDN would get the IP of each member of the household at every load,
+ *    which § 7 precisely tries to avoid.
  *
- * Fichiers dans le dépôt plutôt que `next/font/google` : celui-ci télécharge
- * les polices chez Google à chaque BUILD, et un téléchargement raté faisait
- * échouer la CI au hasard. Sous-ensemble latin (français compris : é, ç, œ,
- * «», €), tel que Google le sert.
+ * Files in the repository rather than `next/font/google`: the latter downloads
+ * the fonts from Google at every BUILD, and a failed download made the CI fail
+ * at random. Latin subset (French included: é, ç, œ, «», €), as Google serves
+ * it.
  *
- * Young Serif remplace Caprasimo pour les titres en mode sombre (handoff de
- * design) : chargée elle aussi, pour que la bascule ne fasse rien clignoter.
+ * Young Serif replaces Caprasimo for the titles in dark mode (design handoff):
+ * loaded too, so that the switch makes nothing flash.
  *
- * Caprasimo, Figtree et Young Serif sont sous SIL Open Font License : redistribution
- * permise, licences à côté des fichiers (app/fonts/OFL-*.txt).
+ * Caprasimo, Figtree and Young Serif are under the SIL Open Font License:
+ * redistribution allowed, licences next to the files (app/fonts/OFL-*.txt).
  */
 const caprasimo = localFont({
   src: "./fonts/caprasimo-latin.woff2",
@@ -39,7 +39,7 @@ const caprasimo = localFont({
   display: "swap",
 });
 
-// Police variable : un seul fichier couvre les graisses 400 à 700.
+// Variable font: a single file covers weights 400 to 700.
 const figtree = localFont({
   src: "./fonts/figtree-latin.woff2",
   weight: "400 700",
@@ -70,28 +70,32 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  // `viewportFit: cover` est nécessaire pour que `env(safe-area-inset-*)`
-  // renvoie autre chose que zéro sur iPhone.
+  // `viewportFit: cover` is needed for `env(safe-area-inset-*)` to answer
+  // anything but zero on an iPhone.
   viewportFit: "cover",
-  // Valeurs de `--page` dans les deux modes (design system Organic).
+  // The values of `--page` in both modes (Organic design system).
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#d5d6d8" },
     { media: "(prefers-color-scheme: dark)", color: "#2a2b2e" },
   ],
 };
 
-/** Le foyer dans l'en-tête : celui de la session, ou celui de la démo. */
-async function household(): Promise<string> {
+/**
+ * The household named in the header, and the account the phone's drafts are
+ * kept under (`useFormDraft`): an opaque identifier, never the address. Those of
+ * the session, or the demo's.
+ */
+async function contexte(): Promise<{ foyer: string; compte?: string }> {
   if (demoEnabled()) {
-    return DEMO_HOUSEHOLD;
+    return { foyer: DEMO_HOUSEHOLD, compte: COMPTE_DEMO };
   }
 
-  // Lu à chaque requête : la session n'existe pas au build, et une page
-  // pré-calculée (`/_not-found`) ferait sinon démarrer l'authentification
-  // sans sa configuration.
+  // Read at each request: there is no session at build time, and a
+  // pre-computed page (`/_not-found`) would otherwise start the authentication
+  // without its configuration.
   await connection();
 
-  return foyerConnecte();
+  return contexteConnecte();
 }
 
 export default async function RootLayout({
@@ -100,17 +104,18 @@ export default async function RootLayout({
   // Reading it also renders every page per request, which the nonce needs: a
   // page built once would carry none.
   const nonce = (await headers()).get(NONCE_HEADER) ?? undefined;
+  const { foyer, compte } = await contexte();
 
   return (
     <html
       lang="fr"
       className={`${caprasimo.variable} ${figtree.variable} ${youngSerif.variable}`}
-      // Le script ci-dessous pose `data-theme` avant l'hydratation.
+      // The script below sets `data-theme` before hydration.
       suppressHydrationWarning
     >
       <head>
-        {/* Avant le premier rendu : sans lui, un mode sombre CHOISI
-            s'afficherait d'abord en clair. Voir `THEME_BOOT_SCRIPT`. */}
+        {/* Before the first render: without it, a CHOSEN dark mode would first
+            show light. See `THEME_BOOT_SCRIPT`. */}
         <script
           nonce={nonce}
           // Browsers hide the nonce from the page once read.
@@ -119,8 +124,8 @@ export default async function RootLayout({
           dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }}
         />
       </head>
-      <body>
-        <AppShell household={await household()}>{children}</AppShell>
+      <body data-account={compte}>
+        <AppShell household={foyer}>{children}</AppShell>
       </body>
     </html>
   );

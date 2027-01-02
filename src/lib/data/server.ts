@@ -1,10 +1,10 @@
 /**
- * L'accès aux données depuis les pages et les server actions : la base de
- * l'app, et la session de la personne connectée.
+ * Data access from the pages and the server actions: the app's database, and
+ * the signed-in person's session.
  *
- * Sans authentification (`HOUSEMATE_AUTH=desactivee` : e2e, développement
- * local), les écrans montrent les données de démonstration et ce module n'est
- * pas appelé.
+ * Without authentication (`HOUSEMATE_AUTH=desactivee`: e2e, local
+ * development), the screens show the demonstration data and this module is not
+ * called.
  */
 import postgres from "postgres";
 import { neonAuth } from "@/lib/auth/server";
@@ -20,17 +20,23 @@ export function baseApp(): postgres.Sql {
     throw new Error("DATABASE_URL manquante.");
   }
 
-  // Une connexion par fonction ; `prepare: false` pour le pool de Neon
-  // (PgBouncer en mode transaction).
+  // One connection per function; `prepare: false` for Neon's pooler
+  // (PgBouncer in transaction mode).
   sql ??= postgres(url, { max: 1, prepare: false });
 
   return sql;
 }
 
-/** Le compte de la session ; une erreur sans session (le proxy l'exclut). */
-export async function compteConnecte(): Promise<string> {
+/** The session's account, or `null` without one (the sign-in page). */
+async function compteEventuel(): Promise<string | null> {
   const { data } = await neonAuth().getSession();
-  const id = (data as { user?: { id?: string } } | null)?.user?.id;
+
+  return (data as { user?: { id?: string } } | null)?.user?.id ?? null;
+}
+
+/** The session's account; an error without one (the proxy rules it out). */
+export async function compteConnecte(): Promise<string> {
+  const id = await compteEventuel();
 
   if (!id) {
     throw new Error(
@@ -41,29 +47,34 @@ export async function compteConnecte(): Promise<string> {
   return id;
 }
 
-/** Exécute `run` au nom de la personne connectée, sous la RLS. */
+/** Runs `run` in the name of the signed-in person, under the RLS. */
 export async function enMonNom<T>(run: (tx: Tx) => Promise<T>): Promise<T> {
   return commeMembre(baseApp(), await compteConnecte(), run);
 }
 
 /**
- * « Foyer · … » pour l'en-tête, ou rien : sans session (page de connexion),
- * ou si la base ne répond pas — l'en-tête n'est qu'un repère, il ne doit
- * jamais faire tomber la page.
+ * What the whole app's frame needs of the session: its account (an opaque
+ * identifier, none without a session) and « Foyer · … » for the header. The
+ * latter is empty without a session, or if the database does not answer: the
+ * header is only a landmark, it must never bring the page down.
  */
-export async function foyerConnecte(): Promise<string> {
-  const { data } = await neonAuth().getSession();
-  const id = (data as { user?: { id?: string } } | null)?.user?.id;
+export async function contexteConnecte(): Promise<{
+  compte: string | undefined;
+  foyer: string;
+}> {
+  const id = await compteEventuel();
 
   if (!id) {
-    return "";
+    return { compte: undefined, foyer: "" };
   }
 
   try {
-    return libelleFoyer(await commeMembre(baseApp(), id, lireFoyer));
+    const nom = await commeMembre(baseApp(), id, lireFoyer);
+
+    return { compte: id, foyer: libelleFoyer(nom) };
   } catch (error_) {
     console.error("[en-tête] nom du foyer illisible", error_);
 
-    return "";
+    return { compte: id, foyer: "" };
   }
 }

@@ -4,10 +4,13 @@
  * The « Poids » section of a pet's fiche: the last weight and how it changed,
  * the curve over 1, 2 or 5 years or the whole history, every weighing in a
  * table, and the form to note one. The computation is in `@/lib/domain/poids`.
+ * A weighing typed is kept on the phone until saved or cancelled.
  *
  * ⚠️ Provisional: not yet drawn in Claude Design.
  */
 import { useState } from "react";
+import { z } from "zod";
+import { useFormDraft } from "@/hooks/use-form-draft";
 import { PERIODE_PAR_DEFAUT, type Periode } from "@/lib/domain/kilometrage";
 import { fromISO, toISO } from "@/lib/domain/plain-date";
 import {
@@ -18,27 +21,51 @@ import {
   type Pesee,
   peseesComparees,
 } from "@/lib/domain/poids";
+import type { DraftFields } from "@/lib/ui/form-draft";
 import { peser } from "../../../app/_actions/pesees";
 import { ChoixPeriode } from "../ChoixPeriode";
 import { BOUTON, BOUTON_SECONDAIRE, CHAMP, Champ, DATE } from "../forms/Champ";
 import { useJourOuverture } from "../forms/jour";
 import { Modale } from "../Modale";
 import { dateLongue } from "../NoterIntervention";
+import { SaisieReprise } from "../SaisieReprise";
 import { Panel, SectionLabel } from "../Screen";
 
 const COURBE = { largeur: 340, hauteur: 190, gauche: 48, bas: 20, haut: 10 };
 /** Closer to the right edge, a centred date would be cropped. */
 const DEMI_LIBELLE = 20;
 
+/** `le`: as shown, the day it opens when untouched. */
+interface Saisie {
+  le: string;
+  poids: string;
+}
+
+const CHAMPS: DraftFields<Saisie> = {
+  le: { label: "Pesé le", schema: z.string(), suggested: true },
+  poids: { label: "Poids", schema: z.string() },
+};
+
 function Formulaire({
   ficheId,
   fermer,
 }: Readonly<{ ficheId: string; fermer: () => void }>) {
   const aujourdhui = useJourOuverture();
-  const [le, setLe] = useState(aujourdhui);
+  const [date, setDate] = useState<string | null>(null);
+  const le = date ?? aujourdhui;
   const [poids, setPoids] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
   const [envoi, setEnvoi] = useState(false);
+
+  const draft = useFormDraft<Saisie>({
+    form: `pesee.${ficheId}`,
+    fields: CHAMPS,
+    value: { le, poids },
+    onResume: saisie => {
+      setDate(saisie.le);
+      setPoids(saisie.poids);
+    },
+  });
 
   const enregistrer = () => {
     setEnvoi(true);
@@ -46,6 +73,7 @@ function Formulaire({
     peser(ficheId, le, poids)
       .then(message => {
         if (message === null) {
+          draft.forget();
           fermer();
         } else {
           setErreur(message);
@@ -64,6 +92,7 @@ function Formulaire({
       }}
     >
       <h2 className="m-0 font-display text-[18px] text-ink">Noter une pesée</h2>
+      <SaisieReprise draft={draft} />
       <Champ
         libelle="Pesé le"
         aide="Une nouvelle pesée le même jour remplace la précédente."
@@ -72,7 +101,7 @@ function Formulaire({
           type="date"
           value={le}
           max={aujourdhui}
-          onChange={event => setLe(event.target.value)}
+          onChange={event => setDate(event.target.value)}
           className={DATE}
           required
         />
@@ -97,7 +126,10 @@ function Formulaire({
       <div className="grid grid-cols-2 gap-2.5">
         <button
           type="button"
-          onClick={fermer}
+          onClick={() => {
+            draft.forget();
+            fermer();
+          }}
           className={BOUTON_SECONDAIRE}
           disabled={envoi}
         >

@@ -25,10 +25,12 @@ function useEnvoi(agir: (donnees: FormData) => void) {
  */
 export function useAjout(
   ajouter: (precedent: EtatAjout, donnees: FormData) => Promise<EtatAjout>,
+  /** Called once the addition is saved: the draft can go. */
+  enregistre?: () => void,
 ) {
   const [etat, agir, enCours] = useActionState(
     (precedent: EtatAjout, donnees: FormData) =>
-      tenterAjout(() => ajouter(precedent, donnees)),
+      tenterAjout(() => ajouter(precedent, donnees), enregistre),
     ETAT_AJOUT,
   );
   const envoyer = useEnvoi(agir);

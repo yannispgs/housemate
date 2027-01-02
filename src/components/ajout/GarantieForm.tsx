@@ -8,7 +8,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { CHAMPS_GARANTIE, FACTURE } from "@/lib/ui/champs-ajout";
 import { ajouterGarantie } from "../../../app/_actions/ajout";
+import { Brouillon, FichierARechoisir, type Reprise } from "../forms/Brouillon";
 import {
   BOUTON,
   CHAMP,
@@ -25,20 +27,37 @@ import { useAjout } from "../forms/envoi";
 import { envoyerPieceJointe } from "../forms/fichier";
 import { useJourCourant } from "../forms/jour";
 
-export function GarantieForm({
+interface Props {
+  readonly aujourdhui: string;
+  readonly categories: readonly string[];
+  /** The brands the household already entered, offered while typing. */
+  readonly marques: readonly string[];
+}
+
+export function GarantieForm(props: Props) {
+  return (
+    <Brouillon formulaire="ajout.garantie" champs={CHAMPS_GARANTIE}>
+      {reprise => <Formulaire {...props} {...reprise} />}
+    </Brouillon>
+  );
+}
+
+function Formulaire({
   aujourdhui: rendu,
   categories,
   marques,
-}: Readonly<{
-  aujourdhui: string;
-  categories: readonly string[];
-  /** The brands the household already entered, offered while typing. */
-  marques: readonly string[];
-}>) {
-  const { etat, erreurs, enCours, envoyer } = useAjout(ajouterGarantie);
+  valeurs,
+  enregistre,
+}: Props & Reprise) {
+  const { etat, erreurs, enCours, envoyer } = useAjout(
+    ajouterGarantie,
+    enregistre,
+  );
   const aujourdhui = useJourCourant(rendu);
   // `null`: untouched, it follows the current day.
-  const [achat, setAchat] = useState<string | null>(null);
+  const [achat, setAchat] = useState<string | null>(valeurs.dateAchat ?? null);
+  // A file chosen before a reload is not there any more.
+  const [aRechoisir, setARechoisir] = useState(valeurs[FACTURE] === "on");
   const facture = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const [envoi, setEnvoi] = useState<
@@ -93,21 +112,41 @@ export function GarantieForm({
   return (
     <form onSubmit={envoyer} className="flex flex-col gap-4">
       <Champ libelle="Objet" erreur={erreurs.titre}>
-        <input name="titre" className={CHAMP} required maxLength={120} />
+        <input
+          name="titre"
+          defaultValue={valeurs.titre}
+          className={CHAMP}
+          required
+          maxLength={120}
+        />
       </Champ>
       <Ligne>
-        <ChampMarque marques={marques} erreur={erreurs.marque} />
+        <ChampMarque
+          marques={marques}
+          erreur={erreurs.marque}
+          initiale={valeurs.marque}
+        />
         <Champ libelle="Modèle" erreur={erreurs.modele}>
-          <input name="modele" className={CHAMP} maxLength={120} />
+          <input
+            name="modele"
+            defaultValue={valeurs.modele}
+            className={CHAMP}
+            maxLength={120}
+          />
         </Champ>
       </Ligne>
-      <ChoixCategorie categories={categories} erreur={erreurs.categorie} />
+      <ChoixCategorie
+        categories={categories}
+        saisie={valeurs.categorie}
+        erreur={erreurs.categorie}
+      />
       <Champ libelle="Date d'achat" erreur={erreurs.dateAchat}>
         <input
           name="dateAchat"
           type="date"
           className={DATE}
           value={achat ?? aujourdhui}
+          data-intact={achat === null ? "" : undefined}
           onChange={event => setAchat(event.target.value)}
           max={aujourdhui}
           required
@@ -125,14 +164,14 @@ export function GarantieForm({
             inputMode="numeric"
             min={1}
             max={50}
-            defaultValue={2}
+            defaultValue={valeurs.dureeNombre ?? 2}
             className={NOMBRE}
             required
             aria-label="Durée"
           />
           <select
             name="dureeUnite"
-            defaultValue="year"
+            defaultValue={valeurs.dureeUnite ?? "year"}
             className={`${LISTE} flex-1`}
             aria-label="Unité"
           >
@@ -147,11 +186,13 @@ export function GarantieForm({
       >
         <input
           ref={facture}
-          name="facture-locale"
+          name={FACTURE}
           type="file"
           accept="image/jpeg,image/png,image/webp,application/pdf"
+          onChange={() => setARechoisir(false)}
           className="text-[14px] text-ink"
         />
+        {aRechoisir && <FichierARechoisir />}
       </Champ>
 
       <ErreurFormulaire erreur={erreurs.formulaire} />

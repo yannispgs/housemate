@@ -85,7 +85,12 @@ export function soinsProposables(
 
 export type ResultatVisite =
   | { readonly ok: true; readonly interventionId: string }
-  | { readonly ok: false; readonly erreur: string };
+  | {
+      readonly ok: false;
+      readonly erreur: string;
+      /** It is saved already, as first sent: sending it again is no use. */
+      readonly dejaNotee?: true;
+    };
 
 const refus = (erreur: string): ResultatVisite => ({ ok: false, erreur });
 
@@ -120,9 +125,12 @@ async function visiteDejaNotee(
 
   return isDeepStrictEqual(notee, envoyee)
     ? { ok: true, interventionId: id }
-    : refus(
-        "Cette visite est déjà enregistrée, telle que tu l'avais saisie d'abord. Recharge la page pour la voir.",
-      );
+    : {
+        ok: false,
+        erreur:
+          "Cette visite est déjà enregistrée, telle que tu l'avais envoyée la première fois.",
+        dejaNotee: true,
+      };
 }
 
 /**

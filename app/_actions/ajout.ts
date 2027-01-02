@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { demoEnabled } from "@/demo/mode";
+import { FICHE_DEMO } from "@/demo/saisie";
 import type { EtatAjout } from "@/lib/data/ajout-etat";
 import { avecMarqueConnue, lireInfos } from "@/lib/data/infos";
 import { attributsPlante } from "@/lib/data/plantes";
@@ -86,6 +88,11 @@ export async function ajouterGarantie(
     };
   }
 
+  // The demonstration checks the entry, and saves nothing.
+  if (demoEnabled()) {
+    return { etape: "creee", ficheId: FICHE_DEMO };
+  }
+
   const ficheId = await enMonNom(async tx =>
     creerGarantie(
       tx,
@@ -133,6 +140,10 @@ export async function ajouterFiche(
 
   if (!soins.ok) {
     return { etape: "saisie", erreurs: soins.erreurs };
+  }
+
+  if (demoEnabled()) {
+    return { etape: "creee", ficheId: FICHE_DEMO };
   }
 
   const {
@@ -204,6 +215,10 @@ export async function ajouterEcheance(
     };
   }
 
+  if (demoEnabled()) {
+    redirect("/a-venir");
+  }
+
   await enMonNom(async tx =>
     creerEcheance(
       tx,
@@ -238,6 +253,10 @@ export async function ajouterEntretien(
       etape: "saisie",
       erreurs: { le: "La date ne peut pas être dans le futur." },
     };
+  }
+
+  if (demoEnabled()) {
+    redirect("/a-venir");
   }
 
   const ajoute = await enMonNom(tx => suivreEntretien(tx, s));

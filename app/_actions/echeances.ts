@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { demoEnabled } from "@/demo/mode";
 import { controleSaisie, lire, soinsSaisie } from "@/lib/data/saisie";
 import { enMonNom } from "@/lib/data/server";
 import {
@@ -72,6 +73,11 @@ export async function controler(
     return Object.values(saisie.erreurs)[0] ?? "Saisie invalide.";
   }
 
+  // Demonstration: nothing to write into.
+  if (demoEnabled()) {
+    return null;
+  }
+
   const { echeanceId: id, note: defauts } = saisie.valeur;
   const faitLe = fromISO(saisie.valeur.le);
   const erreur = await enMonNom(async tx => {
@@ -111,6 +117,11 @@ export async function soigner(
 
   if (!saisie.ok) {
     return Object.values(saisie.erreurs)[0] ?? "Saisie invalide.";
+  }
+
+  // Demonstration: nothing to write into.
+  if (demoEnabled()) {
+    return null;
   }
 
   const faitLe = fromISO(saisie.valeur.le);

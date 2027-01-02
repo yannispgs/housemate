@@ -39,9 +39,33 @@ export const tenterChamps = (
   action: () => Promise<Readonly<Record<string, string>> | null>,
 ) => tenter(action, message => ({ formulaire: message }));
 
-/** For the action of a form that adds something. */
-export const tenterAjout = (action: () => Promise<EtatAjout>) =>
-  tenter<EtatAjout>(action, () => ({
-    etape: "saisie",
-    erreurs: { formulaire: AJOUT_INCERTAIN },
-  }));
+/**
+ * For the action of a form that adds something; `enregistre` is called once the
+ * addition is saved, told by its answer or by its redirection (the only thing
+ * these actions throw on purpose).
+ */
+export async function tenterAjout(
+  action: () => Promise<EtatAjout>,
+  enregistre: () => void = () => {},
+): Promise<EtatAjout> {
+  try {
+    const etat = await action();
+
+    if (etat.etape === "creee") {
+      enregistre();
+    }
+
+    return etat;
+  } catch (error_) {
+    try {
+      unstable_rethrow(error_);
+    } catch (error__) {
+      // A redirection: the addition went through.
+      enregistre();
+
+      throw error__;
+    }
+
+    return { etape: "saisie", erreurs: { formulaire: AJOUT_INCERTAIN } };
+  }
+}

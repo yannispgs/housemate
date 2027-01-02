@@ -1,15 +1,23 @@
 "use client";
 
 /**
- * Une modale (`<dialog>`) : Échap la referme toujours ; un clic en dehors de
- * son contenu aussi, si `fermerEnDehors` (décision du foyer, 04/11/2026).
+ * A modal (`<dialog>`): Escape always closes it; a click outside its content
+ * too, with `fermerEnDehors` (household decision, 04/11/2026).
  *
- * Le fond de la modale est le `<dialog>` lui-même : un clic qui commence et
- * finit dessus, hors du contenu, la referme. Un geste commencé dans le
- * contenu (sélection de texte glissée dehors) ne compte pas. Le clavier a
- * déjà Échap : l'écoute passe par le navigateur, pas par un `onClick`.
+ * The modal's backdrop is the `<dialog>` itself: a click that starts and ends
+ * on it, outside the content, closes it. A gesture started in the content (a
+ * text selection dragged outside) does not count. The keyboard already has
+ * Escape: the listening goes through the browser, not through an `onClick`.
+ *
+ * An open modal lies in the top layer and leaves the rest of the page inert:
+ * the « new version » banner is therefore drawn inside it too, at the top of
+ * the screen, the modal moving down to leave it room (globals.css).
  */
-import { type ReactNode, useEffect, useRef } from "react";
+import { createContext, type ReactNode, useEffect, useRef } from "react";
+import { BandeauMiseAJour } from "./BandeauMiseAJour";
+
+/** Whether one is inside a modal: a confirmation is then asked in place. */
+export const DansUneModale = createContext(false);
 
 export function Modale({
   titre,
@@ -19,18 +27,18 @@ export function Modale({
   className = "",
   children,
 }: Readonly<{
-  /** Le nom de la modale pour les lecteurs d'écran. */
+  /** The modal's name for screen readers. */
   titre: string;
   fermerEnDehors: boolean;
   /**
-   * Pendant un envoi : Échap ne la referme pas, sans quoi l'erreur éventuelle
-   * n'aurait plus où s'afficher.
+   * While sending: Escape does not close it, or a possible error would have
+   * nowhere left to show.
    */
   retenue?: boolean;
-  /** Appelé une fois la modale refermée, quelle que soit la façon. */
+  /** Called once the modal is closed, whichever way. */
   onClose: () => void;
   className?: string;
-  /** Le contenu ; `fermer` referme la modale. */
+  /** The content; `fermer` closes the modal. */
   children: (fermer: () => void) => ReactNode;
 }>) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -42,11 +50,11 @@ export function Modale({
       return;
     }
 
-    // Rejouée en développement (StrictMode) : ne pas l'ouvrir deux fois.
+    // Run again in development (StrictMode): do not open it twice.
     if (!dialogue.open) {
       dialogue.showModal();
-      // Le focus va à la modale, pas à son premier bouton : sinon son anneau
-      // s'affiche dès l'ouverture, au doigt comme au clavier.
+      // The focus goes to the modal, not to its first button: otherwise its
+      // ring shows as soon as it opens, by touch as by keyboard.
       dialogue.focus();
     }
 
@@ -63,8 +71,8 @@ export function Modale({
     dialogue.addEventListener("pointerdown", appui);
     dialogue.addEventListener("click", clic);
 
-    // Pas de `close()` au démontage : il préviendrait `onClose`, et la
-    // modale rejouée se refermerait. Retirée de la page, elle disparaît.
+    // No `close()` on unmounting: it would call `onClose`, and the modal run
+    // again would close itself. Removed from the page, it disappears.
     return () => {
       dialogue.removeEventListener("pointerdown", appui);
       dialogue.removeEventListener("click", clic);
@@ -84,7 +92,10 @@ export function Modale({
       }}
       className={`m-auto border-0 bg-transparent p-0 outline-none backdrop:bg-black/40 ${className}`}
     >
-      {children(() => ref.current?.close())}
+      <BandeauMiseAJour className="fixed inset-x-0 top-0" />
+      <DansUneModale value={true}>
+        {children(() => ref.current?.close())}
+      </DansUneModale>
     </dialog>
   );
 }

@@ -52,11 +52,12 @@ export const config = {
   matcher: [
     // Everything but: Neon Auth's relay and webhooks, and the sending of the
     // summaries (they have their own checks); the policy's violation reports,
-    // which browsers post anonymously; Next's files, and the static ones
-    // (fonts, manifest), which reveal nothing of the household. The generated
-    // icons (`/icon/<size>`, `/apple-icon`) have no extension: named here,
-    // otherwise the sign-in page's tab and the iPhone's home screen icon would
-    // redirect to `/connexion`.
-    "/((?!api/auth|api/neon-auth|api/resumes|api/csp-report$|_next/static|_next/image|manifest[.]webmanifest|icon/|apple-icon|.*[.][a-z0-9]+$).*)",
+    // which browsers post anonymously; the deployed commit (`/api/version`),
+    // which every open page asks, signed in or not; Next's files, and the
+    // static ones (fonts, manifest), which reveal nothing of the household. The
+    // generated icons (`/icon/<size>`, `/apple-icon`) have no extension: named
+    // here, otherwise the sign-in page's tab and the iPhone's home screen icon
+    // would redirect to `/connexion`.
+    "/((?!api/auth|api/neon-auth|api/resumes|api/csp-report$|api/version$|_next/static|_next/image|manifest[.]webmanifest|icon/|apple-icon|.*[.][a-z0-9]+$).*)",
   ],
 };
