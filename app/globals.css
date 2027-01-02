@@ -157,9 +157,10 @@
 }
 
 /*
- * The « new version » banner takes room: `--update-h` is its height, which the
- * full-screen overlays and the modals leave free. `--encoche` is the notch
- * still to clear under it: none once the banner, topmost, has cleared it.
+ * The « new version » banner takes room: `--update-h` is its height, measured by
+ * the banner itself, which the full-screen overlays and the modals leave free.
+ * `--encoche` is the notch still to clear under it: none once the banner,
+ * topmost, has cleared it.
  */
 :root {
   --update-h: 0px;
@@ -167,13 +168,18 @@
 }
 
 html:has([data-update-banner]) {
-  --update-h: calc(6.75rem + env(safe-area-inset-top));
   --encoche: 0px;
 }
 
 html:has([data-update-banner]) dialog:modal {
   top: var(--update-h);
   max-height: calc(100% - var(--update-h) - 1em - 6px);
+}
+
+/* A card which scrolls by itself stays within that room: one scroll, and its
+   last buttons in sight. */
+html:has([data-update-banner]) dialog:modal > .overflow-y-auto {
+  max-height: min(85dvh, calc(100dvh - var(--update-h) - 2em));
 }
 
 /*

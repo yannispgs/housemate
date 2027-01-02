@@ -139,4 +139,78 @@ test.describe("bandeau de mise à jour", () => {
     );
     await expect(reprise(page)).toBeVisible();
   });
+
+  test("tient son texte à 320 px, même agrandi, sans rien recouvrir @critical", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await released(page);
+    await page.goto("/fiches/00000000-0000-4000-8000-000000000020");
+    await showBanner(page);
+
+    /** The banner holds its text, and what comes next starts under it. */
+    const tient = async (suivant: Locator, cadre = banner(page)) => {
+      await expect
+        .poll(async () => {
+          const bandeau = await boite(cadre);
+          const apres = await boite(suivant);
+
+          return apres.y - (bandeau.y + bandeau.height);
+        })
+        .toBeGreaterThanOrEqual(0);
+
+      const debordement = await cadre.evaluate(element => {
+        const cadre = element.getBoundingClientRect();
+
+        return [...element.querySelectorAll("*")].filter(enfant => {
+          const boite = enfant.getBoundingClientRect();
+
+          return (
+            boite.left < cadre.left - 0.5 ||
+            boite.right > cadre.right + 0.5 ||
+            boite.bottom > cadre.bottom + 0.5 ||
+            enfant.scrollWidth > enfant.clientWidth + 1
+          );
+        }).length;
+      });
+      expect(debordement).toBe(0);
+      expect((await boite(cadre)).width).toBeLessThanOrEqual(320);
+    };
+
+    const titre = page.getByRole("heading", { level: 1 });
+    await tient(titre);
+    const normale = (await boite(banner(page))).height;
+
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+    await tient(titre);
+    expect((await boite(banner(page))).height).toBeGreaterThan(normale);
+
+    await page.getByRole("button", { name: "Noter une visite" }).click();
+    const fenetre = page.getByRole("dialog");
+    const dedans = fenetre.locator("[data-update-banner]");
+    await tient(
+      fenetre.getByRole("heading", { name: "Noter une visite" }),
+      dedans,
+    );
+    await reloadButton(page, fenetre).click({ trial: true });
+    // One scroll only: the window's card ends inside the screen.
+    const carte = fenetre.locator("> div");
+    await expect
+      .poll(async () => {
+        const mesures = await boite(carte);
+
+        return mesures.y + mesures.height;
+      })
+      .toBeLessThanOrEqual(640);
+
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "";
+    });
+    await tient(
+      fenetre.getByRole("heading", { name: "Noter une visite" }),
+      dedans,
+    );
+  });
 });

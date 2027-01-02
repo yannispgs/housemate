@@ -6,12 +6,39 @@
  * it. It never reloads by itself and cannot be dismissed; reloading asks
  * nothing, what is typed being kept on the phone.
  *
- * It takes room rather than covering anything: `data-update-banner` is what
- * globals.css sets `--update-h` from, and whatever fills the screen leaves it
- * that much. Hence a fixed height.
+ * It takes room rather than covering anything. Its height follows its text (a
+ * narrow screen, enlarged characters): it is measured into `--update-h`, which
+ * whatever fills the screen leaves it (globals.css).
  */
 import { useOnline } from "@/hooks/use-online";
 import { useOutdated } from "@/hooks/use-outdated";
+import { registreHauteurs } from "@/lib/ui/hauteurs-bandeau";
+
+const registre = registreHauteurs(hauteur => {
+  const { style } = document.documentElement;
+
+  if (hauteur === null) {
+    style.removeProperty("--update-h");
+  } else {
+    style.setProperty("--update-h", `${hauteur}px`);
+  }
+});
+
+/** Measured before it is painted, then whenever its text takes other lines. */
+function mesurer(bandeau: HTMLOutputElement) {
+  const poser = () => {
+    registre.poser(bandeau, bandeau.getBoundingClientRect().height);
+  };
+  const observateur = new ResizeObserver(poser);
+
+  poser();
+  observateur.observe(bandeau, { box: "border-box" });
+
+  return () => {
+    observateur.disconnect();
+    registre.retirer(bandeau);
+  };
+}
 
 export function BandeauMiseAJour({
   className = "",
@@ -28,11 +55,12 @@ export function BandeauMiseAJour({
 
   return (
     <output
+      ref={mesurer}
       data-update-banner=""
-      className={`block h-[var(--update-h)] flex-none bg-amber-600 pt-[env(safe-area-inset-top)] text-left text-white ${className}`}
+      className={`block flex-none bg-amber-600 pt-[env(safe-area-inset-top)] text-left text-white ${className}`}
     >
-      <span className="mx-auto flex h-full max-w-2xl flex-col justify-center gap-1.5 px-4 text-sm leading-5">
-        <strong className="text-base leading-5">
+      <span className="mx-auto flex max-w-2xl flex-col gap-1.5 px-4 py-2 text-sm leading-5 break-words">
+        <strong className="text-base leading-6">
           Une nouvelle version est en ligne.
         </strong>
         <span>
@@ -45,7 +73,7 @@ export function BandeauMiseAJour({
           // Offline, reloading would only lose the page.
           disabled={!online}
           onClick={() => window.location.reload()}
-          className="min-h-7 cursor-pointer self-end rounded-lg bg-white px-4 py-1 font-semibold text-amber-800 disabled:cursor-default disabled:opacity-40"
+          className="min-h-11 cursor-pointer self-end rounded-lg bg-white px-4 py-1 font-semibold text-amber-800 disabled:cursor-default disabled:opacity-40"
         >
           Recharger
         </button>
