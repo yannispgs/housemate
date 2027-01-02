@@ -7,21 +7,22 @@ import { FormulaireConnexion } from "./formulaire";
 export const metadata: Metadata = { title: "Connexion" };
 
 /**
- * ⚠️ Écran provisoire : la connexion n'est pas encore dessinée dans Claude
- * Design (`a-dessiner.md`, § 2.5). Il reprend les éléments de la refonte
- * (marque, titre, panneau, intertitres, champs en pilule) et couvre la
- * coquille de l'app plutôt que de s'y insérer, en attendant sa maquette.
+ * ⚠️ Provisional screen: the sign-in is not drawn in Claude Design yet
+ * (`a-dessiner.md`, § 2.5). It reuses the redesign's elements (brand, title,
+ * panel, section labels, pill fields) and covers the app's shell rather than
+ * sitting inside it, while waiting for its mockup. It starts below the « new
+ * version » banner.
  */
 export default async function Page() {
-  // Rendue à la demande : le mode d'authentification est celui de
-  // l'environnement qui sert la page, pas celui du build.
+  // Rendered on demand: the authentication mode is the one of the environment
+  // serving the page, not the build's.
   await connection();
   const desactivee = authMode().kind === "desactivee";
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-page pb-[var(--clavier,0px)]">
-      <main className="mx-auto flex min-h-full w-full max-w-[460px] flex-col gap-[26px] px-[18px] pt-[max(env(safe-area-inset-top),28px)] pb-10 md:justify-center">
-        {/* La marque, comme dans la coquille de l'app. */}
+    <div className="fixed inset-x-0 top-[var(--update-h)] bottom-0 z-50 overflow-y-auto bg-page pb-[var(--clavier,0px)]">
+      <main className="mx-auto flex min-h-full w-full max-w-[460px] flex-col gap-[26px] px-[18px] pt-[max(var(--encoche),28px)] pb-10 md:justify-center">
+        {/* The brand, as in the app's shell. */}
         <span className="inline-flex flex-none flex-col gap-[5px] self-start px-1">
           <span className="font-display text-[13px] text-ink">HouseMate</span>
           <span className="h-0.5 rounded-sm bg-brand" />
