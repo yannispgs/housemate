@@ -6,7 +6,7 @@ import { categoriesProposees, emplacementsProposes } from "@/lib/data/saisie";
 import { DEMO_RECORDS } from "./data";
 
 /** An identifier shaped like a real one, as the forms' checks expect. */
-const identifiant = (rang: number) =>
+export const identifiant = (rang: number) =>
   `00000000-0000-4000-8000-${String(rang).padStart(12, "0")}`;
 
 /** The fiche an addition claims to have created. */

@@ -1,15 +1,14 @@
 /**
- * Données de démonstration, reprises de la maquette Claude Design
- * (`Ecran.dc.html` : BASE, DECO, TAILLES, AVENIR, FICHES, récap).
+ * Demonstration data, taken from the Claude Design mock-up (`Ecran.dc.html`:
+ * BASE, DECO, TAILLES, AVENIR, FICHES, récap).
  *
- * ⚠️ Montrées dans les previews et en local SEULEMENT (voir `mode.ts`) : la
- * prod affiche les états vides tant que les vraies données ne sont pas
- * branchées. Le dépôt étant public, ce qui identifierait le foyer (nom de
- * famille, commune, modèle de voiture, marque, variétés exactes) est remplacé
- * par des équivalents neutres.
+ * ⚠️ Shown in previews and locally ONLY (see `mode.ts`): production shows the
+ * empty states as long as the real data is not wired. The repository being
+ * public, whatever would identify the household (family name, town, car model,
+ * make, exact varieties) is replaced by neutral equivalents.
  *
- * « Aujourd'hui » y est figé au 13 septembre 2026, comme dans la maquette :
- * c'est ce qui rend les captures comparables.
+ * « Today » is frozen there on 13 September 2026, as in the mock-up: that is
+ * what makes the screenshots comparable.
  */
 import type { SessionVue } from "@/lib/auth/sessions";
 import type { DeadlineView } from "@/lib/ui/deadline";
@@ -26,8 +25,8 @@ export const DEMO_TODAY = "2026-09-13";
 
 type Required = "id" | "title" | "state" | "when" | "verb" | "note";
 
-/** Une échéance de démonstration : seul ce qui s'écarte du cas courant. */
-const deadline = (
+/** A demonstration échéance: only what departs from the common case. */
+export const deadline = (
   fields: Pick<DeadlineView, Required> & Partial<DeadlineView>,
 ): DeadlineView => ({
   detail: "",
@@ -43,7 +42,7 @@ const deadline = (
   canPostpone: true,
   history: [],
   plants: null,
-  // La démo n'a pas d'écran de fiche : aucun lien.
+  // No fiche screen behind these: no link.
   ficheId: null,
   ...fields,
 });
@@ -163,8 +162,8 @@ export const DEMO_DEADLINES: readonly DeadlineView[] = [
 ];
 
 /**
- * Un soir de gel (SPEC § 12.8) : le laurier rose en alerte dehors ; dans la
- * véranda, le citronnier sous son seuil de mort et le géranium à surveiller.
+ * A frosty evening (SPEC § 12.8): the oleander on alert outside; in the
+ * véranda, the lemon tree below its death threshold and the geranium to watch.
  */
 export const DEMO_FROST: {
   readonly card: FrostCardView;
@@ -216,11 +215,11 @@ export const DEMO_FROST: {
   return card && { card, emplacements: ["Extérieur", "Véranda", "Salon"] };
 })();
 
-/** Ce que l'accueil vide annonce, faute de mieux. */
+/** What the empty home page announces, for want of better. */
 export const DEMO_NEXT_UP =
   "Le prochain rendez-vous est le 1er octobre : rentrer le citronnier sous abri. Il apparaîtra ici quand son préavis s'ouvrira.";
 
-/** Une marge de la véranda mesurée, à valider dans les réglages (§ 12.8). */
+/** A measured margin of the véranda, to accept in the settings (§ 12.8). */
 export const DEMO_MARGIN: MarginView = marginView([
   {
     emplacement: "Extérieur",
@@ -236,7 +235,7 @@ export const DEMO_MARGIN: MarginView = marginView([
   },
 ]);
 
-/** Une échéance d'« À venir » : jardin, souple et normale sauf mention. */
+/** An échéance of « À venir »: garden, flexible and normal unless said. */
 const upcoming = (
   date: string,
   title: string,
@@ -254,9 +253,9 @@ const upcoming = (
 });
 
 /**
- * Les échéances d'« À venir ». L'importance est ici EFFECTIVE, déjà montée :
- * le contrôle technique (normal, préavis 60 jours, 19 jours restants) est
- * devenu important. Les vraies données passeront par le domaine.
+ * The échéances of « À venir ». The importance here is the EFFECTIVE one,
+ * already raised: the technical inspection (normal, 60 days' notice, 19 days
+ * left) has become important. The real data will go through the domain.
  */
 export const DEMO_UPCOMING: readonly UpcomingItem[] = [
   upcoming(
@@ -381,19 +380,19 @@ export const DEMO_RECORDS: readonly RecordView[] = [
   ),
 ];
 
-/** Fiches archivées (§ 4.5) : hors de l'inventaire courant, consultables. */
+/** Archived fiches (§ 4.5): out of the current inventory, still readable. */
 export const DEMO_ARCHIVED_RECORDS: readonly RecordView[] = [
   record("Tondeuse thermique", "Équipement", "Jardin", "Revendue"),
 ];
 
-/** Une ligne de récap : la date en colonne, le reste comme « À venir ». */
+/** A line of the récap: the date in a column, the rest as in « À venir ». */
 const row = (
   weekday: string,
   dayOfMonth: string,
   item: UpcomingItem,
 ): UpcomingRow => ({ ...item, weekday, dayOfMonth });
 
-/** Le récap : ce qui vient cette semaine, et ce qui a été fait la dernière. */
+/** The récap: what comes this week, and what was done last week. */
 export const DEMO_RECAP = {
   coming: [
     row(
@@ -429,7 +428,7 @@ export const DEMO_RECAP = {
   ],
 } as const;
 
-/** La colonne latérale du bureau, sur l'accueil et le récap. */
+/** The desktop's side column, on the home page and the récap. */
 export const DEMO_ASIDE = {
   upcoming: [
     { title: "Rentrer le citronnier sous abri", when: "oct." },
@@ -441,10 +440,10 @@ export const DEMO_ASIDE = {
     "Une seule : le gel en véranda. Les quatre autres échéances restent à l'écran sans rien envoyer.",
 } as const;
 
-/** Ce que l'en-tête du bureau dit du foyer (neutralisé : dépôt public). */
+/** What the desktop header says of the household (neutralised: public repo). */
 export const DEMO_HOUSEHOLD = "Foyer · Démonstration";
 
-/** Les appareils connectés de démonstration : celui-ci, et deux autres. */
+/** The demonstration's connected devices: this one, and two others. */
 export const DEMO_SESSIONS: readonly SessionVue[] = [
   {
     id: "ici",

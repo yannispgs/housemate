@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { demoEnabled } from "@/demo/mode";
 import { lire, peseeSaisie, peseeValide } from "@/lib/data/saisie";
 import { enMonNom } from "@/lib/data/server";
 import { noterPesee } from "@/lib/data/store";
@@ -26,6 +27,11 @@ export async function peser(
 
   if (!peseeValide(valeur, aujourdhuiAParis())) {
     return "La date ne peut pas être dans le futur.";
+  }
+
+  // Demonstration: nothing to write into.
+  if (demoEnabled()) {
+    return null;
   }
 
   const notee = await enMonNom(tx =>

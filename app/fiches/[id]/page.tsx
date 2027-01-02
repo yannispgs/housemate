@@ -17,6 +17,7 @@ import { TitreFiche } from "@/components/fiche/TitreFiche";
 import { TypeFiche } from "@/components/fiche/TypeFiche";
 import { GraphiqueKilometrage } from "@/components/GraphiqueKilometrage";
 import { Panel, Screen, SectionLabel } from "@/components/Screen";
+import { estUneFicheDemo, FicheDemo } from "@/demo/FicheDemo";
 import { demoEnabled } from "@/demo/mode";
 import { recurrenceAnniversaire } from "@/lib/data/anniversaires";
 import { reperesDuCarnet } from "@/lib/data/carnet";
@@ -81,8 +82,13 @@ export default async function Page({
 }: Readonly<{ params: Promise<{ id: string }> }>) {
   const id = z.uuid().safeParse((await params).id);
 
-  if (demoEnabled() || !id.success) {
+  if (!id.success || (demoEnabled() && !estUneFicheDemo(id.data))) {
     notFound();
+  }
+
+  // Without authentication, there is no database to read.
+  if (demoEnabled()) {
+    return <FicheDemo id={id.data} />;
   }
 
   await connection();

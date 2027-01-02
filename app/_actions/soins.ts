@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { demoEnabled } from "@/demo/mode";
 import { enMonNom } from "@/lib/data/server";
 import { especeDe, lireSoins } from "@/lib/data/soins";
 import { lireFiche, modifierSoins } from "@/lib/data/store";
@@ -22,6 +23,11 @@ export async function suivreSoins(
 
   if (!id.success) {
     return INTROUVABLE;
+  }
+
+  // Demonstration: nothing to write into.
+  if (demoEnabled()) {
+    return null;
   }
 
   const today = aujourdhuiAParis();

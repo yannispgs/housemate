@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { demoEnabled } from "@/demo/mode";
 import {
   type ChampsIntervention,
   interventionSaisie,
@@ -42,6 +43,11 @@ export async function remplacer(
     return "La date ne peut pas être dans le futur.";
   }
 
+  // Demonstration: nothing to write into.
+  if (demoEnabled()) {
+    return null;
+  }
+
   const enregistre = await enMonNom(tx =>
     remplacerConsommable(
       tx,
@@ -78,6 +84,11 @@ export async function intervenir(
 
   const today = aujourdhuiAParis();
   const { valeur } = saisie;
+
+  // Demonstration: nothing to write into.
+  if (demoEnabled()) {
+    return null;
+  }
 
   const erreur = await enMonNom(async tx => {
     // Before the échéances: those of an archived fiche are no longer listed,

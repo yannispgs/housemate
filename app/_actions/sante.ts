@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { demoEnabled } from "@/demo/mode";
 import {
   type ChampsVisite,
   lire,
@@ -36,6 +37,11 @@ export async function noterVisite(
       ok: false,
       erreur: "La date ne peut pas être dans le futur.",
     };
+  }
+
+  // Demonstration: nothing to write into.
+  if (demoEnabled()) {
+    return { ok: true, interventionId: valeur.id ?? valeur.ficheId };
   }
 
   const resultat = await enMonNom(tx => enregistrerVisite(tx, valeur, today));
