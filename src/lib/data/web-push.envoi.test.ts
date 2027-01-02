@@ -151,7 +151,8 @@ describe("la requête envoyée au service de push", () => {
     });
 
     const autorisation = String(
-      (recu.options?.headers as Record<string, string>).Authorization,
+      (recu.options?.headers as Record<string, string> | undefined)
+        ?.Authorization,
     );
     const [, jeton = "", cle] =
       /^vapid t=(.+), k=(.+)$/.exec(autorisation) ?? [];

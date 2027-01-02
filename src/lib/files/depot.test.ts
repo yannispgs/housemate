@@ -214,16 +214,19 @@ describe("confirmerEnvoi", () => {
     [{ cle: `attente/fiches/${ID}/${ID}.pdf` }],
     [{ ficheId: "x" }],
     [{ interventionId: 42 }],
-  ])("⚠️ refuse une clé qu'il n'a pas produite pour cette fiche : %o", async champs => {
-    const d = deps();
+  ])(
+    "⚠️ refuse une clé qu'il n'a pas produite pour cette fiche : %o",
+    async champs => {
+      const d = deps();
 
-    expect(await confirmerEnvoi(confirmation(champs), d)).toEqual({
-      ok: false,
-      statut: 400,
-      erreur: "Envoi inconnu.",
-    });
-    expect(d.stockage.decrire).not.toHaveBeenCalled();
-  });
+      expect(await confirmerEnvoi(confirmation(champs), d)).toEqual({
+        ok: false,
+        statut: 400,
+        erreur: "Envoi inconnu.",
+      });
+      expect(d.stockage.decrire).not.toHaveBeenCalled();
+    },
+  );
 
   it("⚠️ ne confirme rien pour une fiche invisible", async () => {
     const d = deps({ visible: false });

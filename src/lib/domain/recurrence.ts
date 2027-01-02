@@ -190,9 +190,7 @@ export type ScheduledRecurrence =
   | CompositeRecurrence;
 
 export type UnscheduledRecurrence =
-  | DormantRecurrence
-  | CounterRecurrence
-  | ThresholdRecurrence;
+  DormantRecurrence | CounterRecurrence | ThresholdRecurrence;
 
 export type Recurrence = ScheduledRecurrence | UnscheduledRecurrence;
 

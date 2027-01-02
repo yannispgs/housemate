@@ -209,19 +209,17 @@ describe("cspViolations — what was blocked", () => {
     expect(blocked(address)).toBe(expected);
   });
 
-  it.each([
-    "http",
-    "https",
-    "ws",
-    "wss",
-  ])("names the app itself for %s on its host, from a page in http", scheme => {
-    const body = legacy({
-      "document-uri": "http://localhost:3000/inventaire",
-      "blocked-uri": `${scheme}://localhost:3000/a`,
-    });
+  it.each(["http", "https", "ws", "wss"])(
+    "names the app itself for %s on its host, from a page in http",
+    scheme => {
+      const body = legacy({
+        "document-uri": "http://localhost:3000/inventaire",
+        "blocked-uri": `${scheme}://localhost:3000/a`,
+      });
 
-    expect(cspViolations(body, "localhost:3000")[0]?.blocked).toBe("app");
-  });
+      expect(cspViolations(body, "localhost:3000")[0]?.blocked).toBe("app");
+    },
+  );
 
   it("bounds the length of a host, and keeps its end", () => {
     const origin = blocked(`wss://${"a.".repeat(140)}example/x`);
@@ -236,14 +234,17 @@ describe("cspViolations — what was blocked", () => {
     "",
     "self",
     "https://ailleurs.example/",
-  ])("names the app itself for frame-ancestors, whatever is given (%j)", address => {
-    const body = legacy({
-      "effective-directive": "frame-ancestors",
-      "blocked-uri": address,
-    });
+  ])(
+    "names the app itself for frame-ancestors, whatever is given (%j)",
+    address => {
+      const body = legacy({
+        "effective-directive": "frame-ancestors",
+        "blocked-uri": address,
+      });
 
-    expect(cspViolations(body, HOST)[0]?.blocked).toBe("app");
-  });
+      expect(cspViolations(body, HOST)[0]?.blocked).toBe("app");
+    },
+  );
 });
 
 describe("cspViolations — where the code came from", () => {

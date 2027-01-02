@@ -554,19 +554,22 @@ describe("un animal (14/12/2026)", () => {
   it.each([
     [{ naissanceJour: "1" }, { type: "date", valeur: "2020-06-01" }],
     [{ naissanceJour: "" }, { type: "mois", valeur: "2020-06" }],
-  ] as const)("⚠️ garde la naissance avec ou sans le jour : %o", (jour, garde) => {
-    const attributs: Attribut[] = [{ libelle: "Naissance", ...garde }];
-    const lu = lire({ naissanceMois: "6", naissanceAnnee: "2020", ...jour });
+  ] as const)(
+    "⚠️ garde la naissance avec ou sans le jour : %o",
+    (jour, garde) => {
+      const attributs: Attribut[] = [{ libelle: "Naissance", ...garde }];
+      const lu = lire({ naissanceMois: "6", naissanceAnnee: "2020", ...jour });
 
-    expect(lu).toEqual({ ok: true, valeur: attributs });
-    expect(infosDe(attributs, "animal")).toEqual(attributs);
-    expect(valeursInfos(attributs, "animal")).toEqual({
-      naissanceMois: "6",
-      naissanceAnnee: "2020",
-      ...jour,
-    });
-    expect(avecInfos(attributs, "animal", [])).toEqual([]);
-  });
+      expect(lu).toEqual({ ok: true, valeur: attributs });
+      expect(infosDe(attributs, "animal")).toEqual(attributs);
+      expect(valeursInfos(attributs, "animal")).toEqual({
+        naissanceMois: "6",
+        naissanceAnnee: "2020",
+        ...jour,
+      });
+      expect(avecInfos(attributs, "animal", [])).toEqual([]);
+    },
+  );
 
   it("⚠️ un formulaire d'avant l'espèce n'efface ni elle, ni la naissance", () => {
     const attributs: Attribut[] = [
