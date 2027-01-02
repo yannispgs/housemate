@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.1](https://github.com/yannispgs/housemate/compare/v0.5.0...v0.5.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **security:** keep the app out of search engines ([9029d5a](https://github.com/yannispgs/housemate/commit/9029d5abccf44fc327210340ffd097447919b702))
+* **security:** keep the app out of search engines ([c2581bf](https://github.com/yannispgs/housemate/commit/c2581bf19f42365b326f5412b7d9f8fa516b12c7))
+
 ## [0.5.0](https://github.com/yannispgs/housemate/compare/v0.4.0...v0.5.0) (2027-01-02)
 
 
